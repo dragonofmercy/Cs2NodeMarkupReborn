@@ -64,9 +64,41 @@ namespace IMT.Markings
             foreach (float border in s_Borders)
             {
                 // Same mapping as the game's LaneSystem: lane offset across the composition width.
-                points.Add(new MarkingPoint { Position = math.lerp(left, right, border / width + 0.5f), Direction = direction });
+                points.Add(new MarkingPoint { Position = SnapToGameLine(em, edge, math.lerp(left, right, border / width + 0.5f), direction), Direction = direction });
             }
         }
+
+        /// <summary>
+        /// The game shifts some of its lines off the lane border (a prefab offset, e.g. road side lines). When one of the road's own lines
+        /// ends next to the point, the point moves onto it so our line continues it exactly.
+        /// </summary>
+        private static float3 SnapToGameLine(EntityManager em, Entity edge, float3 position, float3 direction)
+        {
+            if (!em.HasBuffer<Game.Net.SubLane>(edge)) return position;
+            DynamicBuffer<Game.Net.SubLane> lanes = em.GetBuffer<Game.Net.SubLane>(edge, true);
+            float3 result = position;
+            float best = kSnapDistance * kSnapDistance;
+            for (int i = 0; i < lanes.Length; i++)
+            {
+                Entity lane = lanes[i].m_SubLane;
+                if (!em.HasComponent<Game.Net.SecondaryLane>(lane) || !em.HasComponent<Curve>(lane)) continue;
+                Bezier4x3 curve = em.GetComponentData<Curve>(lane).m_Bezier;
+                for (int end = 0; end < 2; end++)
+                {
+                    float3 point = end == 0 ? curve.a : curve.d;
+                    float distance = math.distancesq(point.xz, position.xz);
+                    if (distance >= best) continue;
+                    // Lines along the road only: stop lines run across it.
+                    float3 tangent = end == 0 ? MathUtils.StartTangent(curve) : MathUtils.EndTangent(curve);
+                    if (math.abs(math.dot(math.normalizesafe(tangent.xz), math.normalizesafe(direction.xz))) < 0.7f) continue;
+                    best = distance;
+                    result = point;
+                }
+            }
+            return result;
+        }
+
+        private const float kSnapDistance = 0.5f;
 
         /// <summary>All points of an intersection, grouped by edge in the order of the node's connected edges.</summary>
         public static void GetNodePoints(EntityManager em, Entity node, List<NodePoint> result)
