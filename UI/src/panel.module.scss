@@ -1,0 +1,71 @@
+// Gameface (the game's UI engine) is not a browser: flexbox only, no grid, rem units scale with the UI.
+.panel {
+    position: absolute;
+    top: 120rem;
+    right: 20rem;
+    width: 340rem;
+    pointer-events: auto;
+}
+
+.hint {
+    padding: 8rem 12rem;
+    font-size: 14rem;
+    opacity: 0.8;
+}
+
+.section {
+    padding: 4rem 12rem;
+    font-size: 14rem;
+    text-transform: uppercase;
+}
+
+.wrap {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 2rem 8rem;
+}
+
+.choice {
+    margin: 3rem;
+    padding: 5rem 10rem;
+    font-size: 14rem;
+}
+
+.swatch {
+    width: 32rem;
+    height: 32rem;
+    margin: 4rem;
+    border-radius: 4rem;
+    border-width: 2rem;
+    border-style: solid;
+    border-color: rgba(0, 0, 0, 0.5);
+}
+
+.swatchSelected {
+    border-color: rgba(255, 255, 255, 1);
+}
+
+.row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 3rem 12rem;
+}
+
+.label {
+    flex: 1;
+    font-size: 14rem;
+}
+
+.value {
+    width: 80rem;
+    text-align: center;
+    font-size: 14rem;
+}
+
+.step {
+    width: 30rem;
+    height: 30rem;
+    font-size: 18rem;
+}

@@ -1,0 +1,71 @@
+import * as React from "react";
+import { useValue } from "cs2/api";
+import { Button, FloatingButton, Panel } from "cs2/ui";
+import * as b from "./bindings";
+import icon from "./icon.svg";
+import s from "./panel.module.scss";
+
+export const Launcher = () => {
+    const active = useValue(b.active$);
+    return <FloatingButton src={icon} selected={active} onSelect={b.toggle} tooltipLabel="Intersection Marking Tool (Ctrl+L)" />;
+};
+
+interface StepperProps {
+    label: string;
+    value: number;
+    step: number;
+    onChange: (value: number) => void;
+}
+
+const Stepper = ({ label, value, step, onChange }: StepperProps) => (
+    <div className={s.row}>
+        <div className={s.label}>{label}</div>
+        <Button variant="flat" className={s.step} onSelect={() => onChange(Math.round((value - step) * 100) / 100)}>-</Button>
+        <div className={s.value}>{value.toFixed(2)} m</div>
+        <Button variant="flat" className={s.step} onSelect={() => onChange(Math.round((value + step) * 100) / 100)}>+</Button>
+    </div>
+);
+
+export const MarkingPanel = () => {
+    const active = useValue(b.active$);
+    const nodeSelected = useValue(b.nodeSelected$);
+    const lineCount = useValue(b.lineCount$);
+    const style = useValue(b.style$);
+    const color = useValue(b.color$);
+    const width = useValue(b.width$);
+    const dash = useValue(b.dash$);
+    const gap = useValue(b.gap$);
+    if (!active) return null;
+
+    const zebra = style === b.ZEBRA;
+    const dashed = zebra || style === 1 || style === 3 || style === 4;
+    return (
+        <Panel className={s.panel} header="Intersection Marking Tool" onClose={b.toggle}>
+            <div className={s.hint}>
+                {nodeSelected
+                    ? "Click two points to draw a line, click the same two again to remove it. Hold Shift on two points of one road for a crosswalk. Right click steps back."
+                    : "Click an intersection to mark it."}
+            </div>
+            <div className={s.section}>Style of the next line</div>
+            <div className={s.wrap}>
+                {b.STYLES.map((name, index) => (
+                    <Button key={name} variant="flat" className={s.choice} selected={style === index} onSelect={() => b.setStyle(index)}>{name}</Button>
+                ))}
+            </div>
+            <div className={s.wrap}>
+                {b.COLORS.map((hex) => (
+                    <Button key={hex} variant="flat" className={s.swatch + (color.toUpperCase() === hex ? " " + s.swatchSelected : "")} style={{ backgroundColor: hex }} onSelect={() => b.setColor(hex)} />
+                ))}
+            </div>
+            <Stepper label={zebra ? "Depth" : "Width"} value={width} step={zebra ? 0.25 : 0.05} onChange={b.setWidth} />
+            {dashed && <Stepper label={zebra ? "Stripe" : "Dash"} value={dash} step={zebra ? 0.1 : 0.25} onChange={b.setDash} />}
+            {dashed && <Stepper label={zebra ? "Space" : "Gap"} value={gap} step={zebra ? 0.1 : 0.25} onChange={b.setGap} />}
+            {nodeSelected && (
+                <div className={s.row}>
+                    <div className={s.label}>{lineCount} marking(s) here</div>
+                    <Button variant="flat" className={s.choice} disabled={lineCount === 0} onSelect={b.clearNode}>Clear</Button>
+                </div>
+            )}
+        </Panel>
+    );
+};
