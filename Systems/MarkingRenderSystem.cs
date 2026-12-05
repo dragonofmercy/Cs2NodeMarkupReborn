@@ -36,8 +36,12 @@ namespace IMT.Systems
         private const float kMaxDistance = 1500f;
         /// <summary>Height of the paint above the computed road surface: enough to stay out of the asphalt, too little to see.</summary>
         private const float kLift = 0.03f;
-        /// <summary>Height of a decal projection box, centred on the computed road surface.</summary>
-        private const float kDecalHeight = 1f;
+        /// <summary>
+        /// A decal box reaches this far above and below the computed road surface. The paint shows where the camera sees the top of the
+        /// box, so the top stays close to the road (a tall box makes the line float); the bottom only has to stay under the asphalt.
+        /// </summary>
+        private const float kDecalTop = 0.05f;
+        private const float kDecalBottom = 0.5f;
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
 
         private static readonly Color s_Point = new Color(1f, 1f, 1f, 0.9f);
@@ -335,8 +339,8 @@ namespace IMT.Systems
                 if (start >= 0)
                 {
                     float3 from = (m_Vertices[start] + m_Vertices[start + 1]) * 0.5f, to = (m_Vertices[end] + m_Vertices[end + 1]) * 0.5f;
-                    var scale = new Vector3(math.distance(m_Vertices[start], m_Vertices[start + 1]), kDecalHeight, math.distance(from, to));
-                    boxes.Add(Matrix4x4.TRS(origin + (from + to) * 0.5f, Quaternion.LookRotation(to - from, Vector3.up), scale));
+                    var scale = new Vector3(math.distance(m_Vertices[start], m_Vertices[start + 1]), kDecalTop + kDecalBottom, math.distance(from, to));
+                    boxes.Add(Matrix4x4.TRS(origin + (from + to) * 0.5f + new float3(0f, (kDecalTop - kDecalBottom) * 0.5f - kLift, 0f), Quaternion.LookRotation(to - from, Vector3.up), scale));
                 }
                 start = quad;
                 end = quad + 2;
