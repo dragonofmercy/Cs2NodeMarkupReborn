@@ -57,8 +57,8 @@ namespace IMT.Systems
             public bool Seen;
             public readonly List<Mesh> Meshes = new List<Mesh>();
             public readonly List<Color> Colors = new List<Color>();
-            /// <summary>Decal mode: one projection box per straight piece of each mesh.</summary>
-            public readonly List<List<Matrix4x4>> Boxes = new List<List<Matrix4x4>>();
+            /// <summary>Decal mode: parent of the projection boxes, one renderer per straight piece of each line.</summary>
+            public GameObject Root;
         }
 
         private OverlayRenderSystem m_Overlay;
@@ -235,7 +235,9 @@ namespace IMT.Systems
         {
             if (!m_Cache.TryGetValue(node, out NodeMeshes meshes)) m_Cache[node] = meshes = new NodeMeshes { Hash = int.MinValue };
             meshes.Seen = true;
-            int hash = GetHash(lines);
+            bool decals = material == m_Materials[(int)RenderMode.Decal];
+            // The mode is part of the hash: switching it in the options rebuilds (or removes) the decal objects.
+            int hash = GetHash(lines) ^ (decals ? 0x5bd1e995 : 0);
             if (hash != meshes.Hash)
             {
                 meshes.Hash = hash;
@@ -248,24 +250,45 @@ namespace IMT.Systems
                     if (mesh == null) continue;
                     meshes.Meshes.Add(mesh);
                     meshes.Colors.Add(lines[i].m_Color);
-                    meshes.Boxes.Add(GetBoxes(origin));
+                    if (decals) AddBoxes(meshes, origin, lines[i].m_Color, material);
                 }
             }
 
+            // Decals are real renderers (below): the decal pass needs their per-object matrices, which a drawn mesh does not get.
+            if (decals) return;
             Matrix4x4 matrix = Matrix4x4.Translate(meshes.Origin);
             for (int i = 0; i < meshes.Meshes.Count; i++)
             {
                 Color color = meshes.Colors[i];
                 color.a = 1f;
                 m_Block.SetColor(s_BaseColor, color);
-                if (material != m_Materials[(int)RenderMode.Decal])
-                {
-                    Graphics.DrawMesh(meshes.Meshes[i], matrix, material, 0, null, 0, m_Block, ShadowCastingMode.Off, true);
-                    continue;
-                }
+                Graphics.DrawMesh(meshes.Meshes[i], matrix, material, 0, null, 0, m_Block, ShadowCastingMode.Off, true);
+            }
+        }
+
+        /// <summary>One renderer per projection box of the line just built, set up like the Curbside mod's road decals.</summary>
+        private void AddBoxes(NodeMeshes meshes, float3 origin, Color color, Material material)
+        {
+            if (meshes.Root == null) meshes.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
+            color.a = 1f;
+            m_Block.SetColor(s_BaseColor, color);
+            foreach (Matrix4x4 box in GetBoxes(origin))
+            {
+                var go = new GameObject("IMT decal") { hideFlags = HideFlags.HideAndDontSave };
+                go.transform.SetParent(meshes.Root.transform, false);
+                go.transform.SetPositionAndRotation(box.GetColumn(3), box.rotation);
+                go.transform.localScale = box.lossyScale;
+                go.AddComponent<MeshFilter>().sharedMesh = GetCube();
+                var renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.SetPropertyBlock(m_Block);
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.lightProbeUsage = LightProbeUsage.Off;
+                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
                 // The rendering layer of the box is what keeps the decal on roads and off vehicles.
-                var decal = new RenderParams(material) { matProps = m_Block, renderingLayerMask = (uint)DecalLayers.Roads, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
-                foreach (Matrix4x4 box in meshes.Boxes[i]) Graphics.RenderMesh(decal, GetCube(), 0, box);
+                renderer.renderingLayerMask = (uint)DecalLayers.Roads;
             }
         }
 
@@ -317,7 +340,8 @@ namespace IMT.Systems
             foreach (Mesh mesh in meshes.Meshes) UnityEngine.Object.Destroy(mesh);
             meshes.Meshes.Clear();
             meshes.Colors.Clear();
-            meshes.Boxes.Clear();
+            if (meshes.Root != null) UnityEngine.Object.Destroy(meshes.Root);
+            meshes.Root = null;
         }
 
         /// <summary>
