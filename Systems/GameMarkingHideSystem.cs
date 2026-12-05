@@ -90,7 +90,11 @@ namespace IMT.Systems
                     for (int i = 0; i < subLanes.Length; i++)
                     {
                         Entity lane = subLanes[i].m_SubLane;
-                        if (!EntityManager.HasComponent<SecondaryLane>(lane) || EntityManager.HasComponent<Deleted>(lane)) continue;
+                        if (EntityManager.HasComponent<Deleted>(lane)) continue;
+                        // Markings, plus the painted surface of driving lanes (bike lane colour). Tracks, pipes and cables stay.
+                        // Hidden only affects rendering: traffic keeps using the lane.
+                        bool paint = EntityManager.HasComponent<LaneGeometry>(lane) && !EntityManager.HasComponent<TrackLane>(lane) && !EntityManager.HasComponent<UtilityLane>(lane);
+                        if (!paint && !EntityManager.HasComponent<SecondaryLane>(lane)) continue;
                         if (!EntityManager.HasComponent<Hidden>(lane) || !EntityManager.HasComponent<HiddenGameMarking>(lane)) lanes.Add(lane);
                     }
                 }
