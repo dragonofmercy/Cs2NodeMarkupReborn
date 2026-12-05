@@ -23,7 +23,7 @@ namespace IMT.Systems
         Paint,
         /// <summary>The game's tool overlay: always visible, unlit, drawn over vehicles.</summary>
         Overlay = 2,
-        /// <summary>Boxes drawn with the game's decal shader: projected on the road like vanilla markings (experimental).</summary>
+        /// <summary>Boxes drawn with the game's decal shader: projected on the road like vanilla markings (default).</summary>
         Decal = 1,
     }
 
@@ -133,16 +133,30 @@ namespace IMT.Systems
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
             // The game's own road markings are decals projected on every surface whose layer they target (terrain, roads, buildings).
             // Declaring our paint as a vehicle surface keeps them off it.
-            material.SetFloat("colossal_DecalLayerMask", math.asfloat((int)(mode == RenderMode.Paint ? DecalLayers.Vehicles : DecalLayers.Terrain | DecalLayers.Roads)));
+            material.SetFloat("colossal_DecalLayerMask", math.asfloat((uint)(mode == RenderMode.Paint ? DecalLayers.Vehicles : DecalLayers.Roads)));
             if (mode == RenderMode.Decal)
             {
-                // What the game sets on its own decals: the projection box is the mesh bounds (our unit cube).
+                // Same setup as the Curbside mod's road decals, known to project on roads only.
+                // The projection box is the mesh bounds (our unit cube).
+                material.enableInstancing = false;
                 material.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
                 material.SetVector("colossal_TextureArea", new Vector4(0f, 0f, 1f, 1f));
+                material.SetFloat("colossal_LodDistanceFactor", 1f);
                 foreach (string texture in new[] { "_BaseColorMap", "_MainTex" })
                 {
                     if (material.HasProperty(texture)) material.SetTexture(texture, Texture2D.whiteTexture);
                 }
+                // The shipped shader only keeps the variant with every feature on: the colour masks restrict it to albedo.
+                foreach (string keyword in new[] { "_MATERIAL_AFFECTS_ALBEDO", "_MATERIAL_AFFECTS_NORMAL", "_MATERIAL_AFFECTS_MASKMAP" }) material.EnableKeyword(keyword);
+                material.DisableKeyword("ENABLE_VT");
+                material.SetFloat("_AffectAlbedo", 1f);
+                foreach (string property in new[] { "_AffectNormal", "_AffectMetal", "_AffectAO", "_AffectSmoothness", "_NormalOpacity", "_MetallicOpacity", "_DecalColorMask1", "_DecalColorMask2", "_DecalColorMask3" }) material.SetFloat(property, 0f);
+                material.SetFloat("_DecalColorMask0", 15f);
+                material.SetFloat("_DecalStencilRef", 16f);
+                material.SetFloat("_DecalStencilWriteMask", 16f);
+                material.SetShaderPassEnabled("DBufferProjector", false);
+                material.SetShaderPassEnabled("DBufferMesh", true);
+                material.SetShaderPassEnabled("DecalProjectorForwardEmissive", false);
             }
             var properties = new List<string>();
             for (int i = 0; i < shader.GetPropertyCount(); i++) properties.Add(shader.GetPropertyName(i) + ":" + shader.GetPropertyType(i));
@@ -240,8 +254,14 @@ namespace IMT.Systems
                 Color color = meshes.Colors[i];
                 color.a = 1f;
                 m_Block.SetColor(s_BaseColor, color);
-                if (material != m_Materials[(int)RenderMode.Decal]) Graphics.DrawMesh(meshes.Meshes[i], matrix, material, 0, null, 0, m_Block, ShadowCastingMode.Off, true);
-                else foreach (Matrix4x4 box in meshes.Boxes[i]) Graphics.DrawMesh(GetCube(), box, material, 0, null, 0, m_Block, ShadowCastingMode.Off, false);
+                if (material != m_Materials[(int)RenderMode.Decal])
+                {
+                    Graphics.DrawMesh(meshes.Meshes[i], matrix, material, 0, null, 0, m_Block, ShadowCastingMode.Off, true);
+                    continue;
+                }
+                // The rendering layer of the box is what keeps the decal on roads and off vehicles.
+                var decal = new RenderParams(material) { matProps = m_Block, renderingLayerMask = (uint)DecalLayers.Roads, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+                foreach (Matrix4x4 box in meshes.Boxes[i]) Graphics.RenderMesh(decal, GetCube(), 0, box);
             }
         }
 
@@ -329,7 +349,7 @@ namespace IMT.Systems
             return math.normalizesafe(m_Vertices[to] + m_Vertices[to + 1] - m_Vertices[from] - m_Vertices[from + 1]);
         }
 
-        /// <summary>Unit cube centred on the origin, both windings so the shader's culling does not matter.</summary>
+        /// <summary>Unit cube centred on the origin, one winding (the decal pass does not cull, two would blend the paint twice).</summary>
         private Mesh GetCube()
         {
             if (m_Cube != null) return m_Cube;
@@ -340,12 +360,20 @@ namespace IMT.Systems
             for (int f = 0; f < faces.Length; f += 4)
             {
                 int a = faces[f], b = faces[f + 1], c = faces[f + 2], d = faces[f + 3];
-                triangles.AddRange(new[] { a, b, c, a, c, d, a, c, b, a, d, c });
+                triangles.AddRange(new[] { a, b, c, a, c, d });
             }
             m_Cube = new Mesh { name = "IMT decal box", hideFlags = HideFlags.HideAndDontSave };
             m_Cube.SetVertices(vertices);
             m_Cube.SetTriangles(triangles, 0);
-            m_Cube.RecalculateNormals();
+            var normals = new List<Vector3>();
+            var tangents = new List<Vector4>();
+            for (int i = 0; i < 8; i++)
+            {
+                normals.Add(Vector3.up);
+                tangents.Add(new Vector4(1f, 0f, 0f, 1f));
+            }
+            m_Cube.SetNormals(normals);
+            m_Cube.SetTangents(tangents);
             m_Cube.RecalculateBounds();
             return m_Cube;
         }

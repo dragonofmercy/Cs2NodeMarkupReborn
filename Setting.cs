@@ -24,7 +24,7 @@ namespace IMT
         }
 
         [SettingsUISection(kSection, kRenderingGroup)]
-        public RenderMode RenderMode { get; set; } = RenderMode.Paint;
+        public RenderMode RenderMode { get; set; } = RenderMode.Decal;
 
         [SettingsUIKeyboardBinding(BindingKeyboard.L, kToggleToolAction, ctrl: true)]
         [SettingsUISection(kSection, kKeybindingGroup)]
@@ -38,7 +38,7 @@ namespace IMT
 
         public override void SetDefaults()
         {
-            RenderMode = RenderMode.Paint;
+            RenderMode = RenderMode.Decal;
         }
     }
 
@@ -60,9 +60,9 @@ namespace IMT
                 { m_Setting.GetOptionGroupLocaleID(Setting.kRenderingGroup), "Rendering" },
                 { m_Setting.GetOptionGroupLocaleID(Setting.kKeybindingGroup), "Key bindings" },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.RenderMode)), "Marking rendering" },
-                { m_Setting.GetOptionDescLocaleID(nameof(Setting.RenderMode)), "Paint: lit markings lying on the road, hidden by vehicles. Decal: projected on the road like the game's own markings (experimental). Overlay: always visible, unlit, drawn over vehicles. Applies immediately." },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.RenderMode)), "Decal: projected on the road like the game's own markings, under vehicles. Paint: lit meshes lying on the road. Overlay: always visible, unlit, drawn over vehicles. Applies immediately." },
                 { m_Setting.GetEnumValueLocaleID(RenderMode.Paint), "Paint" },
-                { m_Setting.GetEnumValueLocaleID(RenderMode.Decal), "Decal (experimental)" },
+                { m_Setting.GetEnumValueLocaleID(RenderMode.Decal), "Decal" },
                 { m_Setting.GetEnumValueLocaleID(RenderMode.Overlay), "Overlay" },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.ToggleToolBinding)), "Open the marking tool" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.ToggleToolBinding)), "Opens or closes the intersection marking tool." },
