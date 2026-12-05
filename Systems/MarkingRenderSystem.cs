@@ -139,9 +139,6 @@ namespace IMT.Systems
                 // Same setup as the Curbside mod's road decals, known to project on roads only.
                 // The projection box is the mesh bounds (our unit cube).
                 material.enableInstancing = false;
-                // Decals are drawn in render queue order: the game uses shader queue + the prefab's priority (bike lane paint, lane lines).
-                // 50 is the top of HDRP's decal priority range, so our paint lands over all of them.
-                material.renderQueue = shader.renderQueue + 50;
                 material.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
                 material.SetVector("colossal_TextureArea", new Vector4(0f, 0f, 1f, 1f));
                 material.SetFloat("colossal_LodDistanceFactor", 1f);
