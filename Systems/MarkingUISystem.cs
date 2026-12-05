@@ -22,6 +22,7 @@ namespace IMT.Systems
         private ValueBinding<bool> m_Active;
         private ValueBinding<bool> m_NodeSelected;
         private ValueBinding<int> m_LineCount;
+        private ValueBinding<bool> m_HideGame;
         private ValueBinding<int> m_Style;
         private ValueBinding<string> m_Color;
         private ValueBinding<float> m_Width;
@@ -39,6 +40,7 @@ namespace IMT.Systems
             AddBinding(m_Active = new ValueBinding<bool>(kGroup, "active", false));
             AddBinding(m_NodeSelected = new ValueBinding<bool>(kGroup, "nodeSelected", false));
             AddBinding(m_LineCount = new ValueBinding<int>(kGroup, "lineCount", 0));
+            AddBinding(m_HideGame = new ValueBinding<bool>(kGroup, "hideGame", false));
             AddBinding(m_Style = new ValueBinding<int>(kGroup, "style", (int)m_Tool.Style));
             AddBinding(m_Color = new ValueBinding<string>(kGroup, "color", ToHex(m_Tool.Color)));
             AddBinding(m_Width = new ValueBinding<float>(kGroup, "width", m_Tool.Width));
@@ -48,6 +50,7 @@ namespace IMT.Systems
             // Numbers arrive from JavaScript as doubles.
             AddBinding(new TriggerBinding(kGroup, "toggle", () => m_Tool.Toggle()));
             AddBinding(new TriggerBinding(kGroup, "clearNode", () => m_Tool.ClearSelectedNode()));
+            AddBinding(new TriggerBinding(kGroup, "toggleHideGame", () => m_Tool.ToggleHideGameMarkings()));
             AddBinding(new TriggerBinding<double>(kGroup, "setStyle", SetStyle));
             AddBinding(new TriggerBinding<string>(kGroup, "setColor", SetColor));
             AddBinding(new TriggerBinding<double>(kGroup, "setWidth", value => m_Tool.Width = math.clamp((float)value, 0.05f, 10f)));
@@ -65,6 +68,7 @@ namespace IMT.Systems
             m_Active.Update(m_Tool.IsActive);
             m_NodeSelected.Update(m_Tool.SelectedNode != Unity.Entities.Entity.Null);
             m_LineCount.Update(m_Tool.LineCount);
+            m_HideGame.Update(m_Tool.HidesGameMarkings);
             m_Style.Update((int)m_Tool.Style);
             m_Color.Update(ToHex(m_Tool.Color));
             m_Width.Update(m_Tool.Width);

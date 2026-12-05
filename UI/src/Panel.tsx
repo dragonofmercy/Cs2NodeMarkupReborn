@@ -30,6 +30,7 @@ export const MarkingPanel = () => {
     const active = useValue(b.active$);
     const nodeSelected = useValue(b.nodeSelected$);
     const lineCount = useValue(b.lineCount$);
+    const hideGame = useValue(b.hideGame$);
     const style = useValue(b.style$);
     const color = useValue(b.color$);
     const width = useValue(b.width$);
@@ -64,6 +65,12 @@ export const MarkingPanel = () => {
                 <div className={s.row}>
                     <div className={s.label}>{lineCount} marking(s) here</div>
                     <Button variant="flat" className={s.choice} disabled={lineCount === 0} onSelect={b.clearNode}>Clear</Button>
+                </div>
+            )}
+            {nodeSelected && (
+                <div className={s.row}>
+                    <div className={s.label}>Game markings here</div>
+                    <Button variant="flat" className={s.choice} selected={hideGame} onSelect={b.toggleHideGame}>{hideGame ? "Hidden" : "Hide"}</Button>
                 </div>
             )}
         </Panel>

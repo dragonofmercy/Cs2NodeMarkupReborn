@@ -53,6 +53,15 @@ namespace IMT.Systems
             m_ToolSystem.activeTool = IsActive ? (ToolBaseSystem)m_DefaultToolSystem : this;
         }
 
+        public bool HidesGameMarkings => SelectedNode != Entity.Null && EntityManager.HasComponent<HideGameMarkings>(SelectedNode);
+
+        public void ToggleHideGameMarkings()
+        {
+            if (SelectedNode == Entity.Null) return;
+            if (HidesGameMarkings) EntityManager.RemoveComponent<HideGameMarkings>(SelectedNode);
+            else EntityManager.AddComponent<HideGameMarkings>(SelectedNode);
+        }
+
         public void ClearSelectedNode()
         {
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode)) EntityManager.RemoveComponent<MarkingLine>(SelectedNode);
