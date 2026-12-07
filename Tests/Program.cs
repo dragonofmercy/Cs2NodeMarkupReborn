@@ -82,16 +82,16 @@ internal static class Program
         foreach (float3 v in vertices) { minZ = math.min(minZ, v.z); maxZ = math.max(maxZ, v.z); }
         Check(Near(minZ, 0.25f) && Near(maxZ, 19.75f), "dashes are centred, got " + minZ + " .. " + maxZ);
 
-        // A raised intersection with lanes every 3 m: a line drawn at height 0 is laid on them (1 m up), and stays as is out of reach.
+        // A raised intersection: a line drawn at height 0 is laid on the surface (1 m up), and stays as is outside it.
         var surface = new MarkingSurface();
-        for (int x = -3; x <= 3; x += 3) surface.AddCurve(MarkingStrokes.Straight(new float3(x, 1f, 0f), new float3(x, 1f, 20f)));
+        surface.AddStrip(MarkingStrokes.Straight(new float3(-5f, 1f, 0f), new float3(-5f, 1f, 20f)), MarkingStrokes.Straight(new float3(5f, 1f, 0f), new float3(5f, 1f, 20f)));
         vertices.Clear();
         triangles.Clear();
         MarkingMesh.AddStroke(new Stroke { Curve = MarkingStrokes.Straight(new float3(0f, 0f, 2f), new float3(0f, 0f, 18f)), Width = 0.2f }, float3.zero, 0.03f, vertices, triangles, surface);
         bool onSurface = vertices.Count > 0;
         foreach (float3 v in vertices) onSurface &= Near(v.y, 1.03f);
         Check(onSurface, "line is laid on the intersection surface");
-        Check(Near(surface.Snap(new float3(9f, 0f, 5f)).y, 0f), "outside the surface the height is kept");
+        Check(Near(surface.Snap(new float3(8f, 0f, 5f)).y, 0f), "outside the surface the height is kept");
 
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;

@@ -116,16 +116,42 @@ namespace IMT.Markings
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
 
-        /// <summary>Fills <paramref name="surface"/> with the car lanes crossing the intersection: they lie on its road surface.</summary>
+        /// <summary>
+        /// Fills <paramref name="surface"/> with the road surface of the intersection: the strips each road end adds to the node, cut and
+        /// lowered to the road surface the same way the game's own raycast does (its curves run at the top of the composition).
+        /// </summary>
         public static void GetSurface(EntityManager em, Entity node, MarkingSurface surface)
         {
             surface.Clear();
-            if (!em.HasBuffer<Game.Net.SubLane>(node)) return;
-            DynamicBuffer<Game.Net.SubLane> lanes = em.GetBuffer<Game.Net.SubLane>(node, true);
-            for (int i = 0; i < lanes.Length; i++)
+            if (!em.HasBuffer<ConnectedEdge>(node)) return;
+            DynamicBuffer<ConnectedEdge> edges = em.GetBuffer<ConnectedEdge>(node, true);
+            for (int i = 0; i < edges.Length; i++)
             {
-                Entity lane = lanes[i].m_SubLane;
-                if (em.HasComponent<Game.Net.CarLane>(lane) && em.HasComponent<Curve>(lane)) surface.AddCurve(em.GetComponentData<Curve>(lane).m_Bezier);
+                Entity edge = edges[i].m_Edge;
+                if (!em.HasComponent<Edge>(edge) || !em.HasComponent<Composition>(edge)) continue;
+                bool isStart = em.GetComponentData<Edge>(edge).m_Start == node;
+                if (isStart ? !em.HasComponent<StartNodeGeometry>(edge) : !em.HasComponent<EndNodeGeometry>(edge)) continue;
+                EdgeNodeGeometry g = isStart ? em.GetComponentData<StartNodeGeometry>(edge).m_Geometry : em.GetComponentData<EndNodeGeometry>(edge).m_Geometry;
+                Composition composition = em.GetComponentData<Composition>(edge);
+                Entity nodeComposition = isStart ? composition.m_StartNode : composition.m_EndNode;
+                float lower = em.HasComponent<NetCompositionData>(nodeComposition) ? em.GetComponentData<NetCompositionData>(nodeComposition).m_SurfaceHeight.max : 0f;
+                var up = new float3(0f, lower, 0f);
+                surface.AddStrip(g.m_Left.m_Left + up, g.m_Left.m_Right + up);
+                if (g.m_MiddleRadius > 0f)
+                {
+                    // Roundabout: the right half is split on a curve running to the middle (as in the game's RaycastJobs).
+                    Bezier4x3 middle = MathUtils.Lerp(g.m_Right.m_Left, g.m_Right.m_Right, 0.5f);
+                    middle.d = g.m_Middle.d;
+                    surface.AddStrip(g.m_Right.m_Left + up, middle + up);
+                    surface.AddStrip(middle + up, g.m_Right.m_Right + up);
+                }
+                else
+                {
+                    // Crossing: each half runs from the road's border to the corner, then on to the middle curve, which closes the centre.
+                    surface.AddStrip(g.m_Left.m_Right + up, g.m_Middle + up);
+                    surface.AddStrip(g.m_Middle + up, g.m_Right.m_Left + up);
+                }
+                surface.AddStrip(g.m_Right.m_Left + up, g.m_Right.m_Right + up);
             }
         }
 
