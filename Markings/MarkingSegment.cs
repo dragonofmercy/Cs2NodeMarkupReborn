@@ -75,7 +75,9 @@ namespace IMT.Markings
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
         {
-            reader.Read(out byte _); // only version 1 exists
+            reader.Read(out byte version);
+            // Unknown bytes cannot be skipped, so an unexpected version is still read as version 1.
+            if (version != kVersion) Mod.log.Warn($"MarkingSegment: unexpected save version {version}, reading it as version {kVersion}.");
             reader.Read(out m_EdgeA);
             reader.Read(out m_EdgeB);
             reader.Read(out m_IndexA);

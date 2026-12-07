@@ -20,14 +20,29 @@ namespace IMT.Markings
     /// <summary>Lays the lines of a node out in parts (spans between crossings) with their saved looks.</summary>
     public static class MarkingLayout
     {
+        // Reused across calls (Build runs every frame); single-threaded main thread use only.
+        private static MarkingPoint[] s_Pa = new MarkingPoint[0];
+        private static MarkingPoint[] s_Pb = new MarkingPoint[0];
+        private static bool[] s_Ok = new bool[0];
+        private static bool[] s_Crosswalk = new bool[0];
+        private static Bezier4x3[] s_Axes = new Bezier4x3[0];
+        private static readonly List<float> s_Crossings = new List<float>();
+        private static readonly List<float2> s_Spans = new List<float2>();
+
         public static void Build(DynamicBuffer<MarkingLine> lines, bool hasSegments, DynamicBuffer<MarkingSegment> segments, List<NodePoint> points, List<LinePart> parts)
         {
             int count = lines.Length;
-            var pa = new MarkingPoint[count];
-            var pb = new MarkingPoint[count];
-            var ok = new bool[count];
-            var crosswalk = new bool[count];
-            var axes = new Bezier4x3[count];
+            if (s_Axes.Length < count)
+            {
+                s_Pa = new MarkingPoint[count];
+                s_Pb = new MarkingPoint[count];
+                s_Ok = new bool[count];
+                s_Crosswalk = new bool[count];
+                s_Axes = new Bezier4x3[count];
+            }
+            MarkingPoint[] pa = s_Pa, pb = s_Pb;
+            bool[] ok = s_Ok, crosswalk = s_Crosswalk;
+            Bezier4x3[] axes = s_Axes;
             for (int i = 0; i < count; i++)
             {
                 MarkingLine line = lines[i];
@@ -35,11 +50,11 @@ namespace IMT.Markings
                     && MarkingPoints.TryFind(points, line.m_EdgeB, line.m_IndexB, out pb[i]);
                 if (!ok[i]) continue;
                 crosswalk[i] = line.m_Style == LineStyle.Zebra && line.m_EdgeA == line.m_EdgeB;
-                if (!crosswalk[i]) axes[i] = MarkingStrokes.GetCurve(pa[i], pb[i], false);
+                if (!crosswalk[i]) axes[i] = MarkingStrokes.GetCurve(pa[i], pb[i], line.m_EdgeA == line.m_EdgeB);
             }
 
-            var crossings = new List<float>();
-            var spans = new List<float2>();
+            List<float> crossings = s_Crossings;
+            List<float2> spans = s_Spans;
             for (int i = 0; i < count; i++)
             {
                 if (!ok[i]) continue;
