@@ -15,12 +15,12 @@ namespace IMT.Markings
 
         /// <summary>
         /// Appends the ribbon(s) of a stroke: one for a solid stroke, one per dash otherwise. Dashes are whole and centred on the curve,
-        /// like NodeMarkup. Vertices are relative to <paramref name="origin"/> and raised by <paramref name="lift"/>.
+        /// like NodeMarkup. Vertices are relative to <paramref name="origin"/>, laid on <paramref name="surface"/> when given and raised by <paramref name="lift"/>.
         /// Every quad is emitted with both windings, so the ribbon is visible whatever the curve direction.
         /// </summary>
-        public static void AddStroke(Stroke stroke, float3 origin, float lift, List<float3> vertices, List<int> triangles)
+        public static void AddStroke(Stroke stroke, float3 origin, float lift, List<float3> vertices, List<int> triangles, MarkingSurface surface = null)
         {
-            float length = Sample(stroke.Curve);
+            float length = Sample(stroke.Curve, surface);
             if (length < 0.01f || stroke.Width <= 0f) return;
 
             float period = stroke.Dash + stroke.Gap;
@@ -39,7 +39,7 @@ namespace IMT.Markings
         }
 
         /// <summary>Samples the curve into a polyline with cumulative lengths; returns the total length.</summary>
-        private static float Sample(Bezier4x3 curve)
+        private static float Sample(Bezier4x3 curve, MarkingSurface surface)
         {
             int segments = math.clamp((int)math.ceil(MathUtils.Length(curve) / kSampleLength), 1, kMaxSamples);
             s_Samples.Clear();
@@ -48,6 +48,7 @@ namespace IMT.Markings
             for (int i = 0; i <= segments; i++)
             {
                 float3 position = MathUtils.Position(curve, i / (float)segments);
+                if (surface != null) position = surface.Snap(position);
                 if (i > 0) length += math.distance(position, s_Samples[i - 1]);
                 s_Samples.Add(position);
                 s_Distances.Add(length);

@@ -66,6 +66,7 @@ namespace IMT.Systems
         private EntityQuery m_MarkedNodes;
         private readonly List<NodePoint> m_Points = new List<NodePoint>();
         private readonly List<Stroke> m_Strokes = new List<Stroke>();
+        private readonly MarkingSurface m_Surface = new MarkingSurface();
         private readonly Dictionary<Entity, NodeMeshes> m_Cache = new Dictionary<Entity, NodeMeshes>();
         private readonly List<Entity> m_Unseen = new List<Entity>();
         private readonly List<float3> m_Vertices = new List<float3>();
@@ -243,6 +244,7 @@ namespace IMT.Systems
                 meshes.Hash = hash;
                 meshes.Origin = origin;
                 Release(meshes);
+                MarkingPoints.GetSurface(EntityManager, node, m_Surface);
                 for (int i = 0; i < lines.Length; i++)
                 {
                     if (!GetStrokes(lines[i])) continue;
@@ -318,7 +320,7 @@ namespace IMT.Systems
         {
             m_Vertices.Clear();
             m_Triangles.Clear();
-            foreach (Stroke stroke in m_Strokes) MarkingMesh.AddStroke(stroke, origin, kLift, m_Vertices, m_Triangles);
+            foreach (Stroke stroke in m_Strokes) MarkingMesh.AddStroke(stroke, origin, kLift, m_Vertices, m_Triangles, m_Surface);
             if (m_Triangles.Count == 0) return null;
             m_MeshVertices.Clear();
             m_MeshNormals.Clear();

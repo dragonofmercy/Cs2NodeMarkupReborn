@@ -116,6 +116,32 @@ namespace IMT.Markings
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
 
+        /// <summary>Fills <paramref name="surface"/> with the road surface of the intersection: the strips each road end adds to the node.</summary>
+        public static void GetSurface(EntityManager em, Entity node, MarkingSurface surface)
+        {
+            surface.Clear();
+            if (!em.HasBuffer<ConnectedEdge>(node)) return;
+            DynamicBuffer<ConnectedEdge> edges = em.GetBuffer<ConnectedEdge>(node, true);
+            for (int i = 0; i < edges.Length; i++)
+            {
+                Entity edge = edges[i].m_Edge;
+                if (!em.HasComponent<Edge>(edge)) continue;
+                EdgeNodeGeometry geometry;
+                if (em.GetComponentData<Edge>(edge).m_Start == node)
+                {
+                    if (!em.HasComponent<StartNodeGeometry>(edge)) continue;
+                    geometry = em.GetComponentData<StartNodeGeometry>(edge).m_Geometry;
+                }
+                else
+                {
+                    if (!em.HasComponent<EndNodeGeometry>(edge)) continue;
+                    geometry = em.GetComponentData<EndNodeGeometry>(edge).m_Geometry;
+                }
+                surface.AddStrip(geometry.m_Left.m_Left, geometry.m_Left.m_Right);
+                surface.AddStrip(geometry.m_Right.m_Left, geometry.m_Right.m_Right);
+            }
+        }
+
         public static bool TryFind(List<NodePoint> points, Entity edge, int index, out MarkingPoint point)
         {
             foreach (NodePoint p in points)
