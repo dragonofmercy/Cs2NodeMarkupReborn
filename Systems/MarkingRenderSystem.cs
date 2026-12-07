@@ -42,8 +42,8 @@ namespace IMT.Systems
         /// </summary>
         private const float kDecalTop = 1.25f;
         private const float kDecalBottom = 0.75f;
-        /// <summary>How far a merged decal box may stray from its ribbon: well under the 2 cm its top stands above the road.</summary>
-        private const float kMaxSag = 0.005f;
+        /// <summary>How far a merged decal box may stray from its ribbon: well inside the margin the box keeps around the road.</summary>
+        private const float kMaxSag = 0.1f;
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
 
         private static readonly Color s_Point = new Color(1f, 1f, 1f, 0.9f);
