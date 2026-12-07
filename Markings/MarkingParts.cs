@@ -1,0 +1,118 @@
+using System.Collections.Generic;
+using Colossal.Mathematics;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace IMT.Markings
+{
+    public struct LineLook
+    {
+        public LineStyle Style;
+        public Color32 Color;
+        public float Width;
+        public float Dash;
+        public float Gap;
+        public bool Hidden;
+    }
+
+    /// <summary>A look over [From, To] of a line axis (A to B direction).</summary>
+    public struct LookRange
+    {
+        public float From;
+        public float To;
+        public LineLook Look;
+    }
+
+    /// <summary>Pure part layout of a line: where other lines cross it, and which look covers which span (unit-checked by Tests/).</summary>
+    public static class MarkingParts
+    {
+        /// <summary>An intersection closer than this to an end of BOTH curves is a V contact and is ignored.</summary>
+        public const float kEndDistance = 0.3f;
+
+        private const int kSegments = 32;
+
+        public static void AddCrossings(Bezier4x3 axis, Bezier4x3 other, List<float> crossings)
+        {
+            var found = new List<float>();
+            float3 axisStart = axis.a, axisEnd = axis.d, otherStart = other.a, otherEnd = other.d;
+            float2 p = axis.a.xz;
+            for (int i = 0; i < kSegments; i++)
+            {
+                float2 p1 = MathUtils.Position(axis, (i + 1) / (float)kSegments).xz;
+                float2 q = other.a.xz;
+                for (int j = 0; j < kSegments; j++)
+                {
+                    float2 q1 = MathUtils.Position(other, (j + 1) / (float)kSegments).xz;
+                    float2 r = p1 - p, s = q1 - q;
+                    float denominator = r.x * s.y - r.y * s.x;
+                    if (denominator != 0f)
+                    {
+                        float2 d = q - p;
+                        float t = (d.x * s.y - d.y * s.x) / denominator;
+                        float u = (d.x * r.y - d.y * r.x) / denominator;
+                        if (t >= 0f && t <= 1f && u >= 0f && u <= 1f)
+                        {
+                            float2 hit = p + r * t;
+                            bool nearAxisEnd = math.distance(hit, axisStart.xz) < kEndDistance || math.distance(hit, axisEnd.xz) < kEndDistance;
+                            bool nearOtherEnd = math.distance(hit, otherStart.xz) < kEndDistance || math.distance(hit, otherEnd.xz) < kEndDistance;
+                            if (!(nearAxisEnd && nearOtherEnd)) found.Add((i + t) / kSegments);
+                        }
+                    }
+                    q = q1;
+                }
+                p = p1;
+            }
+
+            found.Sort();
+            float last = float.NegativeInfinity;
+            foreach (float t in found)
+            {
+                if (t - last < 1e-3f) continue;
+                crossings.Add(t);
+                last = t;
+            }
+        }
+
+        public static void GetParts(List<float> crossings, List<float2> parts)
+        {
+            crossings.Sort();
+            float start = 0f;
+            float last = float.NegativeInfinity;
+            foreach (float c in crossings)
+            {
+                if (c - last < 1e-3f) continue;
+                parts.Add(new float2(start, c));
+                start = c;
+                last = c;
+            }
+            parts.Add(new float2(start, 1f));
+        }
+
+        public static int Find(List<LookRange> ranges, float t)
+        {
+            for (int i = 0; i < ranges.Count; i++)
+            {
+                if (ranges[i].From <= t && t <= ranges[i].To) return i;
+            }
+            return -1;
+        }
+
+        public static void Set(List<LookRange> ranges, float from, float to, LineLook look)
+        {
+            Clear(ranges, from, to);
+            ranges.Add(new LookRange { From = from, To = to, Look = look });
+        }
+
+        public static void Clear(List<LookRange> ranges, float from, float to)
+        {
+            for (int i = ranges.Count - 1; i >= 0; i--)
+            {
+                LookRange range = ranges[i];
+                if (range.From >= to || range.To <= from) continue;
+                ranges.RemoveAt(i);
+                if (range.From < from) ranges.Add(new LookRange { From = range.From, To = from, Look = range.Look });
+                if (range.To > to) ranges.Add(new LookRange { From = to, To = range.To, Look = range.Look });
+            }
+        }
+    }
+}

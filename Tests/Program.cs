@@ -93,6 +93,40 @@ internal static class Program
         Check(onSurface, "line is laid on the intersection surface");
         Check(Near(surface.Snap(new float3(8f, 0f, 5f)).y, 0f), "outside the surface the height is kept");
 
+        // Part layout: crossings between lines.
+        var axis = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(10f, 0f, 0f));
+        var hits = new List<float>();
+        MarkingParts.AddCrossings(axis, MarkingStrokes.Straight(new float3(5f, 0f, -5f), new float3(5f, 0f, 5f)), hits);
+        Check(hits.Count == 1 && Near(hits[0], 0.5f), "crossing in the middle");
+        hits.Clear();
+        MarkingParts.AddCrossings(axis, MarkingStrokes.Straight(new float3(5f, 0f, 0f), new float3(5f, 0f, 5f)), hits);
+        Check(hits.Count == 1 && Near(hits[0], 0.5f), "T splits");
+        hits.Clear();
+        MarkingParts.AddCrossings(axis, MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 5f)), hits);
+        Check(hits.Count == 0, "V does not split");
+        hits.Clear();
+        MarkingParts.AddCrossings(axis, new Colossal.Mathematics.Bezier4x3(new float3(2f, 0f, -3f), new float3(2f, 0f, 6f), new float3(8f, 0f, 6f), new float3(8f, 0f, -3f)), hits);
+        hits.Sort();
+        Check(hits.Count == 2 && math.abs(hits[0] - 0.2267f) < 0.01f && math.abs(hits[1] - 0.7733f) < 0.01f, "curved double crossing");
+
+        var parts = new List<float2>();
+        MarkingParts.GetParts(new List<float> { 0.7f, 0.3f, 0.3001f }, parts);
+        Check(parts.Count == 3 && Near(parts[0].y, 0.3f) && Near(parts[1].x, 0.3f) && Near(parts[1].y, 0.7f) && Near(parts[2].x, 0.7f) && Near(parts[2].y, 1f) && Near(parts[0].x, 0f), "parts");
+        parts.Clear();
+        MarkingParts.GetParts(new List<float>(), parts);
+        Check(parts.Count == 1 && Near(parts[0].x, 0f) && Near(parts[0].y, 1f), "no crossing gives one part");
+
+        var lookA = new LineLook { Width = 1f };
+        var lookB = new LineLook { Width = 2f };
+        var lookC = new LineLook { Width = 3f };
+        var ranges = new List<LookRange> { new LookRange { From = 0f, To = 1f, Look = lookA } };
+        MarkingParts.Set(ranges, 0.3f, 0.7f, lookB);
+        Check(ranges.Count == 3 && Near(ranges[MarkingParts.Find(ranges, 0.5f)].Look.Width, 2f) && Near(ranges[MarkingParts.Find(ranges, 0.1f)].Look.Width, 1f) && Near(ranges[MarkingParts.Find(ranges, 0.9f)].Look.Width, 1f), "set splits a wider range");
+        MarkingParts.Set(ranges, 0.3f, 0.7f, lookC);
+        Check(ranges.Count == 3 && Near(ranges[MarkingParts.Find(ranges, 0.5f)].Look.Width, 3f), "set replaces an exact range");
+        MarkingParts.Clear(ranges, 0.3f, 0.7f);
+        Check(ranges.Count == 2 && MarkingParts.Find(ranges, 0.5f) == -1 && MarkingParts.Find(ranges, 0.1f) >= 0 && MarkingParts.Find(ranges, 0.9f) >= 0, "clear trims");
+
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;
     }
