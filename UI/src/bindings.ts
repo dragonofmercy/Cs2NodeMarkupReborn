@@ -12,6 +12,8 @@ export const color$ = bindValue<string>(GROUP, "color", "#FFFFFF");
 export const width$ = bindValue<number>(GROUP, "width", 0.15);
 export const dash$ = bindValue<number>(GROUP, "dash", 1.5);
 export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
+export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
+export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
 
 export const toggle = () => trigger(GROUP, "toggle");
 export const clearNode = () => trigger(GROUP, "clearNode");
@@ -21,6 +23,8 @@ export const setColor = (hex: string) => trigger(GROUP, "setColor", hex);
 export const setWidth = (value: number) => trigger(GROUP, "setWidth", value);
 export const setDash = (value: number) => trigger(GROUP, "setDash", value);
 export const setGap = (value: number) => trigger(GROUP, "setGap", value);
+export const togglePartHidden = () => trigger(GROUP, "togglePartHidden");
+export const resetPart = () => trigger(GROUP, "resetPart");
 
 // Same order as the LineStyle enum.
 export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Solid + dashed", "Crosswalk"];

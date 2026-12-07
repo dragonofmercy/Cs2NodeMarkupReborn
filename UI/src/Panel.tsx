@@ -36,6 +36,8 @@ export const MarkingPanel = () => {
     const width = useValue(b.width$);
     const dash = useValue(b.dash$);
     const gap = useValue(b.gap$);
+    const partSelected = useValue(b.partSelected$);
+    const partHidden = useValue(b.partHidden$);
     if (!active) return null;
 
     const zebra = style === b.ZEBRA;
@@ -44,15 +46,21 @@ export const MarkingPanel = () => {
         <Panel className={s.panel} header="Intersection Marking Tool" onClose={b.toggle}>
             <div className={s.hint}>
                 {nodeSelected
-                    ? "Click two points to draw a line, click the same two again to remove it. Hold Shift on two points of one road for a crosswalk. Right click steps back."
+                    ? "Click two points to draw a line, click the same two again to remove it. Hold Shift on two points of one road for a crosswalk. Right click steps back. Click a line to edit that segment."
                     : "Click an intersection to mark it."}
             </div>
-            <div className={s.section}>Style of the next line</div>
+            <div className={s.section}>{partSelected ? "Selected segment" : "Style of the next line"}</div>
             <div className={s.wrap}>
-                {b.STYLES.map((name, index) => (
+                {b.STYLES.map((name, index) => (partSelected && index === b.ZEBRA) ? null : (
                     <Button key={name} variant="flat" className={s.choice} selected={style === index} onSelect={() => b.setStyle(index)}>{name}</Button>
                 ))}
             </div>
+            {partSelected && (
+                <div className={s.row}>
+                    <Button variant="flat" className={s.choice} onSelect={b.togglePartHidden}>{partHidden ? "Show" : "Hide"}</Button>
+                    <Button variant="flat" className={s.choice} onSelect={b.resetPart}>Reset to line</Button>
+                </div>
+            )}
             <div className={s.wrap}>
                 {b.COLORS.map((hex) => (
                     <Button key={hex} variant="flat" className={s.swatch + (color.toUpperCase() === hex ? " " + s.swatchSelected : "")} style={{ backgroundColor: hex }} onSelect={() => b.setColor(hex)} />

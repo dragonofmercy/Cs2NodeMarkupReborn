@@ -28,6 +28,9 @@ namespace IMT.Systems
         private ValueBinding<float> m_Width;
         private ValueBinding<float> m_Dash;
         private ValueBinding<float> m_Gap;
+        private ValueBinding<bool> m_PartSelected;
+        private ValueBinding<bool> m_PartHidden;
+        private int m_ErrorCount;
 
         [Preserve]
         protected override void OnCreate()
@@ -47,15 +50,20 @@ namespace IMT.Systems
             AddBinding(m_Dash = new ValueBinding<float>(kGroup, "dash", m_Tool.Dash));
             AddBinding(m_Gap = new ValueBinding<float>(kGroup, "gap", m_Tool.Gap));
 
+            AddBinding(m_PartSelected = new ValueBinding<bool>(kGroup, "partSelected", false));
+            AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
+
             // Numbers arrive from JavaScript as doubles.
             AddBinding(new TriggerBinding(kGroup, "toggle", () => m_Tool.Toggle()));
             AddBinding(new TriggerBinding(kGroup, "clearNode", () => m_Tool.ClearSelectedNode()));
             AddBinding(new TriggerBinding(kGroup, "toggleHideGame", () => m_Tool.ToggleHideGameMarkings()));
             AddBinding(new TriggerBinding<double>(kGroup, "setStyle", SetStyle));
             AddBinding(new TriggerBinding<string>(kGroup, "setColor", SetColor));
-            AddBinding(new TriggerBinding<double>(kGroup, "setWidth", value => m_Tool.Width = math.clamp((float)value, 0.05f, 10f)));
-            AddBinding(new TriggerBinding<double>(kGroup, "setDash", value => m_Tool.Dash = math.clamp((float)value, 0.1f, 20f)));
-            AddBinding(new TriggerBinding<double>(kGroup, "setGap", value => m_Tool.Gap = math.clamp((float)value, 0.1f, 20f)));
+            AddBinding(new TriggerBinding<double>(kGroup, "setWidth", SetWidth));
+            AddBinding(new TriggerBinding<double>(kGroup, "setDash", SetDash));
+            AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
+            AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { var look = m_Tool.SelectedLook; look.Hidden = !look.Hidden; m_Tool.SetSelectedLook(look); })));
+            AddBinding(new TriggerBinding(kGroup, "resetPart", () => Guard(() => m_Tool.ResetSelectedPart())));
         }
 
         [Preserve]
@@ -69,16 +77,43 @@ namespace IMT.Systems
             m_NodeSelected.Update(m_Tool.SelectedNode != Unity.Entities.Entity.Null);
             m_LineCount.Update(m_Tool.LineCount);
             m_HideGame.Update(m_Tool.HidesGameMarkings);
-            m_Style.Update((int)m_Tool.Style);
-            m_Color.Update(ToHex(m_Tool.Color));
-            m_Width.Update(m_Tool.Width);
-            m_Dash.Update(m_Tool.Dash);
-            m_Gap.Update(m_Tool.Gap);
+            bool part = m_Tool.HasSelectedPart;
+            LineLook look = part ? m_Tool.SelectedLook : default;
+            m_PartSelected.Update(part);
+            m_PartHidden.Update(part && look.Hidden);
+            m_Style.Update(part ? (int)look.Style : (int)m_Tool.Style);
+            m_Color.Update(ToHex(part ? look.Color : m_Tool.Color));
+            m_Width.Update(part ? look.Width : m_Tool.Width);
+            m_Dash.Update(part ? look.Dash : m_Tool.Dash);
+            m_Gap.Update(part ? look.Gap : m_Tool.Gap);
+        }
+
+        // UI triggers run outside the tool's try/catch: log a few errors, never throw into the UI.
+        private void Guard(Action action)
+        {
+            try { action(); }
+            catch (Exception e)
+            {
+                if (m_ErrorCount++ < 3) Mod.log.Error(e);
+            }
+        }
+
+        // Applies a change to the selected part's look; returns false when no part is selected.
+        private bool EditPart(Func<LineLook, LineLook> change)
+        {
+            if (!m_Tool.HasSelectedPart) return false;
+            Guard(() => m_Tool.SetSelectedLook(change(m_Tool.SelectedLook)));
+            return true;
         }
 
         private void SetStyle(double value)
         {
             var style = (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra);
+            if (m_Tool.HasSelectedPart)
+            {
+                if (style != LineStyle.Zebra) EditPart(l => { l.Style = style; return l; });
+                return;
+            }
             // Switching to or from a crosswalk swaps the meaning of the lengths: load that style's defaults.
             if (style == LineStyle.Zebra && m_Tool.Style != LineStyle.Zebra) { m_Tool.Width = 2f; m_Tool.Dash = 0.4f; m_Tool.Gap = 0.6f; }
             else if (style != LineStyle.Zebra && m_Tool.Style == LineStyle.Zebra) { m_Tool.Width = 0.15f; m_Tool.Dash = 1.5f; m_Tool.Gap = 1.5f; }
@@ -87,7 +122,27 @@ namespace IMT.Systems
 
         private void SetColor(string hex)
         {
-            if (ColorUtility.TryParseHtmlString(hex, out Color color)) m_Tool.Color = new Color32((byte)(color.r * 255f), (byte)(color.g * 255f), (byte)(color.b * 255f), m_Tool.Color.a);
+            if (!ColorUtility.TryParseHtmlString(hex, out Color color)) return;
+            Color32 Rgb(byte alpha) => new Color32((byte)(color.r * 255f), (byte)(color.g * 255f), (byte)(color.b * 255f), alpha);
+            if (!EditPart(l => { l.Color = Rgb(l.Color.a); return l; })) m_Tool.Color = Rgb(m_Tool.Color.a);
+        }
+
+        private void SetWidth(double value)
+        {
+            float width = math.clamp((float)value, 0.05f, 10f);
+            if (!EditPart(l => { l.Width = width; return l; })) m_Tool.Width = width;
+        }
+
+        private void SetDash(double value)
+        {
+            float dash = math.clamp((float)value, 0.1f, 20f);
+            if (!EditPart(l => { l.Dash = dash; return l; })) m_Tool.Dash = dash;
+        }
+
+        private void SetGap(double value)
+        {
+            float gap = math.clamp((float)value, 0.1f, 20f);
+            if (!EditPart(l => { l.Gap = gap; return l; })) m_Tool.Gap = gap;
         }
 
         private static string ToHex(Color32 color)
