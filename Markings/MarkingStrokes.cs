@@ -88,7 +88,18 @@ namespace IMT.Markings
                 if (sameEdge) { AddZebra(width, dash, gap, a, b, strokes); return; }
                 style = LineStyle.Solid;
             }
-            Bezier4x3 curve = GetCurve(a, b, sameEdge);
+            AddStyled(style, width, dash, gap, GetCurve(a, b, sameEdge), strokes);
+        }
+
+        /// <summary>Strokes of the part of a line between two curve parameters; Zebra is drawn as Solid.</summary>
+        public static void GetPartStrokes(LineLook look, Bezier4x3 axis, float2 range, List<Stroke> strokes)
+        {
+            if (look.Hidden) return;
+            AddStyled(look.Style, look.Width, look.Dash, look.Gap, MathUtils.Cut(axis, range), strokes);
+        }
+
+        private static void AddStyled(LineStyle style, float width, float dash, float gap, Bezier4x3 curve, List<Stroke> strokes)
+        {
             switch (style)
             {
                 case LineStyle.Dashed:

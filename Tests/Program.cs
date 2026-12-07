@@ -135,6 +135,16 @@ internal static class Program
         MarkingParts.Clear(ranges, 0.3f, 0.7f);
         Check(ranges.Count == 2 && MarkingParts.Find(ranges, 0.5f) == -1 && MarkingParts.Find(ranges, 0.1f) >= 0 && MarkingParts.Find(ranges, 0.9f) >= 0, "clear trims");
 
+        var partStrokes = new List<Stroke>();
+        var partLook = new LineLook { Style = LineStyle.DoubleSolid, Width = 0.15f };
+        MarkingStrokes.GetPartStrokes(partLook, MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 20f)), new float2(0.25f, 0.75f), partStrokes);
+        Check(partStrokes.Count == 2 && Near(partStrokes[0].Curve.a.z, 5f) && Near(partStrokes[0].Curve.d.z, 15f) && Near(partStrokes[1].Curve.a.z, 5f) && Near(partStrokes[1].Curve.d.z, 15f)
+            && Near(math.abs(partStrokes[0].Curve.a.x), 0.15f) && Near(partStrokes[0].Curve.a.x, -partStrokes[1].Curve.a.x), "part strokes");
+        partStrokes.Clear();
+        partLook.Hidden = true;
+        MarkingStrokes.GetPartStrokes(partLook, MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 20f)), new float2(0.25f, 0.75f), partStrokes);
+        Check(partStrokes.Count == 0, "hidden part");
+
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;
     }
