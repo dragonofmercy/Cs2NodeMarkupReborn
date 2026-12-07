@@ -15,10 +15,10 @@ namespace IMT.Markings
 
         /// <summary>
         /// Appends the ribbon(s) of a stroke: one for a solid stroke, one per dash otherwise. Dashes are whole and centred on the curve,
-        /// like NodeMarkup. Vertices are relative to <paramref name="origin"/>, laid on <paramref name="surface"/> when given and raised by <paramref name="lift"/>.
+        /// like NodeMarkup. Vertices are relative to <paramref name="origin"/> and laid on <paramref name="surface"/> when given.
         /// Every quad is emitted with both windings, so the ribbon is visible whatever the curve direction.
         /// </summary>
-        public static void AddStroke(Stroke stroke, float3 origin, float lift, List<float3> vertices, List<int> triangles, MarkingSurface surface = null)
+        public static void AddStroke(Stroke stroke, float3 origin, List<float3> vertices, List<int> triangles, MarkingSurface surface = null)
         {
             float length = Sample(stroke.Curve, surface);
             if (length < 0.01f || stroke.Width <= 0f) return;
@@ -28,13 +28,13 @@ namespace IMT.Markings
             if (count < 1)
             {
                 // Solid, or a curve too short for one whole dash.
-                if (stroke.Dash <= 0f) AddRibbon(0f, length, stroke.Width, origin, lift, vertices, triangles);
+                if (stroke.Dash <= 0f) AddRibbon(0f, length, stroke.Width, origin, vertices, triangles);
                 return;
             }
             float start = (length - (count * period - stroke.Gap)) * 0.5f;
             for (int i = 0; i < count; i++)
             {
-                AddRibbon(start + i * period, start + i * period + stroke.Dash, stroke.Width, origin, lift, vertices, triangles);
+                AddRibbon(start + i * period, start + i * period + stroke.Dash, stroke.Width, origin, vertices, triangles);
             }
         }
 
@@ -56,15 +56,15 @@ namespace IMT.Markings
             return length;
         }
 
-        private static void AddRibbon(float from, float to, float width, float3 origin, float lift, List<float3> vertices, List<int> triangles)
+        private static void AddRibbon(float from, float to, float width, float3 origin, List<float3> vertices, List<int> triangles)
         {
             int first = vertices.Count;
-            AddPair(from, width, origin, lift, vertices);
+            AddPair(from, width, origin, vertices);
             for (int i = 1; i < s_Distances.Count - 1; i++)
             {
-                if (s_Distances[i] > from + 0.01f && s_Distances[i] < to - 0.01f) AddPair(s_Distances[i], width, origin, lift, vertices);
+                if (s_Distances[i] > from + 0.01f && s_Distances[i] < to - 0.01f) AddPair(s_Distances[i], width, origin, vertices);
             }
-            AddPair(to, width, origin, lift, vertices);
+            AddPair(to, width, origin, vertices);
             for (int i = first; i + 3 < vertices.Count; i += 2)
             {
                 triangles.Add(i); triangles.Add(i + 2); triangles.Add(i + 1);
@@ -75,7 +75,7 @@ namespace IMT.Markings
         }
 
         /// <summary>Adds the left and right vertex of the ribbon at a distance along the sampled curve.</summary>
-        private static void AddPair(float distance, float width, float3 origin, float lift, List<float3> vertices)
+        private static void AddPair(float distance, float width, float3 origin, List<float3> vertices)
         {
             int segment = 0;
             while (segment < s_Distances.Count - 2 && s_Distances[segment + 1] < distance) segment++;
@@ -84,7 +84,7 @@ namespace IMT.Markings
             float3 position = math.lerp(a, b, span > 0.0001f ? math.saturate((distance - s_Distances[segment]) / span) : 0f);
             float2 forward = math.normalizesafe((b - a).xz, new float2(0f, 1f));
             float3 side = new float3(forward.y, 0f, -forward.x) * (width * 0.5f);
-            position += new float3(0f, lift, 0f) - origin;
+            position -= origin;
             vertices.Add(position - side);
             vertices.Add(position + side);
         }

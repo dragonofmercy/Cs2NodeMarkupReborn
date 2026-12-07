@@ -15,9 +15,15 @@ namespace IMT.Markings
 
         public void Clear() => m_Corners.Clear();
 
-        /// <summary>Adds the strip between two curves running side by side (the game's node geometry is made of such strips).</summary>
-        public void AddStrip(Bezier4x3 left, Bezier4x3 right)
+        /// <summary>
+        /// Adds the strip between two curves running side by side (the game's node geometry is made of such strips), moved up by
+        /// <paramref name="height"/>.
+        /// </summary>
+        public void AddStrip(Bezier4x3 left, Bezier4x3 right, float height = 0f)
         {
+            var up = new float3(0f, height, 0f);
+            left += up;
+            right += up;
             float3 l0 = left.a, r0 = right.a;
             for (int i = 1; i <= kSteps; i++)
             {

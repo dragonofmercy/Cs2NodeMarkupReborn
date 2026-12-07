@@ -1,15 +1,19 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Colossal.Mathematics;
 using Colossal.Serialization.Entities;
 using Game;
 using Game.Common;
 using Game.Net;
+using PrefabRef = Game.Prefabs.PrefabRef;
+using SecondaryNetLane = Game.Prefabs.SecondaryNetLane;
+using SecondaryNetLaneFlags = Game.Prefabs.SecondaryNetLaneFlags;
 using Game.Tools;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
-using Colossal.Mathematics;
 using UnityEngine.Scripting;
 
 namespace IMT.Systems
@@ -27,8 +31,8 @@ namespace IMT.Systems
 
     /// <summary>
     /// Hides the game's markings (lane lines, crosswalks, stop lines: its "secondary lanes") on the intersections that ask for it,
-    /// with the same Hidden tag the game tools use. Stop lines belong to the roads, not the node: the lines across each road end
-    /// at the intersection are hidden too.
+    /// with the same Hidden tag the game tools use. Stop and yield lines belong to the roads, not the node: those at the intersection
+    /// are hidden too.
     /// </summary>
     public partial class GameMarkingHideSystem : GameSystemBase
     {
@@ -85,68 +89,79 @@ namespace IMT.Systems
 
             // ponytail: every asking intersection is re-read each frame (a few lookups per lane), because the game rebuilds the lanes of a
             // node whenever it changes and its tools drop Hidden; drive this from the node's Updated tag if it ever shows in the profiler.
-            lanes.Clear();
-            var owners = new NativeList<Entity>(Allocator.Temp);
             using (NativeArray<Entity> nodes = m_Nodes.ToEntityArray(Allocator.Temp))
             {
                 foreach (Entity node in nodes)
                 {
+                    lanes.Clear();
                     DynamicBuffer<SubLane> subLanes = EntityManager.GetBuffer<SubLane>(node, true);
                     for (int i = 0; i < subLanes.Length; i++)
                     {
                         Entity lane = subLanes[i].m_SubLane;
-                        if (EntityManager.HasComponent<Deleted>(lane)) continue;
+                        if (!NeedsHiding(lane)) continue;
                         // Markings, plus the painted surface of driving lanes (bike lane colour). Tracks, pipes and cables stay.
                         // Hidden only affects rendering: traffic keeps using the lane.
                         bool paint = EntityManager.HasComponent<LaneGeometry>(lane) && !EntityManager.HasComponent<TrackLane>(lane) && !EntityManager.HasComponent<UtilityLane>(lane);
-                        if (!paint && !EntityManager.HasComponent<SecondaryLane>(lane)) continue;
-                        if (!EntityManager.HasComponent<Hidden>(lane) || !EntityManager.HasComponent<HiddenGameMarking>(lane)) lanes.Add(lane);
+                        if (paint || EntityManager.HasComponent<SecondaryLane>(lane)) lanes.Add(lane);
                     }
                     AddStopLines(node, lanes);
-                    while (owners.Length < lanes.Length) owners.Add(node);
+                    if (lanes.Length == 0) continue;
+                    EntityManager.AddComponent(lanes.AsArray(), new ComponentTypeSet(ComponentType.ReadWrite<HiddenGameMarking>(), ComponentType.ReadWrite<Hidden>(), ComponentType.ReadWrite<BatchesUpdated>()));
+                    foreach (Entity lane in lanes) EntityManager.SetComponentData(lane, new HiddenGameMarking { m_Node = node });
                 }
             }
-            if (lanes.Length != 0)
-            {
-                EntityManager.AddComponent(lanes.AsArray(), new ComponentTypeSet(ComponentType.ReadWrite<Hidden>(), ComponentType.ReadWrite<BatchesUpdated>()));
-                for (int i = 0; i < lanes.Length; i++) EntityManager.AddComponentData(lanes[i], new HiddenGameMarking { m_Node = owners[i] });
-            }
-            owners.Dispose();
             lanes.Dispose();
         }
 
-        /// <summary>The road markings running across a road end of the intersection, within <see cref="kStopLineReach"/> of it.</summary>
+        private bool NeedsHiding(Entity lane)
+        {
+            return !EntityManager.HasComponent<Deleted>(lane) && !(EntityManager.HasComponent<Hidden>(lane) && EntityManager.HasComponent<HiddenGameMarking>(lane));
+        }
+
+        private readonly HashSet<Entity> m_StopLinePrefabs = new HashSet<Entity>();
+
+        /// <summary>
+        /// The stop and yield lines of the roads at this intersection. The game adds them to a road's end (they belong to the road, not the
+        /// node) from the entries of its lane prefabs flagged as a crossing that requires a stop or a yield.
+        /// </summary>
         private void AddStopLines(Entity node, NativeList<Entity> lanes)
         {
             if (!EntityManager.HasBuffer<ConnectedEdge>(node)) return;
+            float3 position = EntityManager.GetComponentData<Node>(node).m_Position;
             foreach (ConnectedEdge connected in EntityManager.GetBuffer<ConnectedEdge>(node, true))
             {
                 Entity edge = connected.m_Edge;
-                if (!EntityManager.HasComponent<Edge>(edge) || !EntityManager.HasComponent<EdgeGeometry>(edge) || !EntityManager.HasBuffer<SubLane>(edge)) continue;
-                EdgeGeometry geometry = EntityManager.GetComponentData<EdgeGeometry>(edge);
-                bool isStart = EntityManager.GetComponentData<Edge>(edge).m_Start == node;
-                float3 left = isStart ? geometry.m_Start.m_Left.a : geometry.m_End.m_Left.d;
-                float3 right = isStart ? geometry.m_Start.m_Right.a : geometry.m_End.m_Right.d;
-                float2 across = math.normalizesafe((right - left).xz);
-                float3 centre = (left + right) * 0.5f;
+                if (!EntityManager.HasComponent<Edge>(edge) || !EntityManager.HasBuffer<SubLane>(edge)) continue;
+                Edge ends = EntityManager.GetComponentData<Edge>(edge);
+                Entity other = ends.m_Start == node ? ends.m_End : ends.m_Start;
+                if (!EntityManager.HasComponent<Node>(other)) continue;
+                float3 otherPosition = EntityManager.GetComponentData<Node>(other).m_Position;
                 DynamicBuffer<SubLane> subLanes = EntityManager.GetBuffer<SubLane>(edge, true);
+
+                m_StopLinePrefabs.Clear();
+                for (int i = 0; i < subLanes.Length; i++)
+                {
+                    if (!EntityManager.HasComponent<PrefabRef>(subLanes[i].m_SubLane)) continue;
+                    Entity prefab = EntityManager.GetComponentData<PrefabRef>(subLanes[i].m_SubLane).m_Prefab;
+                    if (!EntityManager.HasBuffer<SecondaryNetLane>(prefab)) continue;
+                    foreach (SecondaryNetLane secondary in EntityManager.GetBuffer<SecondaryNetLane>(prefab, true))
+                    {
+                        if ((secondary.m_Flags & SecondaryNetLaneFlags.Crossing) != 0 && (secondary.m_Flags & (SecondaryNetLaneFlags.RequireStop | SecondaryNetLaneFlags.RequireYield)) != 0) m_StopLinePrefabs.Add(secondary.m_Lane);
+                    }
+                }
+                if (m_StopLinePrefabs.Count == 0) continue;
+
                 for (int i = 0; i < subLanes.Length; i++)
                 {
                     Entity lane = subLanes[i].m_SubLane;
-                    if (!EntityManager.HasComponent<SecondaryLane>(lane) || !EntityManager.HasComponent<Curve>(lane) || EntityManager.HasComponent<Deleted>(lane)) continue;
-                    Bezier4x3 curve = EntityManager.GetComponentData<Curve>(lane).m_Bezier;
-                    float2 direction = math.normalizesafe((curve.d - curve.a).xz);
-                    float3 middle = MathUtils.Position(curve, 0.5f);
-                    // Distance along the road from its end: lane lines run along the road, stop lines across it near the end.
-                    float fromEnd = math.abs(math.dot((middle - centre).xz, new float2(-across.y, across.x)));
-                    if (math.abs(math.dot(direction, across)) < 0.7f || fromEnd > kStopLineReach) continue;
-                    if (EntityManager.HasComponent<Hidden>(lane) && EntityManager.HasComponent<HiddenGameMarking>(lane)) continue;
-                    lanes.Add(lane);
+                    if (!EntityManager.HasComponent<SecondaryLane>(lane) || !EntityManager.HasComponent<Curve>(lane) || !NeedsHiding(lane)) continue;
+                    if (!m_StopLinePrefabs.Contains(EntityManager.GetComponentData<PrefabRef>(lane).m_Prefab)) continue;
+                    // The road has one at each end: only the one at this intersection.
+                    float3 middle = MathUtils.Position(EntityManager.GetComponentData<Curve>(lane).m_Bezier, 0.5f);
+                    if (math.distancesq(middle, position) <= math.distancesq(middle, otherPosition)) lanes.Add(lane);
                 }
             }
         }
-
-        private const float kStopLineReach = 4f;
 
         [Preserve]
         public GameMarkingHideSystem()

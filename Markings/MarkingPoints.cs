@@ -136,29 +136,27 @@ namespace IMT.Markings
                 Composition composition = em.GetComponentData<Composition>(edge);
                 Entity nodeComposition = isStart ? composition.m_StartNode : composition.m_EndNode;
                 float lower = em.HasComponent<NetCompositionData>(nodeComposition) ? em.GetComponentData<NetCompositionData>(nodeComposition).m_SurfaceHeight.min : 0f;
-                var up = new float3(0f, lower, 0f);
-                surface.AddStrip(g.m_Left.m_Left + up, g.m_Left.m_Right + up);
+                surface.AddStrip(g.m_Left.m_Left, g.m_Left.m_Right, lower);
                 if (g.m_MiddleRadius > 0f)
                 {
                     // Roundabout: the right half is split on a curve running to the middle (as in the game's RaycastJobs).
                     Bezier4x3 middle = MathUtils.Lerp(g.m_Right.m_Left, g.m_Right.m_Right, 0.5f);
                     middle.d = g.m_Middle.d;
-                    surface.AddStrip(g.m_Right.m_Left + up, middle + up);
-                    surface.AddStrip(middle + up, g.m_Right.m_Right + up);
+                    surface.AddStrip(g.m_Right.m_Left, middle, lower);
+                    surface.AddStrip(middle, g.m_Right.m_Right, lower);
                 }
                 else
                 {
                     // Crossing: each half runs from the road's border to the corner, then on to the middle curve, which closes the centre.
-                    surface.AddStrip(g.m_Left.m_Right + up, g.m_Middle + up);
-                    surface.AddStrip(g.m_Middle + up, g.m_Right.m_Left + up);
+                    surface.AddStrip(g.m_Left.m_Right, g.m_Middle, lower);
+                    surface.AddStrip(g.m_Middle, g.m_Right.m_Left, lower);
+                    surface.AddStrip(g.m_Right.m_Left, g.m_Right.m_Right, lower);
                 }
-                surface.AddStrip(g.m_Right.m_Left + up, g.m_Right.m_Right + up);
                 // The road's own end half too: marking points sit on the game's lines, which can stop a little before the node.
                 if (em.HasComponent<EdgeGeometry>(edge) && em.HasComponent<NetCompositionData>(composition.m_Edge))
                 {
                     Segment end = isStart ? em.GetComponentData<EdgeGeometry>(edge).m_Start : em.GetComponentData<EdgeGeometry>(edge).m_End;
-                    var edgeUp = new float3(0f, em.GetComponentData<NetCompositionData>(composition.m_Edge).m_SurfaceHeight.min, 0f);
-                    surface.AddStrip(end.m_Left + edgeUp, end.m_Right + edgeUp);
+                    surface.AddStrip(end.m_Left, end.m_Right, em.GetComponentData<NetCompositionData>(composition.m_Edge).m_SurfaceHeight.min);
                 }
             }
         }

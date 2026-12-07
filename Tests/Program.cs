@@ -70,13 +70,13 @@ internal static class Program
         // Ribbons: area = painted length x width, counted twice because both windings are emitted.
         var vertices = new List<float3>();
         var triangles = new List<int>();
-        MarkingMesh.AddStroke(new Stroke { Curve = MarkingStrokes.Straight(a.Position, b.Position), Width = 0.2f }, float3.zero, 0f, vertices, triangles);
+        MarkingMesh.AddStroke(new Stroke { Curve = MarkingStrokes.Straight(a.Position, b.Position), Width = 0.2f }, float3.zero, vertices, triangles);
         Check(Near(Area(vertices, triangles), 2f * 20f * 0.2f), "solid ribbon area, got " + Area(vertices, triangles));
 
         // 20 m with 1.5 + 1.5: 7 whole dashes, centred (0.25 m free at both ends).
         vertices.Clear();
         triangles.Clear();
-        MarkingMesh.AddStroke(new Stroke { Curve = MarkingStrokes.Straight(a.Position, b.Position), Width = 0.15f, Dash = 1.5f, Gap = 1.5f }, float3.zero, 0f, vertices, triangles);
+        MarkingMesh.AddStroke(new Stroke { Curve = MarkingStrokes.Straight(a.Position, b.Position), Width = 0.15f, Dash = 1.5f, Gap = 1.5f }, float3.zero, vertices, triangles);
         Check(Near(Area(vertices, triangles), 2f * 7f * 1.5f * 0.15f), "dashed ribbon area, got " + Area(vertices, triangles));
         float minZ = float.MaxValue, maxZ = float.MinValue;
         foreach (float3 v in vertices) { minZ = math.min(minZ, v.z); maxZ = math.max(maxZ, v.z); }
@@ -87,9 +87,9 @@ internal static class Program
         surface.AddStrip(MarkingStrokes.Straight(new float3(-5f, 1f, 0f), new float3(-5f, 1f, 20f)), MarkingStrokes.Straight(new float3(5f, 1f, 0f), new float3(5f, 1f, 20f)));
         vertices.Clear();
         triangles.Clear();
-        MarkingMesh.AddStroke(new Stroke { Curve = MarkingStrokes.Straight(new float3(0f, 0f, 2f), new float3(0f, 0f, 18f)), Width = 0.2f }, float3.zero, 0.03f, vertices, triangles, surface);
+        MarkingMesh.AddStroke(new Stroke { Curve = MarkingStrokes.Straight(new float3(0f, 0f, 2f), new float3(0f, 0f, 18f)), Width = 0.2f }, float3.zero, vertices, triangles, surface);
         bool onSurface = vertices.Count > 0;
-        foreach (float3 v in vertices) onSurface &= Near(v.y, 1.03f);
+        foreach (float3 v in vertices) onSurface &= Near(v.y, 1f);
         Check(onSurface, "line is laid on the intersection surface");
         Check(Near(surface.Snap(new float3(8f, 0f, 5f)).y, 0f), "outside the surface the height is kept");
 

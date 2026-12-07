@@ -19,23 +19,19 @@ namespace IMT.Systems
     /// <summary>How markings are drawn (Options > Intersection Marking Tool).</summary>
     public enum RenderMode
     {
-        /// <summary>Lit meshes lying on the road: shaded with the scene, hidden by vehicles.</summary>
-        Paint,
         /// <summary>The game's tool overlay: always visible, unlit, drawn over vehicles.</summary>
         Overlay = 2,
-        /// <summary>Boxes drawn with the game's decal shader: projected on the road like vanilla markings (default).</summary>
+        /// <summary>Boxes drawn with the game's decal shader: projected on the road like vanilla markings (default). 0 was Paint, now Decal.</summary>
         Decal = 1,
     }
 
     /// <summary>
     /// Draws every marking near the camera, plus the tool's points and preview (always through the overlay).
-    /// Paint builds one small mesh per line, cached per intersection and rebuilt only when its lines or its roads change.
+    /// Decal boxes are cached per intersection and rebuilt only when its lines or its roads change.
     /// </summary>
     public partial class MarkingRenderSystem : GameSystemBase
     {
         private const float kMaxDistance = 1500f;
-        /// <summary>Height of the paint above the computed road surface: enough to stay out of the asphalt, too little to see.</summary>
-        private const float kLift = 0.03f;
         /// <summary>
         /// A decal box reaches this far above and below the computed road surface; the paint is projected on the road inside it, so the
         /// computed height only has to be within this margin. The top stays under the kerbs and sidewalks (20 cm up on usual roads),
@@ -53,14 +49,11 @@ namespace IMT.Systems
         private static readonly Color s_NodeHover = new Color(0.3f, 0.62f, 1f, 0.9f);
         private static readonly int s_BaseColor = Shader.PropertyToID("_BaseColor");
 
-        private sealed class NodeMeshes
+        private sealed class NodeDecals
         {
             public int Hash;
-            public float3 Origin;
             public bool Seen;
-            public readonly List<Mesh> Meshes = new List<Mesh>();
-            public readonly List<Color> Colors = new List<Color>();
-            /// <summary>Decal mode: parent of the projection boxes, one renderer per straight piece of each line.</summary>
+            /// <summary>Parent of the projection boxes, one renderer per straight piece of each line.</summary>
             public GameObject Root;
         }
 
@@ -70,14 +63,12 @@ namespace IMT.Systems
         private readonly List<NodePoint> m_Points = new List<NodePoint>();
         private readonly List<Stroke> m_Strokes = new List<Stroke>();
         private readonly MarkingSurface m_Surface = new MarkingSurface();
-        private readonly Dictionary<Entity, NodeMeshes> m_Cache = new Dictionary<Entity, NodeMeshes>();
+        private readonly Dictionary<Entity, NodeDecals> m_Cache = new Dictionary<Entity, NodeDecals>();
         private readonly List<Entity> m_Unseen = new List<Entity>();
         private readonly List<float3> m_Vertices = new List<float3>();
         private readonly List<int> m_Triangles = new List<int>();
-        private readonly List<Vector3> m_MeshVertices = new List<Vector3>();
-        private readonly List<Vector3> m_MeshNormals = new List<Vector3>();
-        private readonly Material[] m_Materials = new Material[2];
-        private readonly bool[] m_MaterialFailed = new bool[2];
+        private Material m_Material;
+        private bool m_MaterialFailed;
         private MaterialPropertyBlock m_Block;
         private Mesh m_Cube;
         private int m_ErrorCount;
@@ -95,12 +86,9 @@ namespace IMT.Systems
         [Preserve]
         protected override void OnDestroy()
         {
-            foreach (NodeMeshes meshes in m_Cache.Values) Release(meshes);
+            foreach (NodeDecals meshes in m_Cache.Values) Release(meshes);
             m_Cache.Clear();
-            foreach (Material material in m_Materials)
-            {
-                if (material != null) UnityEngine.Object.Destroy(material);
-            }
+            if (m_Material != null) UnityEngine.Object.Destroy(m_Material);
             base.OnDestroy();
         }
 
@@ -122,54 +110,43 @@ namespace IMT.Systems
             }
         }
 
-        /// <summary>The material of a mesh mode, or null when its shader is missing (the overlay is used instead).</summary>
-        private Material GetMaterial(RenderMode mode)
+        /// <summary>The decal material, or null when its shader is missing (the overlay is used instead).</summary>
+        private Material GetMaterial()
         {
-            if (mode == RenderMode.Overlay) return null;
-            int index = (int)mode;
-            if (m_Materials[index] != null || m_MaterialFailed[index]) return m_Materials[index];
-            string shaderName = mode == RenderMode.Paint ? "HDRP/Lit" : "BH/Decals/DefaultDecalShader";
+            if (m_Material != null || m_MaterialFailed) return m_Material;
+            const string shaderName = "BH/Decals/DefaultDecalShader";
             Shader shader = Shader.Find(shaderName);
             if (shader == null)
             {
-                m_MaterialFailed[index] = true;
-                Mod.log.Warn($"Shader '{shaderName}' not found: markings fall back to the overlay in {mode} mode.");
+                m_MaterialFailed = true;
+                Mod.log.Warn($"Shader '{shaderName}' not found: markings fall back to the overlay.");
                 return null;
             }
-            var material = new Material(shader) { name = "IMT " + mode, hideFlags = HideFlags.HideAndDontSave };
-            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.15f);
-            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
-            // The game's own road markings are decals projected on every surface whose layer they target (terrain, roads, buildings).
-            // Declaring our paint as a vehicle surface keeps them off it.
-            material.SetFloat("colossal_DecalLayerMask", math.asfloat((uint)(mode == RenderMode.Paint ? DecalLayers.Vehicles : DecalLayers.Roads)));
-            if (mode == RenderMode.Decal)
+            // Same setup as the Curbside mod's road decals, known to project on roads only. The projection box is the mesh bounds (our unit cube).
+            var material = new Material(shader) { name = "IMT Decal", hideFlags = HideFlags.HideAndDontSave, enableInstancing = false };
+            material.SetFloat("colossal_DecalLayerMask", math.asfloat((uint)DecalLayers.Roads));
+            material.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
+            material.SetVector("colossal_TextureArea", new Vector4(0f, 0f, 1f, 1f));
+            material.SetFloat("colossal_LodDistanceFactor", 1f);
+            foreach (string texture in new[] { "_BaseColorMap", "_MainTex" })
             {
-                // Same setup as the Curbside mod's road decals, known to project on roads only.
-                // The projection box is the mesh bounds (our unit cube).
-                material.enableInstancing = false;
-                material.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
-                material.SetVector("colossal_TextureArea", new Vector4(0f, 0f, 1f, 1f));
-                material.SetFloat("colossal_LodDistanceFactor", 1f);
-                foreach (string texture in new[] { "_BaseColorMap", "_MainTex" })
-                {
-                    if (material.HasProperty(texture)) material.SetTexture(texture, Texture2D.whiteTexture);
-                }
-                // The shipped shader only keeps the variant with every feature on: the colour masks restrict it to albedo.
-                foreach (string keyword in new[] { "_MATERIAL_AFFECTS_ALBEDO", "_MATERIAL_AFFECTS_NORMAL", "_MATERIAL_AFFECTS_MASKMAP" }) material.EnableKeyword(keyword);
-                material.DisableKeyword("ENABLE_VT");
-                material.SetFloat("_AffectAlbedo", 1f);
-                foreach (string property in new[] { "_AffectNormal", "_AffectMetal", "_AffectAO", "_AffectSmoothness", "_NormalOpacity", "_MetallicOpacity", "_DecalColorMask1", "_DecalColorMask2", "_DecalColorMask3" }) material.SetFloat(property, 0f);
-                material.SetFloat("_DecalColorMask0", 15f);
-                material.SetFloat("_DecalStencilRef", 16f);
-                material.SetFloat("_DecalStencilWriteMask", 16f);
-                material.SetShaderPassEnabled("DBufferProjector", false);
-                material.SetShaderPassEnabled("DBufferMesh", true);
-                material.SetShaderPassEnabled("DecalProjectorForwardEmissive", false);
+                if (material.HasProperty(texture)) material.SetTexture(texture, Texture2D.whiteTexture);
             }
+            // The shipped shader only keeps the variant with every feature on: the colour masks restrict it to albedo.
+            foreach (string keyword in new[] { "_MATERIAL_AFFECTS_ALBEDO", "_MATERIAL_AFFECTS_NORMAL", "_MATERIAL_AFFECTS_MASKMAP" }) material.EnableKeyword(keyword);
+            material.DisableKeyword("ENABLE_VT");
+            material.SetFloat("_AffectAlbedo", 1f);
+            foreach (string property in new[] { "_AffectNormal", "_AffectMetal", "_AffectAO", "_AffectSmoothness", "_NormalOpacity", "_MetallicOpacity", "_DecalColorMask1", "_DecalColorMask2", "_DecalColorMask3" }) material.SetFloat(property, 0f);
+            material.SetFloat("_DecalColorMask0", 15f);
+            material.SetFloat("_DecalStencilRef", 16f);
+            material.SetFloat("_DecalStencilWriteMask", 16f);
+            material.SetShaderPassEnabled("DBufferProjector", false);
+            material.SetShaderPassEnabled("DBufferMesh", true);
+            material.SetShaderPassEnabled("DecalProjectorForwardEmissive", false);
             var properties = new List<string>();
             for (int i = 0; i < shader.GetPropertyCount(); i++) properties.Add(shader.GetPropertyName(i) + ":" + shader.GetPropertyType(i));
             Mod.log.Info($"Marking material created with shader '{shaderName}'. Properties: {string.Join(", ", properties)}. Keywords: {string.Join(", ", material.shaderKeywords)}");
-            return m_Materials[index] = material;
+            return m_Material = material;
         }
 
         private void DrawMarkings(OverlayRenderSystem.Buffer buffer)
@@ -177,9 +154,9 @@ namespace IMT.Systems
             Camera camera = Camera.main;
             if (camera == null) return;
             float3 cameraPosition = camera.transform.position;
-            Material material = GetMaterial(Mod.Setting != null ? Mod.Setting.RenderMode : RenderMode.Overlay);
+            Material material = Mod.Setting != null && Mod.Setting.RenderMode != RenderMode.Overlay ? GetMaterial() : null;
 
-            foreach (NodeMeshes meshes in m_Cache.Values) meshes.Seen = false;
+            foreach (NodeDecals meshes in m_Cache.Values) meshes.Seen = false;
 
             using (NativeArray<Entity> nodes = m_MarkedNodes.ToEntityArray(Allocator.Temp))
             {
@@ -193,12 +170,12 @@ namespace IMT.Systems
                     MarkingPoints.GetNodePoints(EntityManager, node, m_Points);
                     DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(node, true);
                     if (material == null) DrawOverlay(buffer, lines);
-                    else DrawMeshes(node, nodePosition, lines, material);
+                    else DrawDecals(node, nodePosition, lines, material);
                 }
             }
 
             m_Unseen.Clear();
-            foreach (KeyValuePair<Entity, NodeMeshes> pair in m_Cache)
+            foreach (KeyValuePair<Entity, NodeDecals> pair in m_Cache)
             {
                 if (!pair.Value.Seen) m_Unseen.Add(pair.Key);
             }
@@ -235,52 +212,31 @@ namespace IMT.Systems
             }
         }
 
-        private void DrawMeshes(Entity node, float3 origin, DynamicBuffer<MarkingLine> lines, Material material)
+        private void DrawDecals(Entity node, float3 origin, DynamicBuffer<MarkingLine> lines, Material material)
         {
-            if (!m_Cache.TryGetValue(node, out NodeMeshes meshes)) m_Cache[node] = meshes = new NodeMeshes { Hash = int.MinValue };
-            meshes.Seen = true;
-            bool decals = material == m_Materials[(int)RenderMode.Decal];
-            // The mode is part of the hash: switching it in the options rebuilds (or removes) the decal objects.
-            int hash = GetHash(lines) ^ (decals ? 0x5bd1e995 : 0);
-            if (hash != meshes.Hash)
+            if (!m_Cache.TryGetValue(node, out NodeDecals decals)) m_Cache[node] = decals = new NodeDecals { Hash = int.MinValue };
+            decals.Seen = true;
+            int hash = GetHash(lines);
+            if (hash == decals.Hash) return;
+            decals.Hash = hash;
+            Release(decals);
+            MarkingPoints.GetSurface(EntityManager, node, m_Surface);
+            for (int i = 0; i < lines.Length; i++)
             {
-                meshes.Hash = hash;
-                meshes.Origin = origin;
-                Release(meshes);
-                MarkingPoints.GetSurface(EntityManager, node, m_Surface);
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    if (!GetStrokes(lines[i])) continue;
-                    Mesh mesh = BuildMesh(origin);
-                    if (mesh == null) continue;
-                    meshes.Meshes.Add(mesh);
-                    meshes.Colors.Add(lines[i].m_Color);
-                    if (decals) AddBoxes(meshes, origin, lines[i].m_Color, material);
-                }
-            }
-
-            // Decals are real renderers (below): the decal pass needs their per-object matrices, which a drawn mesh does not get.
-            if (decals) return;
-            Matrix4x4 matrix = Matrix4x4.Translate(meshes.Origin);
-            for (int i = 0; i < meshes.Meshes.Count; i++)
-            {
-                Color color = meshes.Colors[i];
-                color.a = 1f;
-                m_Block.SetColor(s_BaseColor, color);
-                Graphics.DrawMesh(meshes.Meshes[i], matrix, material, 0, null, 0, m_Block, ShadowCastingMode.Off, true);
+                if (GetStrokes(lines[i]) && BuildRibbons(origin)) AddBoxes(decals, origin, lines[i].m_Color, material);
             }
         }
 
         /// <summary>One renderer per projection box of the line just built, set up like the Curbside mod's road decals.</summary>
-        private void AddBoxes(NodeMeshes meshes, float3 origin, Color color, Material material)
+        private void AddBoxes(NodeDecals decals, float3 origin, Color color, Material material)
         {
-            if (meshes.Root == null) meshes.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
+            if (decals.Root == null) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
             color.a = 1f;
             m_Block.SetColor(s_BaseColor, color);
             foreach (Matrix4x4 box in GetBoxes(origin))
             {
                 var go = new GameObject("IMT decal") { hideFlags = HideFlags.HideAndDontSave };
-                go.transform.SetParent(meshes.Root.transform, false);
+                go.transform.SetParent(decals.Root.transform, false);
                 go.transform.SetPositionAndRotation(box.GetColumn(3), box.rotation);
                 go.transform.localScale = box.lossyScale;
                 go.AddComponent<MeshFilter>().sharedMesh = GetCube();
@@ -318,39 +274,23 @@ namespace IMT.Systems
             }
         }
 
-        /// <summary>One mesh from the current strokes, relative to the origin; null when there is nothing to draw.</summary>
-        private Mesh BuildMesh(float3 origin)
+        /// <summary>Ribbons of the current strokes (relative to the origin, laid on the surface); false when there is nothing to draw.</summary>
+        private bool BuildRibbons(float3 origin)
         {
             m_Vertices.Clear();
             m_Triangles.Clear();
-            foreach (Stroke stroke in m_Strokes) MarkingMesh.AddStroke(stroke, origin, kLift, m_Vertices, m_Triangles, m_Surface);
-            if (m_Triangles.Count == 0) return null;
-            m_MeshVertices.Clear();
-            m_MeshNormals.Clear();
-            foreach (float3 vertex in m_Vertices)
-            {
-                m_MeshVertices.Add(vertex);
-                m_MeshNormals.Add(Vector3.up);
-            }
-            var mesh = new Mesh { name = "IMT marking", hideFlags = HideFlags.HideAndDontSave };
-            mesh.SetVertices(m_MeshVertices);
-            mesh.SetNormals(m_MeshNormals);
-            mesh.SetTriangles(m_Triangles, 0);
-            mesh.RecalculateBounds();
-            return mesh;
+            foreach (Stroke stroke in m_Strokes) MarkingMesh.AddStroke(stroke, origin, m_Vertices, m_Triangles, m_Surface);
+            return m_Triangles.Count > 0;
         }
 
-        private static void Release(NodeMeshes meshes)
+        private static void Release(NodeDecals decals)
         {
-            foreach (Mesh mesh in meshes.Meshes) UnityEngine.Object.Destroy(mesh);
-            meshes.Meshes.Clear();
-            meshes.Colors.Clear();
-            if (meshes.Root != null) UnityEngine.Object.Destroy(meshes.Root);
-            meshes.Root = null;
+            if (decals.Root != null) UnityEngine.Object.Destroy(decals.Root);
+            decals.Root = null;
         }
 
         /// <summary>
-        /// Projection boxes covering the ribbons just built by <see cref="BuildMesh"/>. Each ribbon quad is 12 indices starting at its first
+        /// Projection boxes covering the ribbons just built by <see cref="BuildRibbons"/>. Each ribbon quad is 12 indices starting at its first
         /// vertex; consecutive quads are merged into one box while it stays on the ribbon (a long box over a domed intersection
         /// would sink its middle under the asphalt).
         /// </summary>
@@ -370,7 +310,7 @@ namespace IMT.Systems
                 {
                     float3 from = (m_Vertices[start] + m_Vertices[start + 1]) * 0.5f, to = (m_Vertices[end] + m_Vertices[end + 1]) * 0.5f;
                     var scale = new Vector3(math.distance(m_Vertices[start], m_Vertices[start + 1]), kDecalTop + kDecalBottom, math.distance(from, to));
-                    boxes.Add(Matrix4x4.TRS(origin + (from + to) * 0.5f + new float3(0f, (kDecalTop - kDecalBottom) * 0.5f - kLift, 0f), Quaternion.LookRotation(to - from, Vector3.up), scale));
+                    boxes.Add(Matrix4x4.TRS(origin + (from + to) * 0.5f + new float3(0f, (kDecalTop - kDecalBottom) * 0.5f, 0f), Quaternion.LookRotation(to - from, Vector3.up), scale));
                 }
                 start = quad;
                 end = quad + 2;
