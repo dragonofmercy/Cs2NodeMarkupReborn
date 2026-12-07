@@ -32,18 +32,26 @@ namespace IMT.Markings
         private const int kSegments = 32;
         private const float kTolerance = 1e-4f; // a contact exactly on an end or vertex may land a hair outside [0,1]
 
+        // Reused scratch buffers; main thread only.
+        private static readonly List<float> s_Found = new List<float>();
+        private static readonly float2[] s_Polyline = new float2[kSegments + 1];
+
         public static void AddCrossings(Bezier4x3 axis, Bezier4x3 other, List<float> crossings)
         {
-            var found = new List<float>();
+            List<float> found = s_Found;
+            found.Clear();
+            float2[] poly = s_Polyline;
+            poly[0] = other.a.xz;
+            for (int j = 1; j <= kSegments; j++) poly[j] = MathUtils.Position(other, j / (float)kSegments).xz;
             float3 axisStart = axis.a, axisEnd = axis.d, otherStart = other.a, otherEnd = other.d;
             float2 p = axis.a.xz;
             for (int i = 0; i < kSegments; i++)
             {
                 float2 p1 = MathUtils.Position(axis, (i + 1) / (float)kSegments).xz;
-                float2 q = other.a.xz;
+                float2 q = poly[0];
                 for (int j = 0; j < kSegments; j++)
                 {
-                    float2 q1 = MathUtils.Position(other, (j + 1) / (float)kSegments).xz;
+                    float2 q1 = poly[j + 1];
                     float2 r = p1 - p, s = q1 - q;
                     float denominator = r.x * s.y - r.y * s.x;
                     if (denominator != 0f)

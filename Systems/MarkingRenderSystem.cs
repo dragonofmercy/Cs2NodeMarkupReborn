@@ -174,9 +174,12 @@ namespace IMT.Systems
                     DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(node, true);
                     bool hasSegments = EntityManager.HasBuffer<MarkingSegment>(node);
                     DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(node, true) : default;
-                    m_Parts.Clear();
-                    MarkingLayout.Build(lines, hasSegments, segments, m_Points, m_Parts);
-                    if (material == null) DrawOverlay(buffer);
+                    if (material == null)
+                    {
+                        m_Parts.Clear();
+                        MarkingLayout.Build(lines, hasSegments, segments, m_Points, m_Parts);
+                        DrawOverlay(buffer);
+                    }
                     else DrawDecals(node, nodePosition, lines, hasSegments, segments, material);
                 }
             }
@@ -221,6 +224,8 @@ namespace IMT.Systems
             decals.Hash = hash;
             Release(decals);
             MarkingPoints.GetSurface(EntityManager, node, m_Surface);
+            m_Parts.Clear();
+            MarkingLayout.Build(lines, hasSegments, segments, m_Points, m_Parts);
             foreach (LinePart part in m_Parts)
             {
                 m_Strokes.Clear();
@@ -410,7 +415,9 @@ namespace IMT.Systems
 
         private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, LinePart part, Color color)
         {
-            buffer.DrawCurve(color, color, 0f, kProjected, MathUtils.Cut(part.Axis, part.Range), part.Look.Width + 0.2f);
+            LineStyle style = part.Look.Style;
+            bool wide = style == LineStyle.DoubleSolid || style == LineStyle.DoubleDashed || style == LineStyle.SolidAndDashed;
+            buffer.DrawCurve(color, color, 0f, kProjected, MathUtils.Cut(part.Axis, part.Range), part.Look.Width * (wide ? 3f : 1f) + 0.2f);
         }
 
         [Preserve]

@@ -28,6 +28,7 @@ namespace IMT.Markings
         private static Bezier4x3[] s_Axes = new Bezier4x3[0];
         private static readonly List<float> s_Crossings = new List<float>();
         private static readonly List<float2> s_Spans = new List<float2>();
+        private static readonly List<LookRange> s_Ranges = new List<LookRange>();
 
         public static void Build(DynamicBuffer<MarkingLine> lines, bool hasSegments, DynamicBuffer<MarkingSegment> segments, List<NodePoint> points, List<LinePart> parts)
         {
@@ -55,6 +56,7 @@ namespace IMT.Markings
 
             List<float> crossings = s_Crossings;
             List<float2> spans = s_Spans;
+            List<LookRange> ranges = s_Ranges;
             for (int i = 0; i < count; i++)
             {
                 if (!ok[i]) continue;
@@ -75,23 +77,19 @@ namespace IMT.Markings
                     if (j != i && ok[j] && !crosswalk[j]) MarkingParts.AddCrossings(axes[i], axes[j], crossings);
                 }
                 MarkingParts.GetParts(crossings, spans);
+                ranges.Clear();
+                for (int s = 0; hasSegments && s < segments.Length; s++)
+                {
+                    if (segments[s].IsOn(line)) ranges.Add(segments[s].Range);
+                }
 
                 foreach (float2 span in spans)
                 {
                     LineLook look = line.Look;
-                    if (hasSegments)
-                    {
-                        float mid = (span.x + span.y) * 0.5f;
-                        for (int s = 0; s < segments.Length; s++)
-                        {
-                            MarkingSegment seg = segments[s];
-                            if (seg.IsOn(line) && seg.m_From <= mid && mid <= seg.m_To)
-                            {
-                                look = seg.Range.Look;
-                                break;
-                            }
-                        }
-                    }
+                    int found = MarkingParts.Find(ranges, (span.x + span.y) * 0.5f);
+                    if (found >= 0) look = ranges[found].Look;
+                    // A Zebra look between two roads is drawn solid (crosswalks are the same-edge case above).
+                    if (look.Style == LineStyle.Zebra) look.Style = LineStyle.Solid;
                     parts.Add(new LinePart
                     {
                         Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, A = pa[i], B = pb[i],

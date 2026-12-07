@@ -46,7 +46,7 @@ namespace IMT.Systems
         public readonly List<LinePart> Parts = new List<LinePart>();
         public int HoveredPart { get; private set; } = -1;
         public int SelectedPart { get; private set; } = -1;
-        public bool HasSelectedPart => SelectedPart >= 0;
+        public bool HasSelectedPart => SelectedPart >= 0 && SelectedPart < Parts.Count;
         public LineLook SelectedLook => HasSelectedPart ? Parts[SelectedPart].Look : default;
 
         // The selected part is kept as its line endpoints and middle parameter, re-resolved against Parts every frame.
