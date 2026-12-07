@@ -23,6 +23,8 @@ namespace IMT.Markings
         public float m_Dash;
         public float m_Gap;
 
+        public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = false };
+
         public bool Connects(Entity edgeA, int indexA, Entity edgeB, int indexB)
         {
             return (m_EdgeA == edgeA && m_IndexA == indexA && m_EdgeB == edgeB && m_IndexB == indexB)

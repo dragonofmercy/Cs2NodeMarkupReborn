@@ -1,0 +1,94 @@
+using Colossal.Serialization.Entities;
+using Unity.Entities;
+using UnityEngine;
+
+namespace IMT.Markings
+{
+    /// <summary>
+    /// A saved look over [m_From, m_To] of one line (A to B order), stored on the node entity next to the MarkingLine buffer.
+    /// </summary>
+    [InternalBufferCapacity(0)]
+    public struct MarkingSegment : IBufferElementData, ISerializable
+    {
+        private const byte kVersion = 1;
+
+        public Entity m_EdgeA;
+        public Entity m_EdgeB;
+        public byte m_IndexA;
+        public byte m_IndexB;
+        public float m_From;
+        public float m_To;
+        public LineStyle m_Style;
+        public Color32 m_Color;
+        public float m_Width;
+        public float m_Dash;
+        public float m_Gap;
+        public bool m_Hidden;
+
+        public bool IsOn(MarkingLine line)
+        {
+            return m_EdgeA == line.m_EdgeA && m_IndexA == line.m_IndexA && m_EdgeB == line.m_EdgeB && m_IndexB == line.m_IndexB;
+        }
+
+        public LookRange Range => new LookRange
+        {
+            From = m_From,
+            To = m_To,
+            Look = new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = m_Hidden },
+        };
+
+        public static MarkingSegment Create(MarkingLine line, LookRange range)
+        {
+            return new MarkingSegment
+            {
+                m_EdgeA = line.m_EdgeA,
+                m_EdgeB = line.m_EdgeB,
+                m_IndexA = line.m_IndexA,
+                m_IndexB = line.m_IndexB,
+                m_From = range.From,
+                m_To = range.To,
+                m_Style = range.Look.Style,
+                m_Color = range.Look.Color,
+                m_Width = range.Look.Width,
+                m_Dash = range.Look.Dash,
+                m_Gap = range.Look.Gap,
+                m_Hidden = range.Look.Hidden,
+            };
+        }
+
+        public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
+        {
+            writer.Write(kVersion);
+            writer.Write(m_EdgeA);
+            writer.Write(m_EdgeB);
+            writer.Write(m_IndexA);
+            writer.Write(m_IndexB);
+            writer.Write(m_From);
+            writer.Write(m_To);
+            writer.Write((byte)m_Style);
+            writer.Write(m_Color);
+            writer.Write(m_Width);
+            writer.Write(m_Dash);
+            writer.Write(m_Gap);
+            writer.Write(m_Hidden);
+        }
+
+        public void Deserialize<TReader>(TReader reader) where TReader : IReader
+        {
+            reader.Read(out byte _); // only version 1 exists
+            reader.Read(out m_EdgeA);
+            reader.Read(out m_EdgeB);
+            reader.Read(out m_IndexA);
+            reader.Read(out m_IndexB);
+            reader.Read(out m_From);
+            reader.Read(out m_To);
+            reader.Read(out byte style);
+            m_Style = (LineStyle)style;
+            reader.Read(out m_Color);
+            reader.Read(out m_Width);
+            reader.Read(out m_Dash);
+            reader.Read(out m_Gap);
+            reader.Read(out m_Hidden);
+        }
+    }
+}
