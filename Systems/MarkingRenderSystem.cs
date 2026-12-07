@@ -38,9 +38,10 @@ namespace IMT.Systems
         private const float kLift = 0.03f;
         /// <summary>
         /// A decal box reaches this far above and below the computed road surface; the paint is projected on the road inside it, so the
-        /// computed height only has to be within this margin (same box as the Curbside mod's road decals).
+        /// computed height only has to be within this margin. The top stays under the kerbs and sidewalks (20 cm up on usual roads),
+        /// which share the road decal layer.
         /// </summary>
-        private const float kDecalTop = 1.25f;
+        private const float kDecalTop = 0.1f;
         private const float kDecalBottom = 0.75f;
         /// <summary>How far a merged decal box may stray from its ribbon: well inside the margin the box keeps around the road.</summary>
         private const float kMaxSag = 0.1f;
