@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Colossal.Mathematics;
 using Game;
 using Game.Common;
 using Game.Net;
@@ -46,6 +47,7 @@ namespace IMT.Systems
         private static readonly Color s_Point = new Color(1f, 1f, 1f, 0.9f);
         private static readonly Color s_PointHover = new Color(1f, 0.85f, 0.2f, 1f);
         private static readonly Color s_PointFirst = new Color(0.3f, 1f, 0.4f, 1f);
+        private static readonly Color s_HiddenPart = new Color(1f, 1f, 1f, 0.25f);
         private static readonly Color s_NodeHover = new Color(0.3f, 0.62f, 1f, 0.9f);
         private static readonly int s_BaseColor = Shader.PropertyToID("_BaseColor");
 
@@ -378,6 +380,15 @@ namespace IMT.Systems
                 buffer.DrawCircle(s_NodeHover, default, 0.5f, kProjected, new float2(0f, 1f), EntityManager.GetComponentData<Node>(m_Tool.HoveredNode).m_Position, 12f);
             }
 
+            // Hidden parts as a faint outline so they can be found, then the hovered and selected parts.
+            List<LinePart> parts = m_Tool.Parts;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (parts[i].Selectable && parts[i].Look.Hidden) DrawPartOutline(buffer, parts[i], s_HiddenPart);
+            }
+            if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.HoveredPart], s_PointHover);
+            if (m_Tool.SelectedPart >= 0 && m_Tool.SelectedPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.SelectedPart], s_PointFirst);
+
             List<NodePoint> points = m_Tool.Points;
             for (int i = 0; i < points.Count; i++)
             {
@@ -395,6 +406,11 @@ namespace IMT.Systems
                 color.a *= 0.6f;
                 DrawStrokes(buffer, color);
             }
+        }
+
+        private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, LinePart part, Color color)
+        {
+            buffer.DrawCurve(color, color, 0f, kProjected, MathUtils.Cut(part.Axis, part.Range), part.Look.Width + 0.2f);
         }
 
         [Preserve]
