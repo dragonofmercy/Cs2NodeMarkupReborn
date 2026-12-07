@@ -276,6 +276,7 @@ namespace IMT.Systems
         {
             if (HoveredPoint >= 0)
             {
+                ClearSelectedPart();
                 if (FirstPoint < 0) FirstPoint = HoveredPoint;
                 else if (FirstPoint == HoveredPoint) FirstPoint = -1;
                 else
