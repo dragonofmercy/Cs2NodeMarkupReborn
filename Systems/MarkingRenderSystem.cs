@@ -62,6 +62,7 @@ namespace IMT.Systems
         private EntityQuery m_MarkedNodes;
         private readonly List<NodePoint> m_Points = new List<NodePoint>();
         private readonly List<Stroke> m_Strokes = new List<Stroke>();
+        private readonly List<LinePart> m_Parts = new List<LinePart>();
         private readonly MarkingSurface m_Surface = new MarkingSurface();
         private readonly Dictionary<Entity, NodeDecals> m_Cache = new Dictionary<Entity, NodeDecals>();
         private readonly List<Entity> m_Unseen = new List<Entity>();
@@ -169,8 +170,12 @@ namespace IMT.Systems
                     m_Points.Clear();
                     MarkingPoints.GetNodePoints(EntityManager, node, m_Points);
                     DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(node, true);
-                    if (material == null) DrawOverlay(buffer, lines);
-                    else DrawDecals(node, nodePosition, lines, material);
+                    bool hasSegments = EntityManager.HasBuffer<MarkingSegment>(node);
+                    DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(node, true) : default;
+                    m_Parts.Clear();
+                    MarkingLayout.Build(lines, hasSegments, segments, m_Points, m_Parts);
+                    if (material == null) DrawOverlay(buffer);
+                    else DrawDecals(node, nodePosition, lines, hasSegments, segments, material);
                 }
             }
 
@@ -186,20 +191,13 @@ namespace IMT.Systems
             }
         }
 
-        /// <summary>Strokes of a line, or false when one of its points no longer exists (road rebuilt with fewer lanes, or removed).</summary>
-        private bool GetStrokes(MarkingLine line)
+        private void DrawOverlay(OverlayRenderSystem.Buffer buffer)
         {
-            m_Strokes.Clear();
-            if (!MarkingPoints.TryFind(m_Points, line.m_EdgeA, line.m_IndexA, out MarkingPoint a) || !MarkingPoints.TryFind(m_Points, line.m_EdgeB, line.m_IndexB, out MarkingPoint b)) return false;
-            MarkingStrokes.GetStrokes(line.m_Style, line.m_Width, line.m_Dash, line.m_Gap, a, b, line.m_EdgeA == line.m_EdgeB, m_Strokes);
-            return true;
-        }
-
-        private void DrawOverlay(OverlayRenderSystem.Buffer buffer, DynamicBuffer<MarkingLine> lines)
-        {
-            for (int i = 0; i < lines.Length; i++)
+            foreach (LinePart part in m_Parts)
             {
-                if (GetStrokes(lines[i])) DrawStrokes(buffer, lines[i].m_Color);
+                m_Strokes.Clear();
+                MarkingLayout.GetStrokes(part, m_Strokes);
+                DrawStrokes(buffer, part.Look.Color);
             }
         }
 
@@ -212,18 +210,20 @@ namespace IMT.Systems
             }
         }
 
-        private void DrawDecals(Entity node, float3 origin, DynamicBuffer<MarkingLine> lines, Material material)
+        private void DrawDecals(Entity node, float3 origin, DynamicBuffer<MarkingLine> lines, bool hasSegments, DynamicBuffer<MarkingSegment> segments, Material material)
         {
             if (!m_Cache.TryGetValue(node, out NodeDecals decals)) m_Cache[node] = decals = new NodeDecals { Hash = int.MinValue };
             decals.Seen = true;
-            int hash = GetHash(lines);
+            int hash = GetHash(lines, hasSegments, segments);
             if (hash == decals.Hash) return;
             decals.Hash = hash;
             Release(decals);
             MarkingPoints.GetSurface(EntityManager, node, m_Surface);
-            for (int i = 0; i < lines.Length; i++)
+            foreach (LinePart part in m_Parts)
             {
-                if (GetStrokes(lines[i]) && BuildRibbons(origin)) AddBoxes(decals, origin, lines[i].m_Color, material);
+                m_Strokes.Clear();
+                MarkingLayout.GetStrokes(part, m_Strokes);
+                if (BuildRibbons(origin)) AddBoxes(decals, origin, part.Look.Color, material);
             }
         }
 
@@ -254,7 +254,7 @@ namespace IMT.Systems
         }
 
         /// <summary>Changes whenever a line or a point of the intersection changes.</summary>
-        private int GetHash(DynamicBuffer<MarkingLine> lines)
+        private int GetHash(DynamicBuffer<MarkingLine> lines, bool hasSegments, DynamicBuffer<MarkingSegment> segments)
         {
             unchecked
             {
@@ -268,6 +268,17 @@ namespace IMT.Systems
                     hash = hash * 31 + (uint)(line.m_IndexA | (line.m_IndexB << 8) | ((int)line.m_Style << 16));
                     hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
                     hash = hash * 31 + math.hash(new float3(line.m_Width, line.m_Dash, line.m_Gap));
+                }
+                for (int i = 0; hasSegments && i < segments.Length; i++)
+                {
+                    MarkingSegment s = segments[i];
+                    Color32 c = s.m_Color;
+                    hash = hash * 31 + (uint)s.m_EdgeA.Index;
+                    hash = hash * 31 + (uint)s.m_EdgeB.Index;
+                    hash = hash * 31 + (uint)(s.m_IndexA | (s.m_IndexB << 8) | ((int)s.m_Style << 16) | (s.m_Hidden ? 1 << 24 : 0));
+                    hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
+                    hash = hash * 31 + math.hash(new float3(s.m_Width, s.m_Dash, s.m_Gap));
+                    hash = hash * 31 + math.hash(new float2(s.m_From, s.m_To));
                 }
                 foreach (NodePoint point in m_Points) hash = hash * 31 + math.hash(point.Point.Position);
                 return (int)hash;
