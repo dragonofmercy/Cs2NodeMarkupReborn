@@ -42,6 +42,8 @@ namespace IMT.Systems
         /// </summary>
         private const float kDecalTop = 0.05f;
         private const float kDecalBottom = 0.5f;
+        /// <summary>How far a merged decal box may stray from its ribbon: well under the 2 cm its top stands above the road.</summary>
+        private const float kMaxSag = 0.005f;
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
 
         private static readonly Color s_Point = new Color(1f, 1f, 1f, 0.9f);
@@ -348,7 +350,8 @@ namespace IMT.Systems
 
         /// <summary>
         /// Projection boxes covering the ribbons just built by <see cref="BuildMesh"/>. Each ribbon quad is 12 indices starting at its first
-        /// vertex; consecutive quads going the same way are merged into one box.
+        /// vertex; consecutive quads are merged into one box while it stays on the ribbon (a long box over a domed intersection
+        /// would sink its middle under the asphalt).
         /// </summary>
         private List<Matrix4x4> GetBoxes(float3 origin)
         {
@@ -357,7 +360,7 @@ namespace IMT.Systems
             for (int k = 0; k <= m_Triangles.Count; k += 12)
             {
                 int quad = k < m_Triangles.Count ? m_Triangles[k] : -1;
-                if (start >= 0 && quad == end && math.dot(Forward(start, end), Forward(quad, quad + 2)) > 0.9998f)
+                if (start >= 0 && quad == end && IsStraight(start, quad + 2))
                 {
                     end = quad + 2;
                     continue;
@@ -374,10 +377,18 @@ namespace IMT.Systems
             return boxes;
         }
 
-        private float3 Forward(int from, int to)
+        /// <summary>True when every ribbon centre point between the two vertex pairs is within <see cref="kMaxSag"/> of the line joining them.</summary>
+        private bool IsStraight(int from, int to)
         {
-            return math.normalizesafe(m_Vertices[to] + m_Vertices[to + 1] - m_Vertices[from] - m_Vertices[from + 1]);
+            float3 a = Centre(from), direction = math.normalizesafe(Centre(to) - a);
+            for (int i = from + 2; i < to; i += 2)
+            {
+                if (math.length(math.cross(Centre(i) - a, direction)) > kMaxSag) return false;
+            }
+            return true;
         }
+
+        private float3 Centre(int pair) => (m_Vertices[pair] + m_Vertices[pair + 1]) * 0.5f;
 
         /// <summary>Unit cube centred on the origin, one winding (the decal pass does not cull, two would blend the paint twice).</summary>
         private Mesh GetCube()
