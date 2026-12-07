@@ -37,11 +37,11 @@ namespace IMT.Systems
         /// <summary>Height of the paint above the computed road surface: enough to stay out of the asphalt, too little to see.</summary>
         private const float kLift = 0.03f;
         /// <summary>
-        /// A decal box reaches this far above and below the computed road surface. The paint shows where the camera sees the top of the
-        /// box, so the top stays close to the road (a tall box makes the line float); the bottom only has to stay under the asphalt.
+        /// A decal box reaches this far above and below the computed road surface; the paint is projected on the road inside it, so the
+        /// computed height only has to be within this margin (same box as the Curbside mod's road decals).
         /// </summary>
-        private const float kDecalTop = 0.05f;
-        private const float kDecalBottom = 0.5f;
+        private const float kDecalTop = 1.25f;
+        private const float kDecalBottom = 0.75f;
         /// <summary>How far a merged decal box may stray from its ribbon: well under the 2 cm its top stands above the road.</summary>
         private const float kMaxSag = 0.005f;
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
@@ -390,7 +390,7 @@ namespace IMT.Systems
 
         private float3 Centre(int pair) => (m_Vertices[pair] + m_Vertices[pair + 1]) * 0.5f;
 
-        /// <summary>Unit cube centred on the origin, one winding (the decal pass does not cull, two would blend the paint twice).</summary>
+        /// <summary>Unit cube centred on the origin, faces wound outwards like the Curbside mod's decal volume (one winding only).</summary>
         private Mesh GetCube()
         {
             if (m_Cube != null) return m_Cube;
@@ -401,7 +401,7 @@ namespace IMT.Systems
             for (int f = 0; f < faces.Length; f += 4)
             {
                 int a = faces[f], b = faces[f + 1], c = faces[f + 2], d = faces[f + 3];
-                triangles.AddRange(new[] { a, b, c, a, c, d });
+                triangles.AddRange(new[] { a, c, b, a, d, c });
             }
             m_Cube = new Mesh { name = "IMT decal box", hideFlags = HideFlags.HideAndDontSave };
             m_Cube.SetVertices(vertices);
