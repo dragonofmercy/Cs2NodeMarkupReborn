@@ -118,7 +118,8 @@ namespace IMT.Markings
 
         /// <summary>
         /// Fills <paramref name="surface"/> with the road surface of the intersection: the strips each road end adds to the node, cut and
-        /// lowered to the road surface the same way the game's own raycast does (its curves run at the top of the composition).
+        /// lowered to the road surface the same way the game's own raycast does (its curves run at the top of the composition),
+        /// plus the end half of each road.
         /// </summary>
         public static void GetSurface(EntityManager em, Entity node, MarkingSurface surface)
         {
@@ -152,6 +153,13 @@ namespace IMT.Markings
                     surface.AddStrip(g.m_Middle + up, g.m_Right.m_Left + up);
                 }
                 surface.AddStrip(g.m_Right.m_Left + up, g.m_Right.m_Right + up);
+                // The road's own end half too: marking points sit on the game's lines, which can stop a little before the node.
+                if (em.HasComponent<EdgeGeometry>(edge) && em.HasComponent<NetCompositionData>(composition.m_Edge))
+                {
+                    Segment end = isStart ? em.GetComponentData<EdgeGeometry>(edge).m_Start : em.GetComponentData<EdgeGeometry>(edge).m_End;
+                    var edgeUp = new float3(0f, em.GetComponentData<NetCompositionData>(composition.m_Edge).m_SurfaceHeight.max, 0f);
+                    surface.AddStrip(end.m_Left + edgeUp, end.m_Right + edgeUp);
+                }
             }
         }
 
