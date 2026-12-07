@@ -30,6 +30,7 @@ namespace IMT.Markings
         public const float kEndDistance = 0.3f;
 
         private const int kSegments = 32;
+        private const float kTolerance = 1e-4f; // a contact exactly on an end or vertex may land a hair outside [0,1]
 
         public static void AddCrossings(Bezier4x3 axis, Bezier4x3 other, List<float> crossings)
         {
@@ -50,8 +51,9 @@ namespace IMT.Markings
                         float2 d = q - p;
                         float t = (d.x * s.y - d.y * s.x) / denominator;
                         float u = (d.x * r.y - d.y * r.x) / denominator;
-                        if (t >= 0f && t <= 1f && u >= 0f && u <= 1f)
+                        if (t >= -kTolerance && t <= 1f + kTolerance && u >= -kTolerance && u <= 1f + kTolerance)
                         {
+                            t = math.clamp(t, 0f, 1f);
                             float2 hit = p + r * t;
                             bool nearAxisEnd = math.distance(hit, axisStart.xz) < kEndDistance || math.distance(hit, axisEnd.xz) < kEndDistance;
                             bool nearOtherEnd = math.distance(hit, otherStart.xz) < kEndDistance || math.distance(hit, otherEnd.xz) < kEndDistance;

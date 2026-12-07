@@ -109,6 +109,14 @@ internal static class Program
         hits.Sort();
         Check(hits.Count == 2 && math.abs(hits[0] - 0.2267f) < 0.01f && math.abs(hits[1] - 0.7733f) < 0.01f, "curved double crossing");
 
+        hits.Clear();
+        MarkingParts.AddCrossings(axis, MarkingStrokes.Straight(new float3(5f, 0f, 0f), new float3(7f, 0f, 4f)), hits);
+        Check(hits.Count == 1 && Near(hits[0], 0.5f), "angled T splits");
+        hits.Clear();
+        var diagonal = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(8f, 0f, 8f));
+        MarkingParts.AddCrossings(diagonal, MarkingStrokes.Straight(new float3(1f, 0f, 7f), new float3(7f, 0f, 1f)), hits);
+        Check(hits.Count == 1 && Near(hits[0], 0.5f), "angled crossing on a polyline vertex");
+
         var parts = new List<float2>();
         MarkingParts.GetParts(new List<float> { 0.7f, 0.3f, 0.3001f }, parts);
         Check(parts.Count == 3 && Near(parts[0].y, 0.3f) && Near(parts[1].x, 0.3f) && Near(parts[1].y, 0.7f) && Near(parts[2].x, 0.7f) && Near(parts[2].y, 1f) && Near(parts[0].x, 0f), "parts");
