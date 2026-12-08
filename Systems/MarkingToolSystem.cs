@@ -26,6 +26,9 @@ namespace IMT.Systems
     {
         public const string kToolID = "IMT Marking Tool";
         private const float kPickRadius = 1.5f;
+        /// <summary>Markers sit close together on busy intersections: only their drawn circle picks them, the rest picks the part.</summary>
+        private const float kMarkerPickRadius = 0.6f;
+        private const float kDoubleClickTime = 0.4f;
 
         public override string toolID => kToolID;
         public override PrefabBase GetPrefab() => null;
@@ -76,6 +79,8 @@ namespace IMT.Systems
         private float2 m_SelRange;
         private int m_SelLine = -1;
         private int m_SelLookPart = -1;
+        private int m_LastClickLine = -1;
+        private float m_LastClickTime;
 
         public bool IsActive => m_ToolSystem.activeTool == this;
 
@@ -236,7 +241,7 @@ namespace IMT.Systems
                 float2 position = hit.m_HitPosition.xz;
                 if (!CrosswalkMode)
                 {
-                    HoveredAnchor = MarkingAnchors.Find(Anchors, position, kPickRadius);
+                    HoveredAnchor = MarkingAnchors.Find(Anchors, position, kMarkerPickRadius);
                     if (HoveredAnchor < 0 && FirstAnchor < 0) HoveredPart = FindPart(position);
                 }
                 else
@@ -344,7 +349,12 @@ namespace IMT.Systems
                 NewLineA = NewLineB = -1;
                 if (HoveredAnchor >= 0)
                 {
-                    if (FirstAnchor < 0) FirstAnchor = HoveredAnchor;
+                    // A new pair of markers replaces the current selection.
+                    if (FirstAnchor < 0)
+                    {
+                        ClearSelection();
+                        FirstAnchor = HoveredAnchor;
+                    }
                     else if (FirstAnchor == HoveredAnchor) FirstAnchor = -1;
                     else if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int line, out float2 range))
                     {
@@ -360,7 +370,15 @@ namespace IMT.Systems
                     }
                     else FirstAnchor = HoveredAnchor;
                 }
-                else if (HoveredPart >= 0) Select(Parts[HoveredPart].Line, Parts[HoveredPart].Range);
+                else if (HoveredPart >= 0)
+                {
+                    // A double click on a part selects its whole line.
+                    int line = Parts[HoveredPart].Line;
+                    bool twice = line == m_LastClickLine && UnityEngine.Time.realtimeSinceStartup - m_LastClickTime < kDoubleClickTime;
+                    Select(line, twice ? new float2(0f, 1f) : Parts[HoveredPart].Range);
+                    m_LastClickLine = twice ? -1 : line;
+                    m_LastClickTime = UnityEngine.Time.realtimeSinceStartup;
+                }
                 else if (HoveredNode != Entity.Null) SelectNode(HoveredNode);
             }
             else if (HoveredPoint >= 0)
