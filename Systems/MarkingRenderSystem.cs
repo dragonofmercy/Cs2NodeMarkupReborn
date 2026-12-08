@@ -42,14 +42,17 @@ namespace IMT.Systems
         private const float kDecalBottom = 0.75f;
         /// <summary>How far a merged decal box may stray from its ribbon: well inside the margin the box keeps around the road.</summary>
         private const float kMaxSag = 0.03f;
-        /// <summary>Opacity of the markings outside the selection, so the selected parts show their real look.</summary>
-        private const float kDimmed = 0.5f;
+        /// <summary>
+        /// How far the markings outside the selection are blended towards the asphalt, so the selected parts show their real look
+        /// (the decal shader ignores alpha).
+        /// </summary>
+        private const float kDimmed = 0.6f;
+        private static readonly Color s_Asphalt = new Color(0.2f, 0.2f, 0.2f, 1f);
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
 
         private static readonly Color s_Point = new Color(1f, 1f, 1f, 0.9f);
         private static readonly Color s_PointHover = new Color(1f, 0.85f, 0.2f, 1f);
         private static readonly Color s_PointFirst = new Color(0.3f, 1f, 0.4f, 1f);
-        private static readonly Color s_HiddenPart = new Color(1f, 1f, 1f, 0.25f);
         private static readonly Color s_NodeHover = new Color(0.3f, 0.62f, 1f, 0.9f);
         private static readonly int s_BaseColor = Shader.PropertyToID("_BaseColor");
 
@@ -216,7 +219,7 @@ namespace IMT.Systems
                 m_Strokes.Clear();
                 MarkingLayout.GetStrokes(part, m_Strokes);
                 Color color = part.Look.Color;
-                if (!InFocus(focus, part.Line, (part.Range.x + part.Range.y) * 0.5f)) color.a *= kDimmed;
+                if (!InFocus(focus, part.Line, (part.Range.x + part.Range.y) * 0.5f)) color = Dim(color);
                 DrawStrokes(buffer, color);
             }
         }
@@ -228,6 +231,8 @@ namespace IMT.Systems
             return new float3(m_Tool.SelectedLine, m_Tool.SelectionRange);
         }
 
+        private static Color Dim(Color color) => new Color(Mathf.Lerp(color.r, s_Asphalt.r, kDimmed), Mathf.Lerp(color.g, s_Asphalt.g, kDimmed), Mathf.Lerp(color.b, s_Asphalt.b, kDimmed), color.a);
+
         private static bool InFocus(float3 focus, int line, float middle) => focus.x < 0f || (line == (int)focus.x && focus.y <= middle && middle <= focus.z);
 
         /// <summary>Recolours the cached boxes of an intersection when the focus changes.</summary>
@@ -237,8 +242,7 @@ namespace IMT.Systems
             decals.Focus = focus;
             foreach (DecalBox box in decals.Boxes)
             {
-                Color color = box.Color;
-                color.a = InFocus(focus, box.Line, box.Middle) ? 1f : kDimmed;
+                Color color = InFocus(focus, box.Line, box.Middle) ? box.Color : Dim(box.Color);
                 m_Block.SetColor(s_BaseColor, color);
                 box.Renderer.SetPropertyBlock(m_Block);
             }
@@ -435,12 +439,8 @@ namespace IMT.Systems
             List<NodePoint> points = m_Tool.Points;
             if (m_Tool.EditMode)
             {
-                // Hidden parts as a faint outline so they can be found, then the hovered part (the selection shows by dimming the rest).
+                // The hovered part only (hidden ones included, which is how they are found again); the selection shows by dimming the rest.
                 List<LinePart> parts = m_Tool.Parts;
-                for (int i = 0; i < parts.Count; i++)
-                {
-                    if (parts[i].Selectable && parts[i].Look.Hidden) DrawPartOutline(buffer, parts[i].Axis, parts[i].Range, parts[i].Look, s_HiddenPart);
-                }
                 if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
 
                 // Edge markers as the drawing points, crossings smaller.

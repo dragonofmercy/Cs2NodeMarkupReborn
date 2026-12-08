@@ -66,7 +66,7 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
             AddBinding(new TriggerBinding(kGroup, "toggleEditMode", () => Guard(() => m_Tool.SetEditMode(!m_Tool.EditMode))));
             // One value for the whole selection, taken from the part shown in the panel.
-            AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { bool hidden = !m_Tool.SelectedLook.Hidden; m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }); })));
+            AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { bool hidden = !m_Tool.SelectionHasHidden; m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }); })));
         }
 
         [Preserve]
@@ -84,7 +84,7 @@ namespace IMT.Systems
             bool part = m_Tool.HasSelection;
             LineLook look = part ? m_Tool.SelectedLook : default;
             m_PartSelected.Update(part);
-            m_PartHidden.Update(part && look.Hidden);
+            m_PartHidden.Update(part && m_Tool.SelectionHasHidden);
             m_Style.Update(part ? (int)look.Style : (int)m_Tool.Style);
             m_Color.Update(ToHex(part ? look.Color : m_Tool.Color));
             m_Width.Update(part ? look.Width : m_Tool.Width);
@@ -115,7 +115,8 @@ namespace IMT.Systems
             var style = (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra);
             if (m_Tool.HasSelection)
             {
-                if (style != LineStyle.Zebra) EditPart(l => { l.Style = style; return l; });
+                // Picking a style paints the whole selection, hidden parts included.
+                if (style != LineStyle.Zebra) EditPart(l => { l.Style = style; l.Hidden = false; return l; });
                 return;
             }
             // Switching to or from a crosswalk swaps the meaning of the lengths: load that style's defaults.

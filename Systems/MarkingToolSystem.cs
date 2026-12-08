@@ -60,6 +60,7 @@ namespace IMT.Systems
         public bool HasSelection => SelectedParts.Count > 0;
         /// <summary>Look shown in the panel: the selected part closest to the start of the range.</summary>
         public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : default;
+        public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
         // Valid only when HasSelection.
         public int SelectedLine => HasSelection ? m_SelLine : -1;
         public float2 SelectionRange => m_SelRange;
