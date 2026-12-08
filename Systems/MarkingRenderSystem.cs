@@ -86,6 +86,7 @@ namespace IMT.Systems
         private readonly List<Entity> m_Unseen = new List<Entity>();
         private readonly List<float3> m_Vertices = new List<float3>();
         private readonly List<int> m_Triangles = new List<int>();
+        private readonly List<float4> m_Crosses = new List<float4>(); // xyz centre, w angle
         private Material m_Material;
         private bool m_MaterialFailed;
         private MaterialPropertyBlock m_Block;
@@ -443,13 +444,24 @@ namespace IMT.Systems
                 List<LinePart> parts = m_Tool.Parts;
                 if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
 
-                // Edge markers as the drawing points, crossings smaller.
+                // The pending marker and both ends of the selection are crosses; the other edge markers as the drawing points, crossings smaller.
                 List<Anchor> anchors = m_Tool.Anchors;
+                m_Crosses.Clear();
+                if (m_Tool.FirstAnchor >= 0 && m_Tool.FirstAnchor < anchors.Count) m_Crosses.Add(new float4(anchors[m_Tool.FirstAnchor].Position, 0f));
+                if (m_Tool.HasSelection)
+                {
+                    Bezier4x3 axis = parts[m_Tool.SelectedParts[0]].Axis;
+                    float2 range = m_Tool.SelectionRange;
+                    m_Crosses.Add(new float4(MathUtils.Position(axis, range.x), GetAngle(axis, range.x)));
+                    m_Crosses.Add(new float4(MathUtils.Position(axis, range.y), GetAngle(axis, range.y)));
+                }
                 for (int i = 0; i < anchors.Count; i++)
                 {
-                    Color color = i == m_Tool.FirstAnchor ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
+                    if (IsCrossed(anchors[i].Position)) continue;
+                    Color color = i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
                     buffer.DrawCircle(color, new Color(color.r, color.g, color.b, 0.25f), 0.12f, kProjected, new float2(0f, 1f), anchors[i].Position, i < points.Count ? 0.9f : 0.6f);
                 }
+                foreach (float4 cross in m_Crosses) DrawCross(buffer, cross.xyz, cross.w);
                 return;
             }
 
@@ -468,6 +480,33 @@ namespace IMT.Systems
                 Color color = m_Tool.Color;
                 color.a *= 0.6f;
                 DrawStrokes(buffer, color);
+            }
+        }
+
+        private bool IsCrossed(float3 position)
+        {
+            foreach (float4 cross in m_Crosses)
+            {
+                if (math.distance(cross.xz, position.xz) < MarkingAnchors.kMergeDistance) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Direction of the line at t, in radians on the ground plane: the cross is turned to sit square on it.</summary>
+        private static float GetAngle(Bezier4x3 axis, float t)
+        {
+            float2 tangent = MathUtils.Tangent(axis, t).xz;
+            return math.atan2(tangent.y, tangent.x);
+        }
+
+        private static void DrawCross(OverlayRenderSystem.Buffer buffer, float3 center, float angle)
+        {
+            const float arm = 0.7f;
+            for (int k = 0; k < 2; k++)
+            {
+                float a = angle + math.PI * (k + 0.5f) * 0.5f;
+                var offset = new float3(math.cos(a), 0f, math.sin(a)) * arm;
+                buffer.DrawCurve(s_PointFirst, s_PointFirst, 0f, kProjected, NetUtils.StraightCurve(center - offset, center + offset), 0.2f);
             }
         }
 
