@@ -47,6 +47,8 @@ namespace IMT.Systems
         /// (the decal shader ignores alpha).
         /// </summary>
         private const float kDimmed = 0.6f;
+        /// <summary>Opacity of hidden parts while editing (overlay, which honours alpha).</summary>
+        private const float kHiddenOpacity = 0.15f;
         private static readonly Color s_Asphalt = new Color(0.2f, 0.2f, 0.2f, 1f);
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
 
@@ -440,8 +442,19 @@ namespace IMT.Systems
             List<NodePoint> points = m_Tool.Points;
             if (m_Tool.EditMode)
             {
-                // The hovered part only (hidden ones included, which is how they are found again); the selection shows by dimming the rest.
+                // Hidden parts as a ghost of their look so they can be found again, then the hovered part; the selection shows by dimming the rest.
                 List<LinePart> parts = m_Tool.Parts;
+                foreach (LinePart part in parts)
+                {
+                    if (!part.Selectable || !part.Look.Hidden) continue;
+                    LinePart ghost = part;
+                    ghost.Look.Hidden = false;
+                    m_Strokes.Clear();
+                    MarkingLayout.GetStrokes(ghost, m_Strokes);
+                    Color color = ghost.Look.Color;
+                    color.a = kHiddenOpacity;
+                    DrawStrokes(buffer, color);
+                }
                 if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
 
                 // The pending marker and both ends of the selection are crosses; the other edge markers as the drawing points, crossings smaller.
