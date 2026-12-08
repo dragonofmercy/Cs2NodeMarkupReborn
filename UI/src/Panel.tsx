@@ -36,33 +36,26 @@ export const MarkingPanel = () => {
     const width = useValue(b.width$);
     const dash = useValue(b.dash$);
     const gap = useValue(b.gap$);
-    const editMode = useValue(b.editMode$);
+    const crosswalkMode = useValue(b.crosswalkMode$);
     const partSelected = useValue(b.partSelected$);
     const partHidden = useValue(b.partHidden$);
     const newLine = useValue(b.newLine$);
     const wholeLine = useValue(b.wholeLine$);
     if (!active) return null;
 
-    const zebra = style === b.ZEBRA;
-    const dashed = zebra || style === 1 || style === 3 || style === 4;
+    const dashed = style === 1 || style === 3 || style === 4;
     return (
         <Panel className={s.panel} header="Intersection Marking Tool" onClose={b.toggle}>
             <div className={s.hint}>
-                {nodeSelected
-                    ? (editMode
-                        ? "Click two markers on one line to select the segments between them, or click a segment. Two road points with no line between them: pick a style to draw one. Right click steps back."
-                        : "Click two points to draw a line, click the same two again to remove it. Hold Shift on two points of one road for a crosswalk. Right click steps back.")
-                    : "Click an intersection to mark it."}
+                {!nodeSelected
+                    ? "Click an intersection to mark it."
+                    : crosswalkMode
+                        ? "Select a point to create or delete a crosswalk."
+                        : "Click two markers on one line to select the segments between them, or click a segment. Two road points with no line between them: pick a style to draw one. Hold Shift for crosswalks. Right click steps back."}
             </div>
-            {nodeSelected && (
-                <div className={s.row}>
-                    <div className={s.label}>Edit mode</div>
-                    <Button variant="flat" className={s.choice} selected={editMode} onSelect={b.toggleEditMode}>{editMode ? "On" : "Off"}</Button>
-                </div>
-            )}
             <div className={s.section}>{newLine ? "New line: pick its style" : partSelected ? "Selected segments" : "Style of the next line"}</div>
             <div className={s.wrap}>
-                {b.STYLES.map((name, index) => ((partSelected || newLine) && index === b.ZEBRA) ? null : (
+                {b.STYLES.map((name, index) => index === b.ZEBRA ? null : (
                     <Button key={name} variant="flat" className={s.choice} selected={style === index} onSelect={() => b.setStyle(index)}>{name}</Button>
                 ))}
             </div>
@@ -77,9 +70,9 @@ export const MarkingPanel = () => {
                     <Button key={hex} variant="flat" className={s.swatch + (color.toUpperCase() === hex ? " " + s.swatchSelected : "")} style={{ backgroundColor: hex }} onSelect={() => b.setColor(hex)} />
                 ))}
             </div>
-            <Stepper label={zebra ? "Depth" : "Width"} value={width} step={zebra ? 0.25 : 0.05} onChange={b.setWidth} />
-            {dashed && <Stepper label={zebra ? "Stripe" : "Dash"} value={dash} step={zebra ? 0.1 : 0.25} onChange={b.setDash} />}
-            {dashed && <Stepper label={zebra ? "Space" : "Gap"} value={gap} step={zebra ? 0.1 : 0.25} onChange={b.setGap} />}
+            <Stepper label="Width" value={width} step={0.05} onChange={b.setWidth} />
+            {dashed && <Stepper label="Dash" value={dash} step={0.25} onChange={b.setDash} />}
+            {dashed && <Stepper label="Gap" value={gap} step={0.25} onChange={b.setGap} />}
             {nodeSelected && (
                 <div className={s.row}>
                     <div className={s.label}>{lineCount} marking(s) here</div>

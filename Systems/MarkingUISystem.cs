@@ -32,7 +32,7 @@ namespace IMT.Systems
         private ValueBinding<bool> m_PartHidden;
         private ValueBinding<bool> m_NewLine;
         private ValueBinding<bool> m_WholeLine;
-        private ValueBinding<bool> m_EditMode;
+        private ValueBinding<bool> m_CrosswalkMode;
         private int m_ErrorCount;
 
         [Preserve]
@@ -57,7 +57,7 @@ namespace IMT.Systems
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
             AddBinding(m_NewLine = new ValueBinding<bool>(kGroup, "newLine", false));
             AddBinding(m_WholeLine = new ValueBinding<bool>(kGroup, "wholeLine", false));
-            AddBinding(m_EditMode = new ValueBinding<bool>(kGroup, "editMode", false));
+            AddBinding(m_CrosswalkMode = new ValueBinding<bool>(kGroup, "crosswalkMode", false));
 
             // Numbers arrive from JavaScript as doubles.
             AddBinding(new TriggerBinding(kGroup, "toggle", () => m_Tool.Toggle()));
@@ -68,7 +68,6 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setWidth", SetWidth));
             AddBinding(new TriggerBinding<double>(kGroup, "setDash", SetDash));
             AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
-            AddBinding(new TriggerBinding(kGroup, "toggleEditMode", () => Guard(() => m_Tool.SetEditMode(!m_Tool.EditMode))));
             // One value for the whole selection, taken from the part shown in the panel.
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
             AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { bool hidden = !m_Tool.SelectionHasHidden; m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }); })));
@@ -85,7 +84,7 @@ namespace IMT.Systems
             m_NodeSelected.Update(m_Tool.SelectedNode != Unity.Entities.Entity.Null);
             m_LineCount.Update(m_Tool.LineCount);
             m_HideGame.Update(m_Tool.HidesGameMarkings);
-            m_EditMode.Update(m_Tool.EditMode);
+            m_CrosswalkMode.Update(m_Tool.CrosswalkMode);
             bool part = m_Tool.HasSelection;
             LineLook look = part ? m_Tool.SelectedLook : default;
             m_PartSelected.Update(part);
@@ -119,22 +118,12 @@ namespace IMT.Systems
 
         private void SetStyle(double value)
         {
-            var style = (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra);
-            if (m_Tool.HasNewLine)
-            {
-                if (style != LineStyle.Zebra) Guard(() => m_Tool.CreateNewLine(style));
-                return;
-            }
-            if (m_Tool.HasSelection)
-            {
-                // Picking a style paints the whole selection, hidden parts included.
-                if (style != LineStyle.Zebra) EditPart(l => { l.Style = style; l.Hidden = false; return l; });
-                return;
-            }
-            // Switching to or from a crosswalk swaps the meaning of the lengths: load that style's defaults.
-            if (style == LineStyle.Zebra && m_Tool.Style != LineStyle.Zebra) { m_Tool.Width = 2f; m_Tool.Dash = 0.4f; m_Tool.Gap = 0.6f; }
-            else if (style != LineStyle.Zebra && m_Tool.Style == LineStyle.Zebra) { m_Tool.Width = 0.15f; m_Tool.Dash = 1.5f; m_Tool.Gap = 1.5f; }
-            m_Tool.Style = style;
+            // Crosswalks come from the Shift points, not from a style.
+            var style = (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra - 1);
+            if (m_Tool.HasNewLine) Guard(() => m_Tool.CreateNewLine(style));
+            // Picking a style paints the whole selection, hidden parts included.
+            else if (m_Tool.HasSelection) EditPart(l => { l.Style = style; l.Hidden = false; return l; });
+            else m_Tool.Style = style;
         }
 
         private void SetColor(string hex)

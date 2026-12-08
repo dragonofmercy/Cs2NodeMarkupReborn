@@ -17,10 +17,10 @@ using UnityEngine.Scripting;
 namespace IMT.Systems
 {
     /// <summary>
-    /// The marking tool: click an intersection, then click two points to draw a line between them (click the same pair again to remove it).
-    /// Shift + two points of the same road end draws a crosswalk. In edit mode clicks only select: two markers (edge points or crossings)
-    /// on one line select the span between them, a click on a part selects that part.
-    /// Right click steps back: first marker, selection, first point, then intersection, then tool.
+    /// The marking tool: click an intersection, then click two markers (edge points or crossings) on one line to select the span
+    /// between them, or a part to select it; the panel edits the selection. Two edge points with no line between them wait for a
+    /// style picked in the panel to draw one. Holding Shift shows the crosswalk points: two of the same road end toggle a crosswalk.
+    /// Right click steps back: pending click, selection, intersection, then tool.
     /// </summary>
     public partial class MarkingToolSystem : ToolBaseSystem
     {
@@ -48,8 +48,8 @@ namespace IMT.Systems
         public readonly List<LinePart> Parts = new List<LinePart>();
         public int HoveredPart { get; private set; } = -1;
 
-        /// <summary>In edit mode clicks select spans instead of drawing lines. Not saved, off on every node change.</summary>
-        public bool EditMode { get; private set; }
+        /// <summary>While Shift is held: the edge points become crosswalk points and markers are not shown.</summary>
+        public bool CrosswalkMode { get; private set; }
         /// <summary>Edit mode markers, refreshed every frame (empty otherwise): the first Points.Count entries are the edge points in Points order.</summary>
         public readonly List<Anchor> Anchors = new List<Anchor>();
         public int HoveredAnchor { get; private set; } = -1;
@@ -105,13 +105,6 @@ namespace IMT.Systems
             ClearSelection();
         }
 
-        public void SetEditMode(bool value)
-        {
-            EditMode = value;
-            FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
-            ClearSelection();
-        }
-
         /// <summary>Applies a change to the look of each selected part, so a single-field change keeps the other fields of every part.</summary>
         public void EditSelection(Func<LineLook, LineLook> change)
         {
@@ -153,12 +146,11 @@ namespace IMT.Systems
             m_SelLine = m_SelLookPart = -1;
         }
 
-        // Every node change resets the pending clicks and leaves edit mode.
+        // Every node change resets the pending clicks.
         private void SelectNode(Entity node)
         {
             SelectedNode = node;
             FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
-            EditMode = false;
             ClearSelection();
         }
 
@@ -223,7 +215,14 @@ namespace IMT.Systems
                 DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(SelectedNode, true) : default;
                 MarkingLayout.Build(EntityManager.GetBuffer<MarkingLine>(SelectedNode, true), hasSegments, segments, Points, Parts);
             }
-            if (EditMode) BuildAnchors();
+            Keyboard keyboard = Keyboard.current;
+            bool crosswalk = keyboard != null && keyboard.shiftKey.isPressed;
+            if (crosswalk != CrosswalkMode)
+            {
+                CrosswalkMode = crosswalk;
+                FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
+            }
+            if (!CrosswalkMode) BuildAnchors();
             if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
             if (NewLineA >= Points.Count || NewLineB >= Points.Count) NewLineA = NewLineB = -1;
             ResolveSelection();
@@ -235,7 +234,7 @@ namespace IMT.Systems
             if (GetRaycastResult(out Entity hitEntity, out RaycastHit hit))
             {
                 float2 position = hit.m_HitPosition.xz;
-                if (EditMode)
+                if (!CrosswalkMode)
                 {
                     HoveredAnchor = MarkingAnchors.Find(Anchors, position, kPickRadius);
                     if (HoveredAnchor < 0 && FirstAnchor < 0) HoveredPart = FindPart(position);
@@ -339,7 +338,7 @@ namespace IMT.Systems
 
         private void OnClick()
         {
-            if (EditMode)
+            if (!CrosswalkMode)
             {
                 // Clicks only select; lines are created and deleted from the panel.
                 NewLineA = NewLineB = -1;
@@ -366,11 +365,12 @@ namespace IMT.Systems
             }
             else if (HoveredPoint >= 0)
             {
-                if (FirstPoint < 0) FirstPoint = HoveredPoint;
+                // A crosswalk spans one road end: a point of another road starts over from there.
+                if (FirstPoint < 0 || Points[FirstPoint].Edge != Points[HoveredPoint].Edge) FirstPoint = HoveredPoint;
                 else if (FirstPoint == HoveredPoint) FirstPoint = -1;
                 else
                 {
-                    ToggleLine(Points[FirstPoint], Points[HoveredPoint]);
+                    ToggleLine(Points[FirstPoint], Points[HoveredPoint], true);
                     FirstPoint = -1;
                 }
             }
@@ -394,7 +394,7 @@ namespace IMT.Systems
             NodePoint a = Points[NewLineA], b = Points[NewLineB];
             NewLineA = NewLineB = -1;
             Style = style;
-            ToggleLine(a, b);
+            ToggleLine(a, b, false);
             // Selected from the next frame, once the layout has the new line.
             MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[EntityManager.GetBuffer<MarkingLine>(SelectedNode, true).Length - 1];
             ClearSelection();
@@ -430,19 +430,19 @@ namespace IMT.Systems
             ClearSelection();
         }
 
-        private void ToggleLine(NodePoint a, NodePoint b)
+        /// <summary>Removes the line (crosswalk or not, as asked) between two points, or draws it with the next line's settings.</summary>
+        private void ToggleLine(NodePoint a, NodePoint b, bool crosswalk)
         {
             DynamicBuffer<MarkingLine> lines = EntityManager.HasBuffer<MarkingLine>(SelectedNode) ? EntityManager.GetBuffer<MarkingLine>(SelectedNode) : EntityManager.AddBuffer<MarkingLine>(SelectedNode);
             for (int i = 0; i < lines.Length; i++)
             {
-                if (!lines[i].Connects(a.Edge, a.Index, b.Edge, b.Index)) continue;
+                if (!lines[i].Connects(a.Edge, a.Index, b.Edge, b.Index) || (lines[i].m_Style == LineStyle.Zebra) != crosswalk) continue;
                 RemoveLine(i);
                 return;
             }
 
             var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index, m_Style = Style, m_Color = Color, m_Width = Width, m_Dash = Dash, m_Gap = Gap };
-            Keyboard keyboard = Keyboard.current;
-            if (a.Edge == b.Edge && keyboard != null && keyboard.shiftKey.isPressed)
+            if (crosswalk)
             {
                 line.m_Style = LineStyle.Zebra;
                 line.m_Width = 2f;

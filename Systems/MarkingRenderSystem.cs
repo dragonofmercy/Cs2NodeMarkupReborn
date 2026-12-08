@@ -52,6 +52,12 @@ namespace IMT.Systems
         /// <summary>Selection highlight: a light blue border around a darkened band, as in NodeMarkup.</summary>
         private static readonly Color s_SelectionBorder = new Color(0.6f, 0.85f, 1f, 1f);
         private static readonly Color s_SelectionFill = new Color(0f, 0f, 0f, 0.35f);
+        /// <summary>Crosswalk point colours, by the point's place on its road end, as in NodeMarkup.</summary>
+        private static readonly Color[] s_CrosswalkColors =
+        {
+            new Color(0.95f, 0.25f, 0.25f), new Color(0.4f, 0.85f, 0.3f), new Color(0.25f, 0.55f, 1f), new Color(1f, 0.55f, 0.2f),
+            new Color(0.65f, 0.35f, 0.85f), new Color(1f, 0.8f, 0.2f), new Color(0.6f, 0.9f, 0.2f), new Color(0.35f, 0.8f, 0.95f),
+        };
         private static readonly Color s_NodeHover = new Color(0.3f, 0.62f, 1f, 0.9f);
         private static readonly int s_BaseColor = Shader.PropertyToID("_BaseColor");
 
@@ -390,7 +396,7 @@ namespace IMT.Systems
             }
 
             List<NodePoint> points = m_Tool.Points;
-            if (m_Tool.EditMode)
+            if (!m_Tool.CrosswalkMode)
             {
                 // Hidden parts as a ghost of their look so they can be found again, then the hovered part and the selection.
                 List<LinePart> parts = m_Tool.Parts;
@@ -425,15 +431,25 @@ namespace IMT.Systems
                 return;
             }
 
+            // Crosswalk points: one pill per point across the road end, coloured by its place on that end, filled when hovered or picked.
             for (int i = 0; i < points.Count; i++)
             {
-                Color color = i == m_Tool.FirstPoint ? s_PointFirst : i == m_Tool.HoveredPoint ? s_PointHover : s_Point;
-                buffer.DrawCircle(color, new Color(color.r, color.g, color.b, 0.25f), 0.12f, kProjected, new float2(0f, 1f), points[i].Point.Position, 0.9f);
+                MarkingPoint point = points[i].Point;
+                Color color = s_CrosswalkColors[points[i].Index % s_CrosswalkColors.Length];
+                Color fill = i == m_Tool.FirstPoint || i == m_Tool.HoveredPoint ? color : new Color(color.r, color.g, color.b, 0.15f);
+                float3 center = point.Position + point.Direction * (MarkingStrokes.kCrosswalkOffset + 1f);
+                var pill = new Line3.Segment(center - point.Direction * 0.8f, center + point.Direction * 0.8f);
+                buffer.DrawLine(color, fill, 0.15f, kProjected, pill, 0.6f, new float2(1f, 1f));
             }
 
-            // Preview of the line the next click would create.
+            // Preview of the crosswalk the next click would toggle.
             int first = m_Tool.FirstPoint, hovered = m_Tool.HoveredPoint;
-            if (first >= 0 && hovered >= 0 && first != hovered && first < points.Count) DrawPreview(buffer, points[first], points[hovered]);
+            if (first >= 0 && hovered >= 0 && first != hovered && first < points.Count && points[first].Edge == points[hovered].Edge)
+            {
+                m_Strokes.Clear();
+                MarkingStrokes.GetStrokes(LineStyle.Zebra, 2f, 0.4f, 0.6f, points[first].Point, points[hovered].Point, true, m_Strokes);
+                DrawStrokes(buffer, new Color(1f, 1f, 1f, 0.6f));
+            }
         }
 
         /// <summary>The line the tool would draw between two points with the next line's settings, faded.</summary>
