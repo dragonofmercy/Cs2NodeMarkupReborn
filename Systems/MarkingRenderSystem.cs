@@ -125,7 +125,7 @@ namespace IMT.Systems
                 Mod.log.Warn($"Shader '{shaderName}' not found: markings fall back to the overlay.");
                 return null;
             }
-            // Same setup as the Curbside mod's road decals, known to project on roads only. The projection box is the mesh bounds (our unit cube).
+            // Road decal setup, known to project on roads only. The projection box is the mesh bounds (our unit cube).
             var material = new Material(shader) { name = "IMT Decal", hideFlags = HideFlags.HideAndDontSave, enableInstancing = false };
             material.SetFloat("colossal_DecalLayerMask", math.asfloat((uint)DecalLayers.Roads));
             material.SetVector("colossal_MeshSize", new Vector4(1f, 1f, 1f, 0f));
@@ -234,7 +234,7 @@ namespace IMT.Systems
             }
         }
 
-        /// <summary>One renderer per projection box of the line just built, set up like the Curbside mod's road decals.</summary>
+        /// <summary>One renderer per projection box of the line just built, set up as road decals.</summary>
         private void AddBoxes(NodeDecals decals, float3 origin, Color color, Material material)
         {
             if (decals.Root == null) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
@@ -349,7 +349,7 @@ namespace IMT.Systems
 
         private float3 Centre(int pair) => (m_Vertices[pair] + m_Vertices[pair + 1]) * 0.5f;
 
-        /// <summary>Unit cube centred on the origin, faces wound outwards like the Curbside mod's decal volume (one winding only).</summary>
+        /// <summary>Unit cube centred on the origin, faces wound outwards (one winding only).</summary>
         private Mesh GetCube()
         {
             if (m_Cube != null) return m_Cube;

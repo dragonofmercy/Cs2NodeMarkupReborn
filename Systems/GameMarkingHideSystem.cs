@@ -50,7 +50,7 @@ namespace IMT.Systems
 
         /// <summary>
         /// The game's LaneHiddenSystem shows again, every frame, any hidden lane whose owner is visible. Its query is narrowed so it leaves
-        /// our lanes alone (what the Curbside mod does too). If the game changes and this fails, OnUpdate still hides them again every frame.
+        /// our lanes alone. If the game changes and this fails, OnUpdate still hides them again every frame.
         /// </summary>
         private void ExcludeFromGameReveal()
         {
