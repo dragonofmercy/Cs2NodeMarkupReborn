@@ -97,7 +97,6 @@ namespace IMT.Systems
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode)) EntityManager.RemoveComponent<MarkingLine>(SelectedNode);
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingSegment>(SelectedNode)) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
             FirstPoint = FirstAnchor = -1;
-            EditMode = false;
             ClearSelection();
         }
 
@@ -129,6 +128,7 @@ namespace IMT.Systems
             if (!HasSelection) return;
             EditSelectedRanges(ranges => MarkingParts.Clear(ranges, m_SelRange.x, m_SelRange.y));
             LineLook look = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Look;
+            if (look.Style == LineStyle.Zebra) look.Style = LineStyle.Solid; // as MarkingLayout draws it
             foreach (int index in SelectedParts)
             {
                 LinePart part = Parts[index];
@@ -222,6 +222,7 @@ namespace IMT.Systems
 
             Points.Clear();
             Parts.Clear();
+            SelectedParts.Clear(); // indices into Parts: never left stale if this update throws
             Anchors.Clear();
             if (SelectedNode != Entity.Null) MarkingPoints.GetNodePoints(EntityManager, SelectedNode, Points);
             if (FirstPoint >= Points.Count) FirstPoint = -1;
