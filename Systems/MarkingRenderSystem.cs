@@ -42,6 +42,8 @@ namespace IMT.Systems
         private const float kDecalBottom = 0.75f;
         /// <summary>How far a merged decal box may stray from its ribbon: well inside the margin the box keeps around the road.</summary>
         private const float kMaxSag = 0.03f;
+        /// <summary>Opacity of the markings outside the selection, so the selected parts show their real look.</summary>
+        private const float kDimmed = 0.5f;
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
 
         private static readonly Color s_Point = new Color(1f, 1f, 1f, 0.9f);
@@ -57,6 +59,17 @@ namespace IMT.Systems
             public bool Seen;
             /// <summary>Parent of the projection boxes, one renderer per straight piece of each line.</summary>
             public GameObject Root;
+            public readonly List<DecalBox> Boxes = new List<DecalBox>();
+            /// <summary>Focus the boxes are coloured for (see <see cref="GetFocus"/>); NaN forces a refresh.</summary>
+            public float3 Focus = float.NaN;
+        }
+
+        private struct DecalBox
+        {
+            public MeshRenderer Renderer;
+            public Color Color;
+            public int Line;
+            public float Middle;
         }
 
         private OverlayRenderSystem m_Overlay;
@@ -178,7 +191,7 @@ namespace IMT.Systems
                     {
                         m_Parts.Clear();
                         MarkingLayout.Build(lines, hasSegments, segments, m_Points, m_Parts);
-                        DrawOverlay(buffer);
+                        DrawOverlay(buffer, GetFocus(node));
                     }
                     else DrawDecals(node, nodePosition, lines, hasSegments, segments, material);
                 }
@@ -196,13 +209,38 @@ namespace IMT.Systems
             }
         }
 
-        private void DrawOverlay(OverlayRenderSystem.Buffer buffer)
+        private void DrawOverlay(OverlayRenderSystem.Buffer buffer, float3 focus)
         {
             foreach (LinePart part in m_Parts)
             {
                 m_Strokes.Clear();
                 MarkingLayout.GetStrokes(part, m_Strokes);
-                DrawStrokes(buffer, part.Look.Color);
+                Color color = part.Look.Color;
+                if (!InFocus(focus, part.Line, (part.Range.x + part.Range.y) * 0.5f)) color.a *= kDimmed;
+                DrawStrokes(buffer, color);
+            }
+        }
+
+        /// <summary>(line, from, to) of the tool's selection when it is on this intersection, else line -1: the rest is dimmed.</summary>
+        private float3 GetFocus(Entity node)
+        {
+            if (!m_Tool.IsActive || !m_Tool.EditMode || node != m_Tool.SelectedNode || !m_Tool.HasSelection) return new float3(-1f, 0f, 0f);
+            return new float3(m_Tool.SelectedLine, m_Tool.SelectionRange);
+        }
+
+        private static bool InFocus(float3 focus, int line, float middle) => focus.x < 0f || (line == (int)focus.x && focus.y <= middle && middle <= focus.z);
+
+        /// <summary>Recolours the cached boxes of an intersection when the focus changes.</summary>
+        private void ApplyFocus(NodeDecals decals, float3 focus)
+        {
+            if (math.all(focus == decals.Focus)) return;
+            decals.Focus = focus;
+            foreach (DecalBox box in decals.Boxes)
+            {
+                Color color = box.Color;
+                color.a = InFocus(focus, box.Line, box.Middle) ? 1f : kDimmed;
+                m_Block.SetColor(s_BaseColor, color);
+                box.Renderer.SetPropertyBlock(m_Block);
             }
         }
 
@@ -220,7 +258,12 @@ namespace IMT.Systems
             if (!m_Cache.TryGetValue(node, out NodeDecals decals)) m_Cache[node] = decals = new NodeDecals { Hash = int.MinValue };
             decals.Seen = true;
             int hash = GetHash(lines, hasSegments, segments);
-            if (hash == decals.Hash) return;
+            if (hash != decals.Hash) Rebuild(decals, hash, node, origin, lines, hasSegments, segments, material);
+            ApplyFocus(decals, GetFocus(node));
+        }
+
+        private void Rebuild(NodeDecals decals, int hash, Entity node, float3 origin, DynamicBuffer<MarkingLine> lines, bool hasSegments, DynamicBuffer<MarkingSegment> segments, Material material)
+        {
             decals.Hash = hash;
             Release(decals);
             MarkingPoints.GetSurface(EntityManager, node, m_Surface);
@@ -230,14 +273,15 @@ namespace IMT.Systems
             {
                 m_Strokes.Clear();
                 MarkingLayout.GetStrokes(part, m_Strokes);
-                if (BuildRibbons(origin)) AddBoxes(decals, origin, part.Look.Color, material);
+                if (BuildRibbons(origin)) AddBoxes(decals, origin, part, material);
             }
         }
 
         /// <summary>One renderer per projection box of the line just built, set up as road decals.</summary>
-        private void AddBoxes(NodeDecals decals, float3 origin, Color color, Material material)
+        private void AddBoxes(NodeDecals decals, float3 origin, LinePart part, Material material)
         {
             if (decals.Root == null) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
+            Color color = part.Look.Color;
             color.a = 1f;
             m_Block.SetColor(s_BaseColor, color);
             foreach (Matrix4x4 box in GetBoxes(origin))
@@ -257,6 +301,7 @@ namespace IMT.Systems
                 renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
                 // The rendering layer of the box is what keeps the decal on roads and off vehicles.
                 renderer.renderingLayerMask = (uint)DecalLayers.Roads;
+                decals.Boxes.Add(new DecalBox { Renderer = renderer, Color = color, Line = part.Line, Middle = (part.Range.x + part.Range.y) * 0.5f });
             }
         }
 
@@ -305,6 +350,8 @@ namespace IMT.Systems
         {
             if (decals.Root != null) UnityEngine.Object.Destroy(decals.Root);
             decals.Root = null;
+            decals.Boxes.Clear();
+            decals.Focus = float.NaN;
         }
 
         /// <summary>
@@ -388,14 +435,13 @@ namespace IMT.Systems
             List<NodePoint> points = m_Tool.Points;
             if (m_Tool.EditMode)
             {
-                // Hidden parts as a faint outline so they can be found, then the hovered part and the selection.
+                // Hidden parts as a faint outline so they can be found, then the hovered part (the selection shows by dimming the rest).
                 List<LinePart> parts = m_Tool.Parts;
                 for (int i = 0; i < parts.Count; i++)
                 {
                     if (parts[i].Selectable && parts[i].Look.Hidden) DrawPartOutline(buffer, parts[i].Axis, parts[i].Range, parts[i].Look, s_HiddenPart);
                 }
                 if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
-                if (m_Tool.HasSelection) DrawPartOutline(buffer, m_Tool.SelectionAxis, m_Tool.SelectionRange, m_Tool.SelectedLook, s_PointFirst);
 
                 // Edge markers as the drawing points, crossings smaller.
                 List<Anchor> anchors = m_Tool.Anchors;

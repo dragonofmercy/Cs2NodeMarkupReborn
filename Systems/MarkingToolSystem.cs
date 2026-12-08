@@ -61,7 +61,7 @@ namespace IMT.Systems
         /// <summary>Look shown in the panel: the selected part closest to the start of the range.</summary>
         public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : default;
         // Valid only when HasSelection.
-        public Bezier4x3 SelectionAxis { get; private set; }
+        public int SelectedLine => HasSelection ? m_SelLine : -1;
         public float2 SelectionRange => m_SelRange;
 
         // The selection is kept as its line endpoints and a [from, to] range of its axis, re-resolved against Parts every frame.
@@ -121,20 +121,6 @@ namespace IMT.Systems
                     Parts[index] = part;
                 }
             });
-        }
-
-        public void ResetSelection()
-        {
-            if (!HasSelection) return;
-            EditSelectedRanges(ranges => MarkingParts.Clear(ranges, m_SelRange.x, m_SelRange.y));
-            LineLook look = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Look;
-            if (look.Style == LineStyle.Zebra) look.Style = LineStyle.Solid; // as MarkingLayout draws it
-            foreach (int index in SelectedParts)
-            {
-                LinePart part = Parts[index];
-                part.Look = look;
-                Parts[index] = part;
-            }
         }
 
         /// <summary>Applies an edit to the selected line's look ranges and rewrites its MarkingSegment entries.</summary>
@@ -309,7 +295,6 @@ namespace IMT.Systems
                 {
                     from = part.Range.x;
                     m_SelLookPart = i;
-                    SelectionAxis = part.Axis;
                 }
             }
             if (SelectedParts.Count == 0) ClearSelection();

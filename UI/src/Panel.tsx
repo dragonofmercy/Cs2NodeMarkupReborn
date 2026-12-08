@@ -67,7 +67,6 @@ export const MarkingPanel = () => {
             {partSelected && (
                 <div className={s.row}>
                     <Button variant="flat" className={s.choice} onSelect={b.togglePartHidden}>{partHidden ? "Show" : "Hide"}</Button>
-                    <Button variant="flat" className={s.choice} onSelect={b.resetPart}>Reset to line</Button>
                 </div>
             )}
             <div className={s.wrap}>

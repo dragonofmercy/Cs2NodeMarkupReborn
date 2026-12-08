@@ -67,7 +67,6 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding(kGroup, "toggleEditMode", () => Guard(() => m_Tool.SetEditMode(!m_Tool.EditMode))));
             // One value for the whole selection, taken from the part shown in the panel.
             AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { bool hidden = !m_Tool.SelectedLook.Hidden; m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }); })));
-            AddBinding(new TriggerBinding(kGroup, "resetPart", () => Guard(() => m_Tool.ResetSelection())));
         }
 
         [Preserve]

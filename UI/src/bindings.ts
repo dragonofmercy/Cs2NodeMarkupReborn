@@ -26,7 +26,6 @@ export const setDash = (value: number) => trigger(GROUP, "setDash", value);
 export const setGap = (value: number) => trigger(GROUP, "setGap", value);
 export const toggleEditMode = () => trigger(GROUP, "toggleEditMode");
 export const togglePartHidden = () => trigger(GROUP, "togglePartHidden");
-export const resetPart = () => trigger(GROUP, "resetPart");
 
 // Same order as the LineStyle enum.
 export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Solid + dashed", "Crosswalk"];
