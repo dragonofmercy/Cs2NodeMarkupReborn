@@ -385,16 +385,28 @@ namespace IMT.Systems
                 buffer.DrawCircle(s_NodeHover, default, 0.5f, kProjected, new float2(0f, 1f), EntityManager.GetComponentData<Node>(m_Tool.HoveredNode).m_Position, 12f);
             }
 
-            // Hidden parts as a faint outline so they can be found, then the hovered and selected parts.
-            List<LinePart> parts = m_Tool.Parts;
-            for (int i = 0; i < parts.Count; i++)
-            {
-                if (parts[i].Selectable && parts[i].Look.Hidden) DrawPartOutline(buffer, parts[i], s_HiddenPart);
-            }
-            if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.HoveredPart], s_PointHover);
-            if (m_Tool.SelectedPart >= 0 && m_Tool.SelectedPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.SelectedPart], s_PointFirst);
-
             List<NodePoint> points = m_Tool.Points;
+            if (m_Tool.EditMode)
+            {
+                // Hidden parts as a faint outline so they can be found, then the hovered part and the selection.
+                List<LinePart> parts = m_Tool.Parts;
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    if (parts[i].Selectable && parts[i].Look.Hidden) DrawPartOutline(buffer, parts[i].Axis, parts[i].Range, parts[i].Look, s_HiddenPart);
+                }
+                if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
+                if (m_Tool.HasSelection) DrawPartOutline(buffer, m_Tool.SelectionAxis, m_Tool.SelectionRange, m_Tool.SelectedLook, s_PointFirst);
+
+                // Edge markers as the drawing points, crossings smaller.
+                List<Anchor> anchors = m_Tool.Anchors;
+                for (int i = 0; i < anchors.Count; i++)
+                {
+                    Color color = i == m_Tool.FirstAnchor ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
+                    buffer.DrawCircle(color, new Color(color.r, color.g, color.b, 0.25f), 0.12f, kProjected, new float2(0f, 1f), anchors[i].Position, i < points.Count ? 0.9f : 0.6f);
+                }
+                return;
+            }
+
             for (int i = 0; i < points.Count; i++)
             {
                 Color color = i == m_Tool.FirstPoint ? s_PointFirst : i == m_Tool.HoveredPoint ? s_PointHover : s_Point;
@@ -413,11 +425,11 @@ namespace IMT.Systems
             }
         }
 
-        private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, LinePart part, Color color)
+        private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, Bezier4x3 axis, float2 range, LineLook look, Color color)
         {
-            LineStyle style = part.Look.Style;
+            LineStyle style = look.Style;
             bool wide = style == LineStyle.DoubleSolid || style == LineStyle.DoubleDashed || style == LineStyle.SolidAndDashed;
-            buffer.DrawCurve(color, color, 0f, kProjected, MathUtils.Cut(part.Axis, part.Range), part.Look.Width * (wide ? 3f : 1f) + 0.2f);
+            buffer.DrawCurve(color, color, 0f, kProjected, MathUtils.Cut(axis, range), look.Width * (wide ? 3f : 1f) + 0.2f);
         }
 
         [Preserve]

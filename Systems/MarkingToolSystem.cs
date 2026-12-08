@@ -18,7 +18,9 @@ namespace IMT.Systems
 {
     /// <summary>
     /// The marking tool: click an intersection, then click two points to draw a line between them (click the same pair again to remove it).
-    /// Shift + two points of the same road end draws a crosswalk. Right click steps back: first point, then intersection, then tool.
+    /// Shift + two points of the same road end draws a crosswalk. In edit mode clicks only select: two markers (edge points or crossings)
+    /// on one line select the span between them, a click on a part selects that part.
+    /// Right click steps back: first marker, selection, first point, then intersection, then tool.
     /// </summary>
     public partial class MarkingToolSystem : ToolBaseSystem
     {
@@ -45,15 +47,30 @@ namespace IMT.Systems
         /// <summary>Layout of the selected intersection, refreshed every frame like <see cref="Points"/>.</summary>
         public readonly List<LinePart> Parts = new List<LinePart>();
         public int HoveredPart { get; private set; } = -1;
-        public int SelectedPart { get; private set; } = -1;
-        public bool HasSelectedPart => SelectedPart >= 0 && SelectedPart < Parts.Count;
-        public LineLook SelectedLook => HasSelectedPart ? Parts[SelectedPart].Look : default;
 
-        // The selected part is kept as its line endpoints and middle parameter, re-resolved against Parts every frame.
+        /// <summary>In edit mode clicks select spans instead of drawing lines. Not saved, off on every node change.</summary>
+        public bool EditMode { get; private set; }
+        /// <summary>Edit mode markers, refreshed every frame (empty otherwise): the first Points.Count entries are the edge points in Points order.</summary>
+        public readonly List<Anchor> Anchors = new List<Anchor>();
+        public int HoveredAnchor { get; private set; } = -1;
+        public int FirstAnchor { get; private set; } = -1;
+
+        /// <summary>Indices into Parts of the selected parts, re-resolved every frame.</summary>
+        public readonly List<int> SelectedParts = new List<int>();
+        public bool HasSelection => SelectedParts.Count > 0;
+        /// <summary>Look shown in the panel: the selected part closest to the start of the range.</summary>
+        public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : default;
+        // Valid only when HasSelection.
+        public Bezier4x3 SelectionAxis { get; private set; }
+        public float2 SelectionRange => m_SelRange;
+
+        // The selection is kept as its line endpoints and a [from, to] range of its axis, re-resolved against Parts every frame.
         private bool m_HasSelection;
         private Entity m_SelEdgeA, m_SelEdgeB;
         private byte m_SelIndexA, m_SelIndexB;
-        private float m_SelMiddle;
+        private float2 m_SelRange;
+        private int m_SelLine = -1;
+        private int m_SelLookPart = -1;
 
         public bool IsActive => m_ToolSystem.activeTool == this;
 
@@ -79,33 +96,51 @@ namespace IMT.Systems
         {
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode)) EntityManager.RemoveComponent<MarkingLine>(SelectedNode);
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingSegment>(SelectedNode)) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
-            FirstPoint = -1;
-            ClearSelectedPart();
+            FirstPoint = FirstAnchor = -1;
+            EditMode = false;
+            ClearSelection();
         }
 
-        public void SetSelectedLook(LineLook look)
+        public void SetEditMode(bool value)
         {
-            if (!HasSelectedPart) return;
-            LinePart part = Parts[SelectedPart];
-            EditSelectedRanges(ranges => MarkingParts.Set(ranges, part.Range.x, part.Range.y, look));
-            part.Look = look;
-            Parts[SelectedPart] = part;
+            EditMode = value;
+            FirstPoint = FirstAnchor = -1;
+            ClearSelection();
         }
 
-        public void ResetSelectedPart()
+        /// <summary>Applies a change to the look of each selected part, so a single-field change keeps the other fields of every part.</summary>
+        public void EditSelection(Func<LineLook, LineLook> change)
         {
-            if (!HasSelectedPart) return;
-            LinePart part = Parts[SelectedPart];
-            EditSelectedRanges(ranges => MarkingParts.Clear(ranges, part.Range.x, part.Range.y));
-            DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
-            part.Look = lines[part.Line].Look;
-            Parts[SelectedPart] = part;
+            if (!HasSelection) return;
+            EditSelectedRanges(ranges =>
+            {
+                foreach (int index in SelectedParts)
+                {
+                    LinePart part = Parts[index];
+                    part.Look = change(part.Look);
+                    MarkingParts.Set(ranges, part.Range.x, part.Range.y, part.Look);
+                    Parts[index] = part;
+                }
+            });
+        }
+
+        public void ResetSelection()
+        {
+            if (!HasSelection) return;
+            EditSelectedRanges(ranges => MarkingParts.Clear(ranges, m_SelRange.x, m_SelRange.y));
+            LineLook look = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Look;
+            foreach (int index in SelectedParts)
+            {
+                LinePart part = Parts[index];
+                part.Look = look;
+                Parts[index] = part;
+            }
         }
 
         /// <summary>Applies an edit to the selected line's look ranges and rewrites its MarkingSegment entries.</summary>
         private void EditSelectedRanges(Action<List<LookRange>> edit)
         {
-            MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[Parts[SelectedPart].Line];
+            MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
             bool hasSegments = EntityManager.HasBuffer<MarkingSegment>(SelectedNode);
             DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(SelectedNode) : EntityManager.AddBuffer<MarkingSegment>(SelectedNode);
             var ranges = new List<LookRange>();
@@ -120,10 +155,20 @@ namespace IMT.Systems
             if (segments.Length == 0) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
         }
 
-        private void ClearSelectedPart()
+        private void ClearSelection()
         {
             m_HasSelection = false;
-            SelectedPart = -1;
+            SelectedParts.Clear();
+            m_SelLine = m_SelLookPart = -1;
+        }
+
+        // Every node change resets the pending clicks and leaves edit mode.
+        private void SelectNode(Entity node)
+        {
+            SelectedNode = node;
+            FirstPoint = FirstAnchor = -1;
+            EditMode = false;
+            ClearSelection();
         }
 
         [Preserve]
@@ -139,11 +184,12 @@ namespace IMT.Systems
         {
             applyAction.shouldBeEnabled = false;
             secondaryApplyAction.shouldBeEnabled = false;
-            SelectedNode = HoveredNode = Entity.Null;
-            HoveredPoint = FirstPoint = HoveredPart = -1;
+            SelectNode(Entity.Null);
+            HoveredNode = Entity.Null;
+            HoveredPoint = HoveredPart = HoveredAnchor = -1;
             Points.Clear();
             Parts.Clear();
-            ClearSelectedPart();
+            Anchors.Clear();
             base.OnStopRunning();
         }
 
@@ -172,15 +218,11 @@ namespace IMT.Systems
 
         private void UpdateTool()
         {
-            if (SelectedNode != Entity.Null && (!EntityManager.Exists(SelectedNode) || EntityManager.HasComponent<Deleted>(SelectedNode)))
-            {
-                SelectedNode = Entity.Null;
-                FirstPoint = -1;
-                ClearSelectedPart();
-            }
+            if (SelectedNode != Entity.Null && (!EntityManager.Exists(SelectedNode) || EntityManager.HasComponent<Deleted>(SelectedNode))) SelectNode(Entity.Null);
 
             Points.Clear();
             Parts.Clear();
+            Anchors.Clear();
             if (SelectedNode != Entity.Null) MarkingPoints.GetNodePoints(EntityManager, SelectedNode, Points);
             if (FirstPoint >= Points.Count) FirstPoint = -1;
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode))
@@ -189,21 +231,32 @@ namespace IMT.Systems
                 DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(SelectedNode, true) : default;
                 MarkingLayout.Build(EntityManager.GetBuffer<MarkingLine>(SelectedNode, true), hasSegments, segments, Points, Parts);
             }
-            ResolveSelectedPart();
+            if (EditMode) BuildAnchors();
+            if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
+            ResolveSelection();
 
             HoveredNode = Entity.Null;
             HoveredPoint = -1;
             HoveredPart = -1;
+            HoveredAnchor = -1;
             if (GetRaycastResult(out Entity hitEntity, out RaycastHit hit))
             {
-                float best = kPickRadius * kPickRadius;
-                for (int i = 0; i < Points.Count; i++)
+                float2 position = hit.m_HitPosition.xz;
+                if (EditMode)
                 {
-                    float distance = math.distancesq(Points[i].Point.Position.xz, hit.m_HitPosition.xz);
-                    if (distance < best) { best = distance; HoveredPoint = i; }
+                    HoveredAnchor = MarkingAnchors.Find(Anchors, position, kPickRadius);
+                    if (HoveredAnchor < 0 && FirstAnchor < 0) HoveredPart = FindPart(position);
                 }
-                if (HoveredPoint < 0 && FirstPoint < 0) HoveredPart = FindPart(hit.m_HitPosition.xz);
-                if (HoveredPoint < 0 && HoveredPart < 0)
+                else
+                {
+                    float best = kPickRadius * kPickRadius;
+                    for (int i = 0; i < Points.Count; i++)
+                    {
+                        float distance = math.distancesq(Points[i].Point.Position.xz, position);
+                        if (distance < best) { best = distance; HoveredPoint = i; }
+                    }
+                }
+                if (HoveredPoint < 0 && HoveredAnchor < 0 && HoveredPart < 0)
                 {
                     Entity node = MarkingPoints.GetNode(EntityManager, hitEntity, hit.m_HitPosition);
                     if (node != SelectedNode) HoveredNode = node;
@@ -218,26 +271,47 @@ namespace IMT.Systems
             else if (secondaryApplyAction.WasPressedThisFrame() || (overWorld && mouse != null && mouse.rightButton.wasPressedThisFrame)) OnBack();
         }
 
-        private void ResolveSelectedPart()
+        // Edge points first (in Points order), then the part ends: ends 0 and 1 merge onto the edge points, interior ends become crossings.
+        private void BuildAnchors()
         {
-            SelectedPart = -1;
+            foreach (NodePoint point in Points) MarkingAnchors.AddPoint(Anchors, point.Point.Position);
+            foreach (LinePart part in Parts)
+            {
+                if (!part.Selectable) continue;
+                MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.x), part.Line, part.Range.x);
+                MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.y), part.Line, part.Range.y);
+            }
+        }
+
+        private void ResolveSelection()
+        {
+            SelectedParts.Clear();
             if (!m_HasSelection) return;
+            m_SelLine = -1;
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode))
             {
                 DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
-                for (int i = 0; i < Parts.Count; i++)
+                for (int i = 0; i < lines.Length; i++)
                 {
-                    LinePart part = Parts[i];
-                    MarkingLine line = lines[part.Line];
-                    if (part.Selectable && line.m_EdgeA == m_SelEdgeA && line.m_IndexA == m_SelIndexA && line.m_EdgeB == m_SelEdgeB && line.m_IndexB == m_SelIndexB
-                        && part.Range.x <= m_SelMiddle && m_SelMiddle <= part.Range.y)
-                    {
-                        SelectedPart = i;
-                        return;
-                    }
+                    MarkingLine line = lines[i];
+                    if (line.m_EdgeA == m_SelEdgeA && line.m_IndexA == m_SelIndexA && line.m_EdgeB == m_SelEdgeB && line.m_IndexB == m_SelIndexB) { m_SelLine = i; break; }
                 }
             }
-            m_HasSelection = false;
+            float from = float.MaxValue;
+            for (int i = 0; m_SelLine >= 0 && i < Parts.Count; i++)
+            {
+                LinePart part = Parts[i];
+                float middle = (part.Range.x + part.Range.y) * 0.5f;
+                if (part.Line != m_SelLine || !part.Selectable || middle < m_SelRange.x || middle > m_SelRange.y) continue;
+                SelectedParts.Add(i);
+                if (part.Range.x < from)
+                {
+                    from = part.Range.x;
+                    m_SelLookPart = i;
+                    SelectionAxis = part.Axis;
+                }
+            }
+            if (SelectedParts.Count == 0) ClearSelection();
         }
 
         /// <summary>The selectable part (hidden ones included) whose axis is closest to the cursor, within max(1 m, its width); -1 if none.</summary>
@@ -259,24 +333,39 @@ namespace IMT.Systems
             return found;
         }
 
-        private void SelectPart(int index)
+        private void Select(int lineIndex, float2 range)
         {
-            LinePart part = Parts[index];
-            MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[part.Line];
+            MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[lineIndex];
             m_SelEdgeA = line.m_EdgeA;
             m_SelIndexA = line.m_IndexA;
             m_SelEdgeB = line.m_EdgeB;
             m_SelIndexB = line.m_IndexB;
-            m_SelMiddle = (part.Range.x + part.Range.y) * 0.5f;
+            m_SelRange = range;
             m_HasSelection = true;
-            SelectedPart = index;
+            ResolveSelection();
         }
 
         private void OnClick()
         {
-            if (HoveredPoint >= 0)
+            if (EditMode)
             {
-                ClearSelectedPart();
+                // Edit mode only selects: no path here creates or removes a line.
+                if (HoveredAnchor >= 0)
+                {
+                    if (FirstAnchor < 0) FirstAnchor = HoveredAnchor;
+                    else if (FirstAnchor == HoveredAnchor) FirstAnchor = -1;
+                    else if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int line, out float2 range))
+                    {
+                        Select(line, range);
+                        FirstAnchor = -1;
+                    }
+                    else FirstAnchor = HoveredAnchor;
+                }
+                else if (HoveredPart >= 0) Select(Parts[HoveredPart].Line, Parts[HoveredPart].Range);
+                else if (HoveredNode != Entity.Null) SelectNode(HoveredNode);
+            }
+            else if (HoveredPoint >= 0)
+            {
                 if (FirstPoint < 0) FirstPoint = HoveredPoint;
                 else if (FirstPoint == HoveredPoint) FirstPoint = -1;
                 else
@@ -285,20 +374,15 @@ namespace IMT.Systems
                     FirstPoint = -1;
                 }
             }
-            else if (HoveredPart >= 0) SelectPart(HoveredPart);
-            else if (HoveredNode != Entity.Null)
-            {
-                SelectedNode = HoveredNode;
-                FirstPoint = -1;
-                ClearSelectedPart();
-            }
+            else if (HoveredNode != Entity.Null) SelectNode(HoveredNode);
         }
 
         private void OnBack()
         {
-            if (HasSelectedPart) ClearSelectedPart();
+            if (FirstAnchor >= 0) FirstAnchor = -1;
+            else if (HasSelection) ClearSelection();
             else if (FirstPoint >= 0) FirstPoint = -1;
-            else if (SelectedNode != Entity.Null) SelectedNode = Entity.Null;
+            else if (SelectedNode != Entity.Null) SelectNode(Entity.Null);
             else Toggle();
         }
 
@@ -320,7 +404,7 @@ namespace IMT.Systems
                     }
                     if (segments.Length == 0) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
                 }
-                ClearSelectedPart();
+                ClearSelection();
                 return;
             }
 

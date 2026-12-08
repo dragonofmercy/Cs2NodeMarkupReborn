@@ -30,6 +30,7 @@ namespace IMT.Systems
         private ValueBinding<float> m_Gap;
         private ValueBinding<bool> m_PartSelected;
         private ValueBinding<bool> m_PartHidden;
+        private ValueBinding<bool> m_EditMode;
         private int m_ErrorCount;
 
         [Preserve]
@@ -52,6 +53,7 @@ namespace IMT.Systems
 
             AddBinding(m_PartSelected = new ValueBinding<bool>(kGroup, "partSelected", false));
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
+            AddBinding(m_EditMode = new ValueBinding<bool>(kGroup, "editMode", false));
 
             // Numbers arrive from JavaScript as doubles.
             AddBinding(new TriggerBinding(kGroup, "toggle", () => m_Tool.Toggle()));
@@ -62,8 +64,10 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setWidth", SetWidth));
             AddBinding(new TriggerBinding<double>(kGroup, "setDash", SetDash));
             AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
-            AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { var look = m_Tool.SelectedLook; look.Hidden = !look.Hidden; m_Tool.SetSelectedLook(look); })));
-            AddBinding(new TriggerBinding(kGroup, "resetPart", () => Guard(() => m_Tool.ResetSelectedPart())));
+            AddBinding(new TriggerBinding(kGroup, "toggleEditMode", () => Guard(() => m_Tool.SetEditMode(!m_Tool.EditMode))));
+            // One value for the whole selection, taken from the part shown in the panel.
+            AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { bool hidden = !m_Tool.SelectedLook.Hidden; m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }); })));
+            AddBinding(new TriggerBinding(kGroup, "resetPart", () => Guard(() => m_Tool.ResetSelection())));
         }
 
         [Preserve]
@@ -77,7 +81,8 @@ namespace IMT.Systems
             m_NodeSelected.Update(m_Tool.SelectedNode != Unity.Entities.Entity.Null);
             m_LineCount.Update(m_Tool.LineCount);
             m_HideGame.Update(m_Tool.HidesGameMarkings);
-            bool part = m_Tool.HasSelectedPart;
+            m_EditMode.Update(m_Tool.EditMode);
+            bool part = m_Tool.HasSelection;
             LineLook look = part ? m_Tool.SelectedLook : default;
             m_PartSelected.Update(part);
             m_PartHidden.Update(part && look.Hidden);
@@ -98,18 +103,18 @@ namespace IMT.Systems
             }
         }
 
-        // Applies a change to the selected part's look; returns false when no part is selected.
+        // Applies a change to the look of every selected part; returns false when nothing is selected.
         private bool EditPart(Func<LineLook, LineLook> change)
         {
-            if (!m_Tool.HasSelectedPart) return false;
-            Guard(() => m_Tool.SetSelectedLook(change(m_Tool.SelectedLook)));
+            if (!m_Tool.HasSelection) return false;
+            Guard(() => m_Tool.EditSelection(change));
             return true;
         }
 
         private void SetStyle(double value)
         {
             var style = (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra);
-            if (m_Tool.HasSelectedPart)
+            if (m_Tool.HasSelection)
             {
                 if (style != LineStyle.Zebra) EditPart(l => { l.Style = style; return l; });
                 return;
