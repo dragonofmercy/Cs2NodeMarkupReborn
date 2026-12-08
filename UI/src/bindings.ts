@@ -8,7 +8,7 @@ export const nodeSelected$ = bindValue<boolean>(GROUP, "nodeSelected", false);
 export const lineCount$ = bindValue<number>(GROUP, "lineCount", 0);
 export const hideGame$ = bindValue<boolean>(GROUP, "hideGame", false);
 export const style$ = bindValue<number>(GROUP, "style", 1);
-export const color$ = bindValue<string>(GROUP, "color", "#FFFFFF");
+export const color$ = bindValue<string>(GROUP, "color", "#FFFFFFE6"); // #RRGGBBAA
 export const width$ = bindValue<number>(GROUP, "width", 0.15);
 export const dash$ = bindValue<number>(GROUP, "dash", 1.5);
 export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
@@ -26,6 +26,7 @@ export const setColor = (hex: string) => trigger(GROUP, "setColor", hex);
 export const setWidth = (value: number) => trigger(GROUP, "setWidth", value);
 export const setDash = (value: number) => trigger(GROUP, "setDash", value);
 export const setGap = (value: number) => trigger(GROUP, "setGap", value);
+export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const togglePartHidden = () => trigger(GROUP, "togglePartHidden");
 

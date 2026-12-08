@@ -68,8 +68,9 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setWidth", SetWidth));
             AddBinding(new TriggerBinding<double>(kGroup, "setDash", SetDash));
             AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
-            // One value for the whole selection, taken from the part shown in the panel.
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
+            AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine(m_Tool.Style))));
+            // One value for the whole selection: visible again if any part is hidden.
             AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { bool hidden = !m_Tool.SelectionHasHidden; m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }); })));
         }
 
@@ -120,17 +121,18 @@ namespace IMT.Systems
         {
             // Crosswalks come from the Shift points, not from a style.
             var style = (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra - 1);
-            if (m_Tool.HasNewLine) Guard(() => m_Tool.CreateNewLine(style));
             // Picking a style paints the whole selection, hidden parts included.
-            else if (m_Tool.HasSelection) EditPart(l => { l.Style = style; l.Hidden = false; return l; });
+            if (m_Tool.HasSelection) EditPart(l => { l.Style = style; l.Hidden = false; return l; });
             else m_Tool.Style = style;
         }
 
         private void SetColor(string hex)
         {
-            if (!ColorUtility.TryParseHtmlString(hex, out Color color)) return;
-            Color32 Rgb(byte alpha) => new Color32((byte)(color.r * 255f), (byte)(color.g * 255f), (byte)(color.b * 255f), alpha);
-            if (!EditPart(l => { l.Color = Rgb(l.Color.a); return l; })) m_Tool.Color = Rgb(m_Tool.Color.a);
+            // #RRGGBB keeps each part's opacity, #RRGGBBAA sets it too.
+            if (hex == null || !ColorUtility.TryParseHtmlString(hex, out Color color)) return;
+            bool withAlpha = hex.Length == 9;
+            Color32 Rgba(byte alpha) => new Color32((byte)math.round(color.r * 255f), (byte)math.round(color.g * 255f), (byte)math.round(color.b * 255f), withAlpha ? (byte)math.round(color.a * 255f) : alpha);
+            if (!EditPart(l => { l.Color = Rgba(l.Color.a); return l; })) m_Tool.Color = Rgba(m_Tool.Color.a);
         }
 
         private void SetWidth(double value)
@@ -153,7 +155,7 @@ namespace IMT.Systems
 
         private static string ToHex(Color32 color)
         {
-            return "#" + color.r.ToString("X2") + color.g.ToString("X2") + color.b.ToString("X2");
+            return "#" + color.r.ToString("X2") + color.g.ToString("X2") + color.b.ToString("X2") + color.a.ToString("X2");
         }
 
         [Preserve]
