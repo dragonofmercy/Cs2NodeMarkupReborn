@@ -13,6 +13,7 @@
 		<Compile Include="..\Markings\MarkingMesh.cs" />
 		<Compile Include="..\Markings\MarkingSurface.cs" />
 		<Compile Include="..\Markings\MarkingParts.cs" />
+		<Compile Include="..\Markings\MarkingAnchors.cs" />
 		<Reference Include="Unity.Mathematics"><HintPath>$(ManagedPath)\Unity.Mathematics.dll</HintPath></Reference>
 		<Reference Include="Colossal.Mathematics"><HintPath>$(ManagedPath)\Colossal.Mathematics.dll</HintPath></Reference>
 		<Reference Include="Unity.Burst"><HintPath>$(ManagedPath)\Unity.Burst.dll</HintPath></Reference>

@@ -145,6 +145,27 @@ internal static class Program
         MarkingStrokes.GetPartStrokes(partLook, MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 20f)), new float2(0.25f, 0.75f), partStrokes);
         Check(partStrokes.Count == 0, "hidden part");
 
+        // Markers: two edge points, line 0 from p0 to p1 crossed by line 1 at t 0.5 (line 1 at t 0.25 there).
+        var anchors = new List<Anchor>();
+        MarkingAnchors.AddPoint(anchors, new float3(0f, 0f, 0f));
+        MarkingAnchors.AddPoint(anchors, new float3(0f, 0f, 20f));
+        MarkingAnchors.Add(anchors, new float3(0f, 0f, 0f), 2, 0f);
+        MarkingAnchors.Add(anchors, new float3(0f, 0f, 0f), 0, 0f);
+        MarkingAnchors.Add(anchors, new float3(0f, 0f, 20f), 0, 1f);
+        MarkingAnchors.Add(anchors, new float3(0f, 0f, 10f), 0, 0.5f);
+        MarkingAnchors.Add(anchors, new float3(0.05f, 0f, 10f), 1, 0.25f);
+        MarkingAnchors.Add(anchors, new float3(0f, 0f, 10f), 0, 0.5f);
+        Check(anchors.Count == 3, "markers: end hits join their edge point, crossing hits merge within 0.1 m");
+        Check(anchors[2].Hits.Count == 2, "markers: one hit per line on a crossing");
+        Check(MarkingAnchors.TryGetRange(anchors[2], anchors[0], out int rangeLine, out float2 range) && rangeLine == 0 && Near(range.x, 0f) && Near(range.y, 0.5f), "markers: range between crossing and edge point, ordered");
+        Check(!MarkingAnchors.TryGetRange(anchors[2], anchors[2], out _, out _), "markers: same marker twice selects nothing");
+        // V: line 2 also starts at p0 (added first, so it is p0's first hit); p0 + crossing must still find line 0.
+        var lone = new List<Anchor>();
+        MarkingAnchors.AddPoint(lone, new float3(50f, 0f, 0f));
+        Check(MarkingAnchors.TryGetRange(anchors[0], anchors[2], out rangeLine, out _) && rangeLine == 0, "markers: common line found past other lines of the point");
+        Check(!MarkingAnchors.TryGetRange(anchors[0], lone[0], out _, out _), "markers: no common line selects nothing");
+        Check(MarkingAnchors.Find(anchors, new float2(0.5f, 10f), 1.5f) == 2 && MarkingAnchors.Find(anchors, new float2(30f, 30f), 1.5f) == -1, "markers: find nearest within radius");
+
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;
     }
