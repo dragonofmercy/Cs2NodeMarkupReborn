@@ -62,7 +62,6 @@ namespace IMT.Systems
         public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : default;
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
         // Valid only when HasSelection.
-        public int SelectedLine => HasSelection ? m_SelLine : -1;
         public float2 SelectionRange => m_SelRange;
 
         // The selection is kept as its line endpoints and a [from, to] range of its axis, re-resolved against Parts every frame.
