@@ -26,8 +26,12 @@ namespace IMT.Systems
     {
         public const string kToolID = "IMT Marking Tool";
         private const float kPickRadius = 1.5f;
-        /// <summary>Markers sit close together on busy intersections: only their drawn circle picks them, the rest picks the part.</summary>
-        private const float kMarkerPickRadius = 0.6f;
+        /// <summary>
+        /// Markers sit close together on busy intersections: only their drawn circle picks them (0.9 m for road points, 0.6 m for
+        /// crossings, as MarkingRenderSystem draws them), the rest picks the part.
+        /// </summary>
+        private const float kPointPickRadius = 0.45f;
+        private const float kCrossingPickRadius = 0.3f;
         private const float kDoubleClickTime = 0.4f;
 
         public override string toolID => kToolID;
@@ -241,7 +245,7 @@ namespace IMT.Systems
                 float2 position = hit.m_HitPosition.xz;
                 if (!CrosswalkMode)
                 {
-                    HoveredAnchor = MarkingAnchors.Find(Anchors, position, kMarkerPickRadius);
+                    HoveredAnchor = FindMarker(position);
                     if (HoveredAnchor < 0 && FirstAnchor < 0) HoveredPart = FindPart(position);
                 }
                 else
@@ -308,6 +312,13 @@ namespace IMT.Systems
                 }
             }
             if (SelectedParts.Count == 0) ClearSelection();
+        }
+
+        private int FindMarker(float2 position)
+        {
+            int found = MarkingAnchors.Find(Anchors, position, kPointPickRadius);
+            if (found >= Points.Count && math.distance(Anchors[found].Position.xz, position) > kCrossingPickRadius) found = MarkingAnchors.Find(Anchors.GetRange(0, Points.Count), position, kPointPickRadius);
+            return found;
         }
 
         /// <summary>The selectable part (hidden ones included) whose axis is closest to the cursor, within max(1 m, its width); -1 if none.</summary>
