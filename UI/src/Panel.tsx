@@ -39,6 +39,8 @@ export const MarkingPanel = () => {
     const editMode = useValue(b.editMode$);
     const partSelected = useValue(b.partSelected$);
     const partHidden = useValue(b.partHidden$);
+    const newLine = useValue(b.newLine$);
+    const wholeLine = useValue(b.wholeLine$);
     if (!active) return null;
 
     const zebra = style === b.ZEBRA;
@@ -48,7 +50,7 @@ export const MarkingPanel = () => {
             <div className={s.hint}>
                 {nodeSelected
                     ? (editMode
-                        ? "Click two markers on one line to select the segments between them, or click a segment. Right click steps back."
+                        ? "Click two markers on one line to select the segments between them, or click a segment. Two road points with no line between them: pick a style to draw one. Right click steps back."
                         : "Click two points to draw a line, click the same two again to remove it. Hold Shift on two points of one road for a crosswalk. Right click steps back.")
                     : "Click an intersection to mark it."}
             </div>
@@ -58,15 +60,16 @@ export const MarkingPanel = () => {
                     <Button variant="flat" className={s.choice} selected={editMode} onSelect={b.toggleEditMode}>{editMode ? "On" : "Off"}</Button>
                 </div>
             )}
-            <div className={s.section}>{partSelected ? "Selected segments" : "Style of the next line"}</div>
+            <div className={s.section}>{newLine ? "New line: pick its style" : partSelected ? "Selected segments" : "Style of the next line"}</div>
             <div className={s.wrap}>
-                {b.STYLES.map((name, index) => (partSelected && index === b.ZEBRA) ? null : (
+                {b.STYLES.map((name, index) => ((partSelected || newLine) && index === b.ZEBRA) ? null : (
                     <Button key={name} variant="flat" className={s.choice} selected={style === index} onSelect={() => b.setStyle(index)}>{name}</Button>
                 ))}
             </div>
             {partSelected && (
                 <div className={s.row}>
                     <Button variant="flat" className={s.choice} onSelect={b.togglePartHidden}>{partHidden ? "Show" : "Hide"}</Button>
+                    {wholeLine && <Button variant="flat" className={s.choice} onSelect={b.deleteLine}>Delete line</Button>}
                 </div>
             )}
             <div className={s.wrap}>

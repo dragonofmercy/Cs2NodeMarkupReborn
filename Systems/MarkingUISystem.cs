@@ -30,6 +30,8 @@ namespace IMT.Systems
         private ValueBinding<float> m_Gap;
         private ValueBinding<bool> m_PartSelected;
         private ValueBinding<bool> m_PartHidden;
+        private ValueBinding<bool> m_NewLine;
+        private ValueBinding<bool> m_WholeLine;
         private ValueBinding<bool> m_EditMode;
         private int m_ErrorCount;
 
@@ -53,6 +55,8 @@ namespace IMT.Systems
 
             AddBinding(m_PartSelected = new ValueBinding<bool>(kGroup, "partSelected", false));
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
+            AddBinding(m_NewLine = new ValueBinding<bool>(kGroup, "newLine", false));
+            AddBinding(m_WholeLine = new ValueBinding<bool>(kGroup, "wholeLine", false));
             AddBinding(m_EditMode = new ValueBinding<bool>(kGroup, "editMode", false));
 
             // Numbers arrive from JavaScript as doubles.
@@ -66,6 +70,7 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
             AddBinding(new TriggerBinding(kGroup, "toggleEditMode", () => Guard(() => m_Tool.SetEditMode(!m_Tool.EditMode))));
             // One value for the whole selection, taken from the part shown in the panel.
+            AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
             AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { bool hidden = !m_Tool.SelectionHasHidden; m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }); })));
         }
 
@@ -85,6 +90,8 @@ namespace IMT.Systems
             LineLook look = part ? m_Tool.SelectedLook : default;
             m_PartSelected.Update(part);
             m_PartHidden.Update(part && m_Tool.SelectionHasHidden);
+            m_NewLine.Update(m_Tool.HasNewLine);
+            m_WholeLine.Update(m_Tool.SelectionIsWholeLine);
             m_Style.Update(part ? (int)look.Style : (int)m_Tool.Style);
             m_Color.Update(ToHex(part ? look.Color : m_Tool.Color));
             m_Width.Update(part ? look.Width : m_Tool.Width);
@@ -113,6 +120,11 @@ namespace IMT.Systems
         private void SetStyle(double value)
         {
             var style = (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra);
+            if (m_Tool.HasNewLine)
+            {
+                if (style != LineStyle.Zebra) Guard(() => m_Tool.CreateNewLine(style));
+                return;
+            }
             if (m_Tool.HasSelection)
             {
                 // Picking a style paints the whole selection, hidden parts included.

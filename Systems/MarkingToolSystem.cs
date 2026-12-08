@@ -54,10 +54,15 @@ namespace IMT.Systems
         public readonly List<Anchor> Anchors = new List<Anchor>();
         public int HoveredAnchor { get; private set; } = -1;
         public int FirstAnchor { get; private set; } = -1;
+        /// <summary>Two edge points picked in edit mode with no line between them: picking a style in the panel draws it.</summary>
+        public int NewLineA { get; private set; } = -1;
+        public int NewLineB { get; private set; } = -1;
+        public bool HasNewLine => NewLineA >= 0;
 
         /// <summary>Indices into Parts of the selected parts, re-resolved every frame.</summary>
         public readonly List<int> SelectedParts = new List<int>();
         public bool HasSelection => SelectedParts.Count > 0;
+        public bool SelectionIsWholeLine => HasSelection && m_SelRange.x <= 1e-3f && m_SelRange.y >= 1f - 1e-3f;
         /// <summary>Look shown in the panel: the selected part closest to the start of the range.</summary>
         public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : default;
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
@@ -96,14 +101,14 @@ namespace IMT.Systems
         {
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode)) EntityManager.RemoveComponent<MarkingLine>(SelectedNode);
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingSegment>(SelectedNode)) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
-            FirstPoint = FirstAnchor = -1;
+            FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
             ClearSelection();
         }
 
         public void SetEditMode(bool value)
         {
             EditMode = value;
-            FirstPoint = FirstAnchor = -1;
+            FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
             ClearSelection();
         }
 
@@ -152,7 +157,7 @@ namespace IMT.Systems
         private void SelectNode(Entity node)
         {
             SelectedNode = node;
-            FirstPoint = FirstAnchor = -1;
+            FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
             EditMode = false;
             ClearSelection();
         }
@@ -220,6 +225,7 @@ namespace IMT.Systems
             }
             if (EditMode) BuildAnchors();
             if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
+            if (NewLineA >= Points.Count || NewLineB >= Points.Count) NewLineA = NewLineB = -1;
             ResolveSelection();
 
             HoveredNode = Entity.Null;
@@ -335,7 +341,8 @@ namespace IMT.Systems
         {
             if (EditMode)
             {
-                // Edit mode only selects: no path here creates or removes a line.
+                // Clicks only select; lines are created and deleted from the panel.
+                NewLineA = NewLineB = -1;
                 if (HoveredAnchor >= 0)
                 {
                     if (FirstAnchor < 0) FirstAnchor = HoveredAnchor;
@@ -343,6 +350,13 @@ namespace IMT.Systems
                     else if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int line, out float2 range))
                     {
                         Select(line, range);
+                        FirstAnchor = -1;
+                    }
+                    else if (FirstAnchor < Points.Count && HoveredAnchor < Points.Count)
+                    {
+                        ClearSelection();
+                        NewLineA = FirstAnchor;
+                        NewLineB = HoveredAnchor;
                         FirstAnchor = -1;
                     }
                     else FirstAnchor = HoveredAnchor;
@@ -366,10 +380,54 @@ namespace IMT.Systems
         private void OnBack()
         {
             if (FirstAnchor >= 0) FirstAnchor = -1;
+            else if (HasNewLine) NewLineA = NewLineB = -1;
             else if (HasSelection) ClearSelection();
             else if (FirstPoint >= 0) FirstPoint = -1;
             else if (SelectedNode != Entity.Null) SelectNode(Entity.Null);
             else Toggle();
+        }
+
+        /// <summary>Draws the pending new line with this style (the other settings are those of the next line) and selects it whole.</summary>
+        public void CreateNewLine(LineStyle style)
+        {
+            if (!HasNewLine) return;
+            NodePoint a = Points[NewLineA], b = Points[NewLineB];
+            NewLineA = NewLineB = -1;
+            Style = style;
+            ToggleLine(a, b);
+            // Selected from the next frame, once the layout has the new line.
+            MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[EntityManager.GetBuffer<MarkingLine>(SelectedNode, true).Length - 1];
+            ClearSelection();
+            m_SelEdgeA = line.m_EdgeA;
+            m_SelIndexA = line.m_IndexA;
+            m_SelEdgeB = line.m_EdgeB;
+            m_SelIndexB = line.m_IndexB;
+            m_SelRange = new float2(0f, 1f);
+            m_HasSelection = true;
+        }
+
+        public void DeleteSelectedLine()
+        {
+            if (SelectionIsWholeLine) RemoveLine(m_SelLine);
+        }
+
+        /// <summary>Removes a line of the selected node with the look ranges of its parts.</summary>
+        private void RemoveLine(int index)
+        {
+            DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
+            MarkingLine removed = lines[index];
+            lines.RemoveAt(index);
+            if (lines.Length == 0) EntityManager.RemoveComponent<MarkingLine>(SelectedNode);
+            if (EntityManager.HasBuffer<MarkingSegment>(SelectedNode))
+            {
+                DynamicBuffer<MarkingSegment> segments = EntityManager.GetBuffer<MarkingSegment>(SelectedNode);
+                for (int s = segments.Length - 1; s >= 0; s--)
+                {
+                    if (segments[s].IsOn(removed)) segments.RemoveAt(s);
+                }
+                if (segments.Length == 0) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
+            }
+            ClearSelection();
         }
 
         private void ToggleLine(NodePoint a, NodePoint b)
@@ -378,19 +436,7 @@ namespace IMT.Systems
             for (int i = 0; i < lines.Length; i++)
             {
                 if (!lines[i].Connects(a.Edge, a.Index, b.Edge, b.Index)) continue;
-                MarkingLine removed = lines[i];
-                lines.RemoveAt(i);
-                if (lines.Length == 0) EntityManager.RemoveComponent<MarkingLine>(SelectedNode);
-                if (EntityManager.HasBuffer<MarkingSegment>(SelectedNode))
-                {
-                    DynamicBuffer<MarkingSegment> segments = EntityManager.GetBuffer<MarkingSegment>(SelectedNode);
-                    for (int s = segments.Length - 1; s >= 0; s--)
-                    {
-                        if (segments[s].IsOn(removed)) segments.RemoveAt(s);
-                    }
-                    if (segments.Length == 0) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
-                }
-                ClearSelection();
+                RemoveLine(i);
                 return;
             }
 

@@ -418,9 +418,10 @@ namespace IMT.Systems
                 List<Anchor> anchors = m_Tool.Anchors;
                 for (int i = 0; i < anchors.Count; i++)
                 {
-                    Color color = i == m_Tool.FirstAnchor ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
+                    Color color = i == m_Tool.FirstAnchor || i == m_Tool.NewLineA || i == m_Tool.NewLineB ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
                     buffer.DrawCircle(color, new Color(color.r, color.g, color.b, 0.25f), 0.12f, kProjected, new float2(0f, 1f), anchors[i].Position, i < points.Count ? 0.9f : 0.6f);
                 }
+                if (m_Tool.HasNewLine) DrawPreview(buffer, points[m_Tool.NewLineA], points[m_Tool.NewLineB]);
                 return;
             }
 
@@ -432,14 +433,17 @@ namespace IMT.Systems
 
             // Preview of the line the next click would create.
             int first = m_Tool.FirstPoint, hovered = m_Tool.HoveredPoint;
-            if (first >= 0 && hovered >= 0 && first != hovered && first < points.Count)
-            {
-                m_Strokes.Clear();
-                MarkingStrokes.GetStrokes(m_Tool.Style, m_Tool.Width, m_Tool.Dash, m_Tool.Gap, points[first].Point, points[hovered].Point, points[first].Edge == points[hovered].Edge, m_Strokes);
-                Color color = m_Tool.Color;
-                color.a *= 0.6f;
-                DrawStrokes(buffer, color);
-            }
+            if (first >= 0 && hovered >= 0 && first != hovered && first < points.Count) DrawPreview(buffer, points[first], points[hovered]);
+        }
+
+        /// <summary>The line the tool would draw between two points with the next line's settings, faded.</summary>
+        private void DrawPreview(OverlayRenderSystem.Buffer buffer, NodePoint a, NodePoint b)
+        {
+            m_Strokes.Clear();
+            MarkingStrokes.GetStrokes(m_Tool.Style, m_Tool.Width, m_Tool.Dash, m_Tool.Gap, a.Point, b.Point, a.Edge == b.Edge, m_Strokes);
+            Color color = m_Tool.Color;
+            color.a *= 0.6f;
+            DrawStrokes(buffer, color);
         }
 
         private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, Bezier4x3 axis, float2 range, LineLook look, Color color)

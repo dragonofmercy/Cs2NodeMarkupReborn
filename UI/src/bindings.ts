@@ -15,6 +15,8 @@ export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
 export const editMode$ = bindValue<boolean>(GROUP, "editMode", false);
 export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
+export const newLine$ = bindValue<boolean>(GROUP, "newLine", false);
+export const wholeLine$ = bindValue<boolean>(GROUP, "wholeLine", false);
 
 export const toggle = () => trigger(GROUP, "toggle");
 export const clearNode = () => trigger(GROUP, "clearNode");
@@ -25,6 +27,7 @@ export const setWidth = (value: number) => trigger(GROUP, "setWidth", value);
 export const setDash = (value: number) => trigger(GROUP, "setDash", value);
 export const setGap = (value: number) => trigger(GROUP, "setGap", value);
 export const toggleEditMode = () => trigger(GROUP, "toggleEditMode");
+export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const togglePartHidden = () => trigger(GROUP, "togglePartHidden");
 
 // Same order as the LineStyle enum.
