@@ -264,7 +264,6 @@ export const MarkingPanel = () => {
                         ? "Set the new line up, then Create line. Right click cancels."
                         : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks. Right click steps back.";
     const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
-    return (
     const header = (
         <div className={s.header}>
             <div className={s.title}>Intersection Marking Tool Reborn</div>
