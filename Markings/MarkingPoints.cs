@@ -12,6 +12,12 @@ namespace IMT.Markings
         public Entity Edge;
         public int Index;
         public MarkingPoint Point;
+        /// <summary>Unit vector along the road end, from its left side to its right side.</summary>
+        public float3 Across;
+        /// <summary>Saved drag offset along Across, already applied to Point.Position.</summary>
+        public float Offset;
+        /// <summary>Offsets that keep the point between the road end's sides.</summary>
+        public float2 Limits;
     }
 
     /// <summary>Reads the marking points of an intersection from the game's road geometry.</summary>
@@ -23,8 +29,9 @@ namespace IMT.Markings
         /// Appends the points where <paramref name="edge"/> meets <paramref name="node"/>: one per border of a driving lane,
         /// ordered from the edge's left side to its right side. Appends nothing when the edge does not end at the node.
         /// </summary>
-        public static void GetPoints(EntityManager em, Entity node, Entity edge, List<MarkingPoint> points)
+        public static void GetPoints(EntityManager em, Entity node, Entity edge, List<MarkingPoint> points, out float3 left, out float3 right)
         {
+            left = right = default;
             if (!em.HasComponent<Edge>(edge) || !em.HasComponent<EdgeGeometry>(edge) || !em.HasComponent<Composition>(edge)) return;
             Edge ends = em.GetComponentData<Edge>(edge);
             bool isStart = ends.m_Start == node;
@@ -48,7 +55,7 @@ namespace IMT.Markings
             MarkingStrokes.MergeBorders(s_Borders);
 
             EdgeGeometry geometry = em.GetComponentData<EdgeGeometry>(edge);
-            float3 left, right, direction;
+            float3 direction;
             if (isStart)
             {
                 left = geometry.m_Start.m_Left.a;
@@ -104,13 +111,29 @@ namespace IMT.Markings
         public static void GetNodePoints(EntityManager em, Entity node, List<NodePoint> result)
         {
             if (!em.HasBuffer<ConnectedEdge>(node)) return;
+            bool hasOffsets = em.HasBuffer<MarkingPointOffset>(node);
+            DynamicBuffer<MarkingPointOffset> offsets = hasOffsets ? em.GetBuffer<MarkingPointOffset>(node, true) : default;
             DynamicBuffer<ConnectedEdge> edges = em.GetBuffer<ConnectedEdge>(node, true);
             for (int i = 0; i < edges.Length; i++)
             {
                 Entity edge = edges[i].m_Edge;
                 s_Points.Clear();
-                GetPoints(em, node, edge, s_Points);
-                for (int j = 0; j < s_Points.Count; j++) result.Add(new NodePoint { Edge = edge, Index = j, Point = s_Points[j] });
+                GetPoints(em, node, edge, s_Points, out float3 left, out float3 right);
+                float3 across = math.normalizesafe(new float3(right.x - left.x, 0f, right.z - left.z));
+                float length = math.dot(right - left, across);
+                for (int j = 0; j < s_Points.Count; j++)
+                {
+                    MarkingPoint point = s_Points[j];
+                    float side = math.dot(point.Position - left, across);
+                    float2 limits = new float2(-side, length - side);
+                    float offset = 0f;
+                    for (int k = 0; hasOffsets && k < offsets.Length; k++)
+                    {
+                        if (offsets[k].m_Edge == edge && offsets[k].m_Index == j) offset = math.clamp(offsets[k].m_Offset, limits.x, limits.y);
+                    }
+                    point.Position += across * offset;
+                    result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Limits = limits });
+                }
             }
         }
 

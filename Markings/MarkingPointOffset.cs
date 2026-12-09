@@ -1,0 +1,36 @@
+using Colossal.Serialization.Entities;
+using Unity.Entities;
+
+namespace IMT.Markings
+{
+    /// <summary>
+    /// A point dragged along its road end: m_Offset metres from where the lane border puts it, towards the road's right side.
+    /// Stored on the node entity next to the MarkingLine buffer.
+    /// </summary>
+    [InternalBufferCapacity(0)]
+    public struct MarkingPointOffset : IBufferElementData, ISerializable
+    {
+        private const byte kVersion = 1;
+
+        public Entity m_Edge;
+        public byte m_Index;
+        public float m_Offset;
+
+        public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
+        {
+            writer.Write(kVersion);
+            writer.Write(m_Edge);
+            writer.Write(m_Index);
+            writer.Write(m_Offset);
+        }
+
+        public void Deserialize<TReader>(TReader reader) where TReader : IReader
+        {
+            reader.Read(out byte version);
+            if (version != kVersion) Mod.log.Warn($"MarkingPointOffset: unexpected save version {version}, reading it as version {kVersion}.");
+            reader.Read(out m_Edge);
+            reader.Read(out m_Index);
+            reader.Read(out m_Offset);
+        }
+    }
+}

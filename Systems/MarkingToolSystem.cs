@@ -33,6 +33,10 @@ namespace IMT.Systems
         private const float kPointPickRadius = 0.45f;
         private const float kCrossingPickRadius = 0.3f;
         private const float kDoubleClickTime = 0.4f;
+        /// <summary>A press on a road point becomes a drag once the cursor has moved this far; a shorter one is a click.</summary>
+        private const float kDragThreshold = 0.3f;
+        /// <summary>A dragged point this close to its lane border snaps back onto it.</summary>
+        private const float kDragSnap = 0.15f;
 
         public override string toolID => kToolID;
         public override PrefabBase GetPrefab() => null;
@@ -85,6 +89,13 @@ namespace IMT.Systems
         private int m_SelLookPart = -1;
         private int m_LastClickLine = -1;
         private float m_LastClickTime;
+        // A press on a road point, clicked on release unless dragged first.
+        private int m_PressAnchor = -1;
+        private float3 m_PressPosition;
+        private float m_PressOffset;
+        private Entity m_PressEdge;
+        private int m_PressIndex;
+        public bool IsDragging { get; private set; }
 
         public bool IsActive => m_ToolSystem.activeTool == this;
 
@@ -110,6 +121,7 @@ namespace IMT.Systems
         {
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode)) EntityManager.RemoveComponent<MarkingLine>(SelectedNode);
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingSegment>(SelectedNode)) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
+            if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingPointOffset>(SelectedNode)) EntityManager.RemoveComponent<MarkingPointOffset>(SelectedNode);
             FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
             ClearSelection();
         }
@@ -159,7 +171,8 @@ namespace IMT.Systems
         private void SelectNode(Entity node)
         {
             SelectedNode = node;
-            FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
+            FirstPoint = FirstAnchor = NewLineA = NewLineB = m_PressAnchor = -1;
+            IsDragging = false;
             ClearSelection();
         }
 
@@ -229,7 +242,8 @@ namespace IMT.Systems
             if (crosswalk != CrosswalkMode)
             {
                 CrosswalkMode = crosswalk;
-                FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
+                FirstPoint = FirstAnchor = NewLineA = NewLineB = m_PressAnchor = -1;
+                IsDragging = false;
             }
             if (!CrosswalkMode) BuildAnchors();
             if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
@@ -240,7 +254,10 @@ namespace IMT.Systems
             HoveredPoint = -1;
             HoveredPart = -1;
             HoveredAnchor = -1;
-            if (GetRaycastResult(out Entity hitEntity, out RaycastHit hit))
+            bool hasHit = GetRaycastResult(out Entity hitEntity, out RaycastHit hit);
+            Mouse mouse = Mouse.current;
+            if (m_PressAnchor >= 0 && UpdateDrag(mouse, hasHit, hit.m_HitPosition)) return;
+            if (hasHit)
             {
                 float2 position = hit.m_HitPosition.xz;
                 if (!CrosswalkMode)
@@ -267,8 +284,19 @@ namespace IMT.Systems
             // The raw mouse as well: the game masks plain actions while a modifier key is held.
             InputManager input = InputManager.instance;
             bool overWorld = input != null && input.controlOverWorld;
-            Mouse mouse = Mouse.current;
-            if (applyAction.WasPressedThisFrame() || (overWorld && mouse != null && mouse.leftButton.wasPressedThisFrame)) OnClick();
+            if (applyAction.WasPressedThisFrame() || (overWorld && mouse != null && mouse.leftButton.wasPressedThisFrame))
+            {
+                // A road point waits for the release: the press may be the start of a drag.
+                if (!CrosswalkMode && HoveredAnchor >= 0 && HoveredAnchor < Points.Count && mouse != null && mouse.leftButton.isPressed)
+                {
+                    m_PressAnchor = HoveredAnchor;
+                    m_PressPosition = hit.m_HitPosition;
+                    m_PressEdge = Points[HoveredAnchor].Edge;
+                    m_PressIndex = Points[HoveredAnchor].Index;
+                    m_PressOffset = Points[HoveredAnchor].Offset;
+                }
+                else OnClick();
+            }
             else if (secondaryApplyAction.WasPressedThisFrame() || (overWorld && mouse != null && mouse.rightButton.wasPressedThisFrame)) OnBack();
         }
 
@@ -350,6 +378,53 @@ namespace IMT.Systems
             m_SelRange = range;
             m_HasSelection = true;
             ResolveSelection();
+        }
+
+        /// <summary>Follows a press on a road point: drags it along its road end, or clicks it on release. True while it owns the mouse.</summary>
+        private bool UpdateDrag(Mouse mouse, bool hasHit, float3 position)
+        {
+            // Road points lead Anchors in Points order: a point index is its anchor index.
+            int point = Points.FindIndex(p => p.Edge == m_PressEdge && p.Index == m_PressIndex);
+            if (mouse == null || !mouse.leftButton.isPressed || point < 0)
+            {
+                m_PressAnchor = -1;
+                if (IsDragging) IsDragging = false;
+                else if (point >= 0 && point < Anchors.Count)
+                {
+                    HoveredAnchor = point;
+                    HoveredPart = -1;
+                    OnClick();
+                }
+                return true;
+            }
+            HoveredAnchor = point;
+            HoveredPart = -1;
+            if (!hasHit) return true;
+            NodePoint p = Points[point];
+            float moved = math.dot(position - m_PressPosition, p.Across);
+            if (!IsDragging && math.abs(moved) < kDragThreshold) return true;
+            if (!IsDragging)
+            {
+                IsDragging = true;
+                FirstAnchor = NewLineA = NewLineB = -1;
+            }
+            float offset = math.clamp(m_PressOffset + moved, p.Limits.x, p.Limits.y);
+            if (math.abs(offset) < kDragSnap) offset = 0f;
+            SetPointOffset(p.Edge, p.Index, offset);
+            return true;
+        }
+
+        private void SetPointOffset(Entity edge, int index, float offset)
+        {
+            bool has = EntityManager.HasBuffer<MarkingPointOffset>(SelectedNode);
+            if (!has && offset == 0f) return;
+            DynamicBuffer<MarkingPointOffset> offsets = has ? EntityManager.GetBuffer<MarkingPointOffset>(SelectedNode) : EntityManager.AddBuffer<MarkingPointOffset>(SelectedNode);
+            for (int i = offsets.Length - 1; i >= 0; i--)
+            {
+                if (offsets[i].m_Edge == edge && offsets[i].m_Index == index) offsets.RemoveAt(i);
+            }
+            if (offset != 0f) offsets.Add(new MarkingPointOffset { m_Edge = edge, m_Index = (byte)index, m_Offset = offset });
+            if (offsets.Length == 0) EntityManager.RemoveComponent<MarkingPointOffset>(SelectedNode);
         }
 
         private void OnClick()
