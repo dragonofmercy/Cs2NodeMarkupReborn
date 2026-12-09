@@ -262,7 +262,7 @@ export const MarkingPanel = () => {
     const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
     const header = (
         <div className={s.header}>
-            <div className={s.headerTitle}>Intersection Marking Tool Reborn</div>
+            <div className={s.headerTitle}>IMT Reborn</div>
             {nodeSelected && (
                 <>
                     <Button variant="icon" src={eyeOff} className={cx(s.iconButton, hideGame && s.iconButtonActive)} selected={hideGame} tooltipLabel="Hide game markings" onSelect={b.toggleHideGame} />
