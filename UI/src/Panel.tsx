@@ -145,11 +145,13 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     if (!nodeSelected) return null;
     return (
         <>
-            <div className={s.bar}>
-                {newLine
-                    ? <Button variant="flat" className={s.action} onSelect={b.createLine}>Create line</Button>
-                    : <Button variant="flat" className={s.action} disabled={!(partSelected && wholeLine)} onSelect={b.deleteLine}>Delete line</Button>}
-            </div>
+            {(newLine || (partSelected && wholeLine)) && (
+                <div className={s.bar}>
+                    {newLine
+                        ? <Button variant="flat" className={s.action} onSelect={b.createLine}>Create line</Button>
+                        : <Button variant="flat" className={s.action} onSelect={b.deleteLine}>Delete line</Button>}
+                </div>
+            )}
             {(partSelected || newLine) && (
                 <div className={s.block}>
                     <Row label="Style"><StyleDropdown style={style} templates={presets.templates} onStyle={b.setStyle} onTemplate={b.applyTemplate} /></Row>
@@ -215,8 +217,8 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                 <div className={s.list}>
                     {templates.map((x, index) => (
                         <div key={index} className={cx(s.listItem, index === selected && s.listItemOn)}>
-                            <Button variant="flat" className={s.listName} onSelect={() => setCurrent(index)}>{x.name}</Button>
-                            <Button variant="flat" className={s.remove} onSelect={() => remove(index)}>x</Button>
+                            <div className={s.listName} onClick={() => setCurrent(index)}>{x.name}</div>
+                            <Button variant="flat" className={s.step} onSelect={() => remove(index)}>x</Button>
                         </div>
                     ))}
                 </div>
