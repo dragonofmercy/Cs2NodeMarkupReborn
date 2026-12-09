@@ -145,23 +145,10 @@ $toggleOn: rgb(46, 102, 181);
     background-color: $accent;
 }
 
-// No background, no border: the x of a list item.
-.ghostButton {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24rem;
-    height: 24rem;
-    padding: 0;
-    font-size: 14rem;
-    background-color: transparent;
-    border-width: 0;
-    border-radius: 0;
-    box-shadow: none;
-}
-
-.ghostButton:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+// Takes the full width of its row, like an .inputFill field.
+.buttonFill {
+    flex: 1;
+    margin-left: 0;
 }
 
 // The - and + inside a number input: part of the field, no frame of their own.
@@ -359,7 +346,7 @@ $toggleOn: rgb(46, 102, 181);
     display: flex;
     flex-direction: row;
     align-items: center;
-    padding: 0 0 0 6rem;
+    padding: 0 6rem;
     border-bottom: 1rem solid $borderDr;
 }
 
