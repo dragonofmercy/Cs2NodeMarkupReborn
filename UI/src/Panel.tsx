@@ -82,7 +82,9 @@ const sameColor = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 const Swatches = ({ color, colors, onPick }: { color: string; colors: string[]; onPick: (hex: string) => void }) => (
     <div className={s.swatches}>
         {colors.map((hex, index) => (
-            <Button key={index} variant="flat" className={cx(s.swatch, sameColor(color, hex) && s.swatchActive)} style={{ backgroundColor: hex.substr(0, 7) }} onSelect={() => onPick(hex)} />
+            <Button key={index} variant="flat" className={cx(s.swatch, sameColor(color, hex) && s.swatchActive)} onSelect={() => onPick(hex)}>
+                <div className={s.swatchColor} style={{ backgroundColor: hex.substr(0, 7) }} />
+            </Button>
         ))}
     </div>
 );

@@ -6,8 +6,8 @@ $fieldBg: #151e27;
 $fieldBorder: #596974;     
 $fieldBorderHover: #7A878F;
 $borderDr: #2C343A;        
-$panelBg: rgba(38, 52, 64, 0.92);
-$headerBg: rgba(20, 28, 36, 0.95);
+$panelBg: rgba(38, 52, 64, 1);
+$headerBg: rgba(20, 28, 36, 1);
 $titleColor: rgb(80, 180, 220);
 $toggleOn: rgb(46, 102, 181);
 
@@ -136,6 +136,10 @@ $toggleOn: rgb(46, 102, 181);
     margin-left: 6rem;
     padding: 5rem;
     border-radius: 4rem;
+}
+
+.iconButton:hover {
+    background-color: rgba(255, 255, 255, 0.05);
 }
 
 .iconButtonActive {
@@ -329,18 +333,27 @@ $toggleOn: rgb(46, 102, 181);
     flex-wrap: wrap;
 }
 
+// The button is the selection ring; the colour sits inside, 2rem away from it.
 .swatch {
-    width: 24rem;
-    height: 24rem;
-    margin: 0 6rem 2rem 0;
-    border-radius: 4rem;
-    border-width: 2rem;
-    border-style: solid;
-    border-color: rgba(0, 0, 0, 0.5);
+    width: 28rem;
+    height: 28rem;
+    margin: 0 4rem 2rem 0;
+    padding: 2rem;
+    background-color: transparent;
+    border: 2rem solid transparent;
+    border-radius: 5rem;
+    box-shadow: none;
 }
 
 .swatchActive {
     border-color: white;
+}
+
+.swatchColor {
+    width: 100%;
+    height: 100%;
+    border-radius: 3rem;
+    border: 1rem solid rgba(0, 0, 0, 0.5);
 }
 
 // ---- List (Styles tab, left column) -------------------------------------
