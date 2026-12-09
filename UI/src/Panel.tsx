@@ -146,13 +146,6 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     if (!nodeSelected) return null;
     return (
         <>
-            {(newLine || (partSelected && wholeLine)) && (
-                <div className={s.toolbar}>
-                    {newLine
-                        ? <Button variant="flat" className={s.button} onSelect={b.createLine}>Create line</Button>
-                        : <Button variant="flat" className={s.button} onSelect={b.deleteLine}>Delete line</Button>}
-                </div>
-            )}
             {(partSelected || newLine) && (
                 <div className={s.section}>
                     <Row label="Style"><StyleDropdown style={style} templates={presets.templates} onStyle={b.setStyle} onTemplate={b.applyTemplate} /></Row>
@@ -168,6 +161,8 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                             </div>
                         </Row>
                     )}
+                    {newLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.createLine}>Create line</Button></Row>}
+                    {partSelected && wholeLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.deleteLine}>Delete line</Button></Row>}
                 </div>
             )}
         </>

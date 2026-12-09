@@ -1,10 +1,11 @@
 // Gameface (the game's UI engine) is not a browser: flexbox only, no grid, rem units scale with the UI.
 
 // ---- Colours ------------------------------------------------------------
-$accent: #348eb6;          // active tab, header toggle, chosen list item
-$fieldBg: #151e27;         // inputs, select, toggle track, list frame
-$fieldBorder: #596974;     // their border, and the separators
-$borderDr: #2C343A;        // their border-dr
+$accent: #348eb6;         
+$fieldBg: #151e27;         
+$fieldBorder: #596974;     
+$fieldBorderHover: #7A878F;
+$borderDr: #2C343A;        
 $panelBg: rgba(38, 52, 64, 0.92);
 $headerBg: rgba(20, 28, 36, 0.95);
 $titleColor: rgb(80, 180, 220);
@@ -80,13 +81,6 @@ $toggleOn: rgb(46, 102, 181);
 }
 
 // ---- Layout -------------------------------------------------------------
-.toolbar {
-    display: flex;
-    flex-direction: row;
-    justify-content: flex-end;
-    padding: 6rem 10rem;
-}
-
 .section {
     padding: 4rem 0;
 }
@@ -126,10 +120,13 @@ $toggleOn: rgb(46, 102, 181);
     padding: 4rem 10rem;
     font-size: 12rem;
     border-radius: 4rem;
+    background-color: $fieldBg;
+    border: 1px solid $fieldBorder;
 }
 
-.toolbar .button {
-    margin-left: 0;
+.button:hover {
+    border-color: $fieldBorderHover;
+    background-color: #2C343C;
 }
 
 // Header icons (hide game markings, clear all, close).
@@ -195,6 +192,10 @@ $toggleOn: rgb(46, 102, 181);
     border-radius: 4rem;
 }
 
+.input:hover {
+    border-color: $fieldBorderHover;
+}
+
 .inputFill {
     flex: 1;
 }
@@ -237,6 +238,10 @@ $toggleOn: rgb(46, 102, 181);
     border-radius: 4rem;
 }
 
+.select:hover {
+    border-color: $fieldBorderHover;
+}
+
 // The game's dropdown items are sized for menus: bring them down to the panel's text size.
 .selectItem {
     padding: 4rem 10rem;
@@ -260,6 +265,10 @@ $toggleOn: rgb(46, 102, 181);
     background-color: $fieldBg;
     border: 1rem solid $fieldBorder;
     border-radius: 4rem;
+}
+
+.toggle:hover {
+    border-color: $fieldBorderHover;
 }
 
 .toggleOption {
