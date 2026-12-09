@@ -89,23 +89,24 @@ const Swatches = ({ color, colors, onPick }: { color: string; colors: string[]; 
     </div>
 );
 
-/** R, G, B, A fields (0-255) and a preview. */
-const RgbaEditor = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
-    const channels = [1, 3, 5, 7].map((at) => toByte(color, at));
-    const setChannel = (index: number, value: number) => {
-        const next = channels.slice();
-        next[index] = value;
-        onChange("#" + next.map(byteHex).join(""));
-    };
+/** A preview, the colour as #RRGGBB and its opacity in percent; reports #RRGGBBAA. */
+const ColorInput = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
+    const rgb = color.substr(0, 7).toUpperCase();
+    const opacity = Math.round(toByte(color, 7) / 2.55);
     return (
         <div className={s.colorInput}>
-            {["R", "G", "B", "A"].map((name, index) => (
-                <React.Fragment key={name}>
-                    <div className={s.colorInputLabel}>{name}</div>
-                    <NumberInput value={channels[index]} step={5} decimals={0} className={cx(s.input, s.colorInputChannel)} onChange={(v) => setChannel(index, v)} />
-                </React.Fragment>
-                ))}
-            <div className={s.colorPreview} style={{ backgroundColor: color.substr(0, 7) }} />
+            <div className={s.colorPreview} style={{ backgroundColor: rgb }} />
+            <TextInput
+                value={rgb}
+                className={cx(s.input, s.colorInputHex)}
+                onCommit={(text) => {
+                    const hex = text.trim().replace(/^#?/, "#").toUpperCase();
+                    if (/^#[0-9A-F]{6}$/.test(hex) && hex !== rgb) onChange(hex + color.substr(7, 2));
+                }}
+            />
+            <div className={s.colorInputLabel}>Opacity</div>
+            <NumberInput value={opacity} step={5} decimals={0} className={cx(s.input, s.colorInputOpacity)} onChange={(v) => onChange(rgb + byteHex(Math.max(0, Math.min(100, v)) * 2.55))} />
+            <div className={s.colorInputLabel}>%</div>
         </div>
     );
 };
@@ -178,7 +179,7 @@ const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
             {presets.colors.map((hex, index) => (
                 <div key={index} className={s.row}>
                     <div className={s.rowControl}>
-                        <RgbaEditor color={hex} onChange={(next) => setColors(presets.colors.map((c, i) => i === index ? next : c))} />
+                        <ColorInput color={hex} onChange={(next) => setColors(presets.colors.map((c, i) => i === index ? next : c))} />
                         <Button variant="flat" className={s.removeButton} onSelect={() => setColors(presets.colors.filter((_, i) => i !== index))}>x</Button>
                     </div>
                 </div>
@@ -224,7 +225,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                     <>
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
                         <Row label="Style"><StyleDropdown style={t.style} templates={[]} onStyle={(v) => edit({ style: v })} /></Row>
-                        <Row label="Color"><RgbaEditor color={t.color} onChange={(v) => edit({ color: v })} /></Row>
+                        <Row label="Color"><ColorInput color={t.color} onChange={(v) => edit({ color: v })} /></Row>
                         <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
                         {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
                         {isDashed(t.style) && <Row label="Space length"><Stepper value={t.gap} step={0.25} onChange={(v) => edit({ gap: Math.max(0.1, v) })} /></Row>}

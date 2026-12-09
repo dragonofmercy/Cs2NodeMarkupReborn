@@ -300,7 +300,7 @@ $toggleOn: rgb(46, 102, 181);
     background-color: $toggleOn;
 }
 
-// ---- Color input: R G B A fields and a preview ----------------------------
+// ---- Color input: a preview, #RRGGBB and the opacity in percent ----------------------------
 .colorInput {
     display: flex;
     flex-direction: row;
@@ -308,14 +308,19 @@ $toggleOn: rgb(46, 102, 181);
 }
 
 .colorInputLabel {
-    margin-right: 4rem;
+    margin: 0 4rem 0 8rem;
     font-size: 11rem;
     opacity: 0.7;
 }
 
-.colorInputChannel {
-    width: 36rem;
-    margin-right: 4rem;
+.colorInputHex {
+    width: 76rem;
+    margin-left: 6rem;
+    text-align: center;
+}
+
+.colorInputOpacity {
+    width: 40rem;
     text-align: center;
 }
 
