@@ -1,6 +1,10 @@
 // Gameface (the game's UI engine) is not a browser: flexbox only, no grid, rem units scale with the UI.
 $border: rgba(255, 255, 255, 0.15);
 $accent: rgba(70, 160, 255, 0.6);
+// The game's own tab and field colours (asset menu tabs, option dropdowns).
+$tab: rgb(52, 142, 182);
+$fieldBg: rgba(16, 24, 32, 0.75);
+$fieldBorder: rgba(160, 180, 195, 0.45);
 
 .panel {
     position: absolute;
@@ -14,21 +18,27 @@ $accent: rgba(70, 160, 255, 0.6);
 .tabs {
     display: flex;
     flex-direction: row;
-    border-bottom: 1rem solid $border;
+    align-items: flex-end;
+    padding: 8rem 10rem 0;
+    border-bottom: 2rem solid $tab;
 }
 
 .tab {
     flex: 1;
+    margin-right: 4rem;
     padding: 6rem 0;
     font-size: 12rem;
     text-align: center;
-    opacity: 0.6;
-    border-bottom: 2rem solid transparent;
+    background-color: rgba(255, 255, 255, 0.1);
+    border-radius: 4rem 4rem 0 0;
+}
+
+.tab:last-child {
+    margin-right: 0;
 }
 
 .tabOn {
-    opacity: 1;
-    border-bottom-color: $accent;
+    background-color: $tab;
 }
 
 .bar {
@@ -64,7 +74,11 @@ $accent: rgba(70, 160, 255, 0.6);
 
 .dropdown {
     flex: 1;
+    height: 26rem;
     font-size: 12rem;
+    background-color: $fieldBg;
+    border: 1rem solid $fieldBorder;
+    border-radius: 4rem;
 }
 
 // The game's dropdown items are sized for menus: bring them down to the panel's text size.
@@ -81,16 +95,15 @@ $accent: rgba(70, 160, 255, 0.6);
     background-color: rgba(255, 255, 255, 0.3);
 }
 
-.number,
 .byte,
 .name {
-    height: 22rem;
-    padding: 0 4rem;
+    height: 26rem;
+    padding: 0 6rem;
     font-size: 12rem;
     color: white;
-    background-color: rgba(0, 0, 0, 0.35);
-    border: 1rem solid $border;
-    border-radius: 3rem;
+    background-color: $fieldBg;
+    border: 1rem solid $fieldBorder;
+    border-radius: 4rem;
 }
 
 .number,
@@ -102,21 +115,37 @@ $accent: rgba(70, 160, 255, 0.6);
     flex: 1;
 }
 
+// One field: ghost - and + buttons around a borderless number.
 .stepper {
     display: flex;
     flex-direction: row;
     align-items: center;
+    height: 26rem;
+    background-color: $fieldBg;
+    border: 1rem solid $fieldBorder;
+    border-radius: 4rem;
 }
 
 .number {
-    width: 70rem;
-    margin: 0 4rem;
+    width: 64rem;
+    height: 24rem;
+    font-size: 12rem;
+    color: white;
+    background-color: transparent;
+    border-width: 0;
 }
 
 .step {
-    width: 22rem;
-    height: 22rem;
+    width: 24rem;
+    height: 24rem;
     font-size: 14rem;
+    background-color: transparent;
+    border-width: 0;
+    box-shadow: none;
+}
+
+.step:hover {
+    background-color: rgba(255, 255, 255, 0.1);
 }
 
 .rgba {
