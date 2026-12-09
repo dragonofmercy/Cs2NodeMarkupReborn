@@ -1,10 +1,11 @@
 import * as React from "react";
 import { useValue } from "cs2/api";
-import { Button, Dropdown, DropdownToggle, FloatingButton, Panel } from "cs2/ui";
+import { Button, Dropdown, DropdownToggle, FloatingButton } from "cs2/ui";
 import * as b from "./bindings";
 import icon from "./icon.svg";
 import eyeOff from "./eye-off.svg";
 import trash from "./trash.svg";
+import close from "./close.svg";
 import s from "./panel.module.scss";
 
 // Game modules outside the modding API, set at registration (see index.tsx); undefined when the game moved them.
@@ -275,10 +276,13 @@ export const MarkingPanel = () => {
                     <Button variant="icon" src={trash} className={s.headerButton} disabled={lineCount === 0} tooltipLabel={"Clear all (" + lineCount + ")"} onSelect={b.clearNode} />
                 </>
             )}
+            <Button variant="icon" src={close} className={s.headerButton} tooltipLabel="Close" onSelect={b.toggle} />
         </div>
     );
     return (
-        <Panel className={cx(s.panel, tab === "styles" && s.panelWide)} header={header} onClose={b.toggle}>
+        // Our own frame rather than the game's Panel: its header has no room for buttons.
+        <div className={cx(s.panel, tab === "styles" && s.panelWide)}>
+            {header}
             <div className={s.tabs}>
                 {tabs.map(([id, label]) => (
                     <Button key={id} variant="flat" className={cx(s.tab, tab === id && s.tabOn)} onSelect={() => setTab(id)}>{label}</Button>
@@ -288,6 +292,6 @@ export const MarkingPanel = () => {
             {tab === "colors" && <ColorsTab presets={presets} save={save} />}
             {tab === "styles" && <StylesTab presets={presets} save={save} />}
             <div className={s.hint}>{hint}</div>
-        </Panel>
+        </div>
     );
 };
