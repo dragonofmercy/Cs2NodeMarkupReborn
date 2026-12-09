@@ -340,13 +340,13 @@ $toggleOn: rgb(46, 102, 181);
     margin: 0 4rem 2rem 0;
     padding: 2rem;
     background-color: transparent;
-    border: 2rem solid transparent;
+    border: 1rem solid transparent;
     border-radius: 5rem;
     box-shadow: none;
 }
 
 .swatchActive {
-    border-color: white;
+    border-color: $fieldBorderHover;
 }
 
 .swatchColor {
