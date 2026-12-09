@@ -17,6 +17,7 @@ export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
 export const newLine$ = bindValue<boolean>(GROUP, "newLine", false);
 export const wholeLine$ = bindValue<boolean>(GROUP, "wholeLine", false);
+export const presets$ = bindValue<string>(GROUP, "presets", ""); // JSON of Presets, "" before the first save
 
 export const toggle = () => trigger(GROUP, "toggle");
 export const clearNode = () => trigger(GROUP, "clearNode");
@@ -28,9 +29,42 @@ export const setDash = (value: number) => trigger(GROUP, "setDash", value);
 export const setGap = (value: number) => trigger(GROUP, "setGap", value);
 export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
-export const togglePartHidden = () => trigger(GROUP, "togglePartHidden");
+export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
+export const savePresets = (json: string) => trigger(GROUP, "savePresets", json);
 
 // Same order as the LineStyle enum.
 export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Solid + dashed", "Crosswalk"];
 export const ZEBRA = 5;
-export const COLORS = ["#FFFFFF", "#FFD21E", "#FF5A3C", "#3C9BFF", "#46D264"];
+
+export interface Template {
+    name: string;
+    style: number;
+    color: string; // #RRGGBBAA
+    width: number;
+    dash: number;
+    gap: number;
+}
+
+export interface Presets {
+    colors: string[]; // #RRGGBBAA
+    templates: Template[];
+}
+
+export const DEFAULT_COLORS = ["#FFFFFFE6", "#FFD21EE6", "#FF5A3CE6", "#3C9BFFE6", "#46D264E6"];
+
+export const parsePresets = (json: string): Presets => {
+    try {
+        const p = JSON.parse(json);
+        return { colors: Array.isArray(p.colors) ? p.colors : DEFAULT_COLORS, templates: Array.isArray(p.templates) ? p.templates : [] };
+    } catch {
+        return { colors: DEFAULT_COLORS, templates: [] };
+    }
+};
+
+export const applyTemplate = (t: Template) => {
+    setStyle(t.style);
+    setColor(t.color);
+    setWidth(t.width);
+    setDash(t.dash);
+    setGap(t.gap);
+};

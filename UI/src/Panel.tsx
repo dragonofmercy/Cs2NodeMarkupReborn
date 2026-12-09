@@ -18,6 +18,8 @@ export const Launcher = () => {
     return <FloatingButton src={icon} selected={active} onSelect={b.toggle} tooltipLabel="Intersection Marking Tool (Ctrl+L)" />;
 };
 
+const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
+
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
     <div className={s.row}>
         <div className={s.label}>{label}</div>
@@ -25,33 +27,35 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
     </div>
 );
 
-interface NumberInputProps {
-    value: number;
-    step: number;
-    decimals: number;
-    className: string;
-    onChange: (value: number) => void;
-}
-
-/** Text field committed on Enter or blur; the mouse wheel steps it. */
-const NumberInput = ({ value, step, decimals, className, onChange }: NumberInputProps) => {
-    const shown = value.toFixed(decimals);
-    const [text, setText] = React.useState(shown);
-    React.useEffect(() => setText(shown), [shown]);
-    const commit = () => {
-        const parsed = parseFloat(text.replace(",", "."));
-        if (isNaN(parsed)) setText(shown);
-        else onChange(parsed);
-    };
+/** Text field committed on Enter or blur. */
+const TextInput = ({ value, className, onCommit, onWheel }: { value: string; className: string; onCommit: (text: string) => void; onWheel?: (up: boolean) => void }) => {
+    const [text, setText] = React.useState(value);
+    React.useEffect(() => setText(value), [value]);
     return (
         <input
             type="text"
             className={className}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
-            onWheel={(e) => onChange(Math.round((value + (e.deltaY < 0 ? step : -step)) * 1000) / 1000)}
+            onBlur={() => onCommit(text)}
+            onKeyDown={(e) => { if (e.key === "Enter") onCommit(text); }}
+            onWheel={onWheel && ((e) => onWheel(e.deltaY < 0))}
+        />
+    );
+};
+
+/** Number field; the mouse wheel steps it. */
+const NumberInput = ({ value, step, decimals, className, onChange }: { value: number; step: number; decimals: number; className: string; onChange: (value: number) => void }) => {
+    const shown = value.toFixed(decimals);
+    return (
+        <TextInput
+            value={shown}
+            className={className}
+            onCommit={(text) => {
+                const parsed = parseFloat(text.replace(",", "."));
+                if (!isNaN(parsed) && parsed.toFixed(decimals) !== shown) onChange(parsed);
+            }}
+            onWheel={(up) => onChange(Math.round((value + (up ? step : -step)) * 1000) / 1000)}
         />
     );
 };
@@ -59,50 +63,61 @@ const NumberInput = ({ value, step, decimals, className, onChange }: NumberInput
 const Stepper = ({ value, step, onChange }: { value: number; step: number; onChange: (value: number) => void }) => {
     const nudge = (delta: number) => onChange(Math.round((value + delta) * 100) / 100);
     return (
-        <>
+        <div className={s.stepper}>
             <Button variant="flat" className={s.step} onSelect={() => nudge(-step)}>-</Button>
             <NumberInput value={value} step={step} decimals={2} className={s.number} onChange={onChange} />
             <Button variant="flat" className={s.step} onSelect={() => nudge(step)}>+</Button>
-        </>
+        </div>
     );
 };
 
 const toByte = (hex: string, at: number) => parseInt(hex.substr(at, 2), 16);
 const byteHex = (value: number) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, "0").toUpperCase();
+const sameColor = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 
-/** R, G, B, A fields (0-255), a preview, and the quick colours (which keep the opacity). */
-const ColorEditor = ({ color }: { color: string }) => {
+/** The quick colours: picking one sets colour and opacity. */
+const Swatches = ({ color, colors, onPick }: { color: string; colors: string[]; onPick: (hex: string) => void }) => (
+    <div className={s.swatches}>
+        {colors.map((hex, index) => (
+            <Button key={index} variant="flat" className={cx(s.swatch, sameColor(color, hex) && s.swatchSelected)} style={{ backgroundColor: hex.substr(0, 7) }} onSelect={() => onPick(hex)} />
+        ))}
+    </div>
+);
+
+/** R, G, B, A fields (0-255) and a preview. */
+const RgbaEditor = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
     const channels = [1, 3, 5, 7].map((at) => toByte(color, at));
     const setChannel = (index: number, value: number) => {
         const next = channels.slice();
         next[index] = value;
-        b.setColor("#" + next.map(byteHex).join(""));
+        onChange("#" + next.map(byteHex).join(""));
     };
     return (
-        <>
-            <Row label="Color">
-                {["R", "G", "B", "A"].map((name, index) => (
-                    <React.Fragment key={name}>
-                        <div className={s.channel}>{name}</div>
-                        <NumberInput value={channels[index]} step={5} decimals={0} className={s.byte} onChange={(v) => setChannel(index, v)} />
-                    </React.Fragment>
-                ))}
-                <div className={s.preview} style={{ backgroundColor: color.substr(0, 7) }} />
-            </Row>
-            <Row label="">
-                {b.COLORS.map((hex) => (
-                    <Button key={hex} variant="flat" className={s.swatch + (color.substr(0, 7).toUpperCase() === hex ? " " + s.swatchSelected : "")} style={{ backgroundColor: hex }} onSelect={() => b.setColor(hex)} />
-                ))}
-            </Row>
-        </>
+        <div className={s.rgba}>
+            {["R", "G", "B", "A"].map((name, index) => (
+                <React.Fragment key={name}>
+                    <div className={s.channel}>{name}</div>
+                    <NumberInput value={channels[index]} step={5} decimals={0} className={s.byte} onChange={(v) => setChannel(index, v)} />
+                </React.Fragment>
+            ))}
+            <div className={s.preview} style={{ backgroundColor: color.substr(0, 7) }} />
+        </div>
     );
 };
 
-const StyleDropdown = ({ style }: { style: number }) => {
-    const choices = b.STYLES.map((name, index) => ({ name, index })).filter((c) => c.index !== b.ZEBRA);
-    const content = choices.map((c) => DropdownItem
-        ? <DropdownItem key={c.index} theme={dropdownTheme} value={c.index} selected={style === c.index} closeOnSelect={true} onChange={() => b.setStyle(c.index)}>{c.name}</DropdownItem>
-        : <Button key={c.index} variant="flat" className={s.item} selected={style === c.index} onSelect={() => b.setStyle(c.index)}>{c.name}</Button>);
+const Item = ({ selected, onSelect, children }: { selected: boolean; onSelect: () => void; children: React.ReactNode }) => DropdownItem
+    ? <DropdownItem theme={dropdownTheme} className={s.item} value={children} selected={selected} closeOnSelect={true} onChange={onSelect}>{children}</DropdownItem>
+    : <Button variant="flat" className={s.item} selected={selected} onSelect={onSelect}>{children}</Button>;
+
+/** The line styles (crosswalks excepted), then the saved templates under a separator. */
+const StyleDropdown = ({ style, templates, onStyle, onTemplate }: { style: number; templates: b.Template[]; onStyle: (style: number) => void; onTemplate?: (t: b.Template) => void }) => {
+    const content: React.ReactNode[] = b.STYLES.map((name, index) => index === b.ZEBRA ? null : (
+        <Item key={"s" + index} selected={style === index} onSelect={() => onStyle(index)}>{name}</Item>
+    ));
+    if (onTemplate && templates.length > 0) {
+        content.push(<div key="sep" className={s.separator} />);
+        templates.forEach((t, index) => content.push(<Item key={"t" + index} selected={false} onSelect={() => onTemplate(t)}>{t.name}</Item>));
+    }
     return (
         <Dropdown theme={dropdownTheme} content={content}>
             <DropdownToggle className={s.dropdown}>{b.STYLES[style] ?? ""}</DropdownToggle>
@@ -110,8 +125,11 @@ const StyleDropdown = ({ style }: { style: number }) => {
     );
 };
 
-export const MarkingPanel = () => {
-    const active = useValue(b.active$);
+const isDashed = (style: number) => style === 1 || style === 3 || style === 4;
+
+type Tab = "marking" | "colors" | "styles";
+
+const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const nodeSelected = useValue(b.nodeSelected$);
     const lineCount = useValue(b.lineCount$);
     const hideGame = useValue(b.hideGame$);
@@ -120,49 +138,137 @@ export const MarkingPanel = () => {
     const width = useValue(b.width$);
     const dash = useValue(b.dash$);
     const gap = useValue(b.gap$);
-    const crosswalkMode = useValue(b.crosswalkMode$);
     const partSelected = useValue(b.partSelected$);
     const partHidden = useValue(b.partHidden$);
     const newLine = useValue(b.newLine$);
     const wholeLine = useValue(b.wholeLine$);
-    if (!active) return null;
-
-    const dashed = style === 1 || style === 3 || style === 4;
-    const editing = partSelected || newLine;
-    const hint = !nodeSelected
-        ? "Click an intersection to mark it."
-        : crosswalkMode
-            ? "Select a point to create or delete a crosswalk."
-            : newLine
-                ? "Set the new line up, then Create line. Right click cancels."
-                : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Hold Shift for crosswalks. Right click steps back.";
+    if (!nodeSelected) return null;
     return (
-        <Panel className={s.panel} header="Intersection Marking Tool" onClose={b.toggle}>
-            {nodeSelected && (
-                <div className={s.bar}>
-                    <Button variant="flat" className={s.action} selected={hideGame} onSelect={b.toggleHideGame}>Hide game markings</Button>
-                    <Button variant="flat" className={s.action} disabled={lineCount === 0} onSelect={b.clearNode}>Clear all ({lineCount})</Button>
-                </div>
-            )}
-            {editing && (
+        <>
+            <div className={s.bar}>
+                <Button variant="flat" className={cx(s.action, hideGame && s.actionOn)} onSelect={b.toggleHideGame}>Hide game markings</Button>
+                <Button variant="flat" className={s.action} disabled={lineCount === 0} onSelect={b.clearNode}>Clear all ({lineCount})</Button>
+                {newLine
+                    ? <Button variant="flat" className={s.action} onSelect={b.createLine}>Create line</Button>
+                    : <Button variant="flat" className={s.action} disabled={!(partSelected && wholeLine)} onSelect={b.deleteLine}>Delete line</Button>}
+            </div>
+            {(partSelected || newLine) && (
                 <div className={s.block}>
-                    <div className={s.section}>{newLine ? "New line" : "Selected segments"}</div>
-                    <Row label="Style"><StyleDropdown style={style} /></Row>
-                    <ColorEditor color={color} />
+                    <Row label="Style"><StyleDropdown style={style} templates={presets.templates} onStyle={b.setStyle} onTemplate={b.applyTemplate} /></Row>
+                    <Row label="Color"><Swatches color={color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <Row label="Width"><Stepper value={width} step={0.05} onChange={b.setWidth} /></Row>
-                    {dashed && <Row label="Dash length"><Stepper value={dash} step={0.25} onChange={b.setDash} /></Row>}
-                    {dashed && <Row label="Space length"><Stepper value={gap} step={0.25} onChange={b.setGap} /></Row>}
+                    {isDashed(style) && <Row label="Dash length"><Stepper value={dash} step={0.25} onChange={b.setDash} /></Row>}
+                    {isDashed(style) && <Row label="Space length"><Stepper value={gap} step={0.25} onChange={b.setGap} /></Row>}
                     {partSelected && (
-                        <Row label="Visible">
-                            <Button variant="flat" className={s.check + (partHidden ? "" : " " + s.checked)} onSelect={b.togglePartHidden}>{partHidden ? "" : "✓"}</Button>
+                        <Row label="Visibility">
+                            <div className={s.segmented}>
+                                <Button variant="flat" className={cx(s.segment, !partHidden && s.segmentOn)} onSelect={() => b.setPartHidden(false)}>Visible</Button>
+                                <Button variant="flat" className={cx(s.segment, partHidden && s.segmentOn)} onSelect={() => b.setPartHidden(true)}>Hidden</Button>
+                            </div>
                         </Row>
                     )}
-                    <div className={s.actions}>
-                        {newLine && <Button variant="flat" className={s.action} onSelect={b.createLine}>Create line</Button>}
-                        {partSelected && wholeLine && <Button variant="flat" className={s.action} onSelect={b.deleteLine}>Delete line</Button>}
-                    </div>
                 </div>
             )}
+        </>
+    );
+};
+
+const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets) => void }) => {
+    const setColors = (colors: string[]) => save({ ...presets, colors });
+    return (
+        <div className={s.block}>
+            {presets.colors.map((hex, index) => (
+                <div key={index} className={s.row}>
+                    <div className={s.control}>
+                        <RgbaEditor color={hex} onChange={(next) => setColors(presets.colors.map((c, i) => i === index ? next : c))} />
+                        <Button variant="flat" className={s.remove} onSelect={() => setColors(presets.colors.filter((_, i) => i !== index))}>x</Button>
+                    </div>
+                </div>
+            ))}
+            <div className={s.actions}>
+                <Button variant="flat" className={s.action} onSelect={() => setColors(b.DEFAULT_COLORS)}>Reset</Button>
+                <Button variant="flat" className={s.action} onSelect={() => setColors([...presets.colors, "#FFFFFFE6"])}>Add color</Button>
+            </div>
+        </div>
+    );
+};
+
+const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets) => void }) => {
+    const [current, setCurrent] = React.useState(0);
+    const style = useValue(b.style$);
+    const color = useValue(b.color$);
+    const width = useValue(b.width$);
+    const dash = useValue(b.dash$);
+    const gap = useValue(b.gap$);
+    const templates = presets.templates;
+    const setTemplates = (next: b.Template[]) => save({ ...presets, templates: next });
+    const selected = Math.min(current, templates.length - 1);
+    const t = selected >= 0 ? templates[selected] : undefined;
+    const edit = (change: Partial<b.Template>) => setTemplates(templates.map((x, i) => i === selected ? { ...x, ...change } : x));
+    const add = () => {
+        // A new template starts from the look shown in the Marking tab.
+        setTemplates([...templates, { name: "Style " + (templates.length + 1), style, color, width, dash, gap }]);
+        setCurrent(templates.length);
+    };
+    return (
+        <div className={s.block}>
+            <div className={s.list}>
+                {templates.map((x, index) => (
+                    <Button key={index} variant="flat" className={cx(s.listItem, index === selected && s.listItemOn)} onSelect={() => setCurrent(index)}>{x.name}</Button>
+                ))}
+            </div>
+            {t && (
+                <>
+                    <Row label="Name"><TextInput value={t.name} className={s.name} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
+                    <Row label="Style"><StyleDropdown style={t.style} templates={[]} onStyle={(v) => edit({ style: v })} /></Row>
+                    <Row label="Color"><RgbaEditor color={t.color} onChange={(v) => edit({ color: v })} /></Row>
+                    <Row label=""><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
+                    <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
+                    {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
+                    {isDashed(t.style) && <Row label="Space length"><Stepper value={t.gap} step={0.25} onChange={(v) => edit({ gap: Math.max(0.1, v) })} /></Row>}
+                </>
+            )}
+            <div className={s.actions}>
+                {t && <Button variant="flat" className={s.action} onSelect={() => setTemplates(templates.filter((_, i) => i !== selected))}>Delete style</Button>}
+                <Button variant="flat" className={s.action} onSelect={add}>Add style</Button>
+            </div>
+        </div>
+    );
+};
+
+export const MarkingPanel = () => {
+    const active = useValue(b.active$);
+    const nodeSelected = useValue(b.nodeSelected$);
+    const crosswalkMode = useValue(b.crosswalkMode$);
+    const newLine = useValue(b.newLine$);
+    const raw = useValue(b.presets$);
+    const presets = React.useMemo(() => b.parsePresets(raw), [raw]);
+    const [tab, setTab] = React.useState<Tab>("marking");
+    if (!active) return null;
+
+    const save = (p: b.Presets) => b.savePresets(JSON.stringify(p, null, 2));
+    const hint = tab === "colors"
+        ? "The quick colors of the Marking tab, saved for every city."
+        : tab === "styles"
+            ? "Saved styles appear at the bottom of the Style list. Add style starts from the current look. Saved for every city."
+            : !nodeSelected
+                ? "Click an intersection to mark it."
+                : crosswalkMode
+                    ? "Select a point to create or delete a crosswalk."
+                    : newLine
+                        ? "Set the new line up, then Create line. Right click cancels."
+                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks. Right click steps back.";
+    const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
+    return (
+        <Panel className={s.panel} header="Intersection Marking Tool Reborn" onClose={b.toggle}>
+            <div className={s.tabs}>
+                {tabs.map(([id, label]) => (
+                    <Button key={id} variant="flat" className={cx(s.tab, tab === id && s.tabOn)} onSelect={() => setTab(id)}>{label}</Button>
+                ))}
+            </div>
+            {tab === "marking" && <MarkingTab presets={presets} />}
+            {tab === "colors" && <ColorsTab presets={presets} save={save} />}
+            {tab === "styles" && <StylesTab presets={presets} save={save} />}
             <div className={s.hint}>{hint}</div>
         </Panel>
     );

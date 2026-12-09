@@ -1,38 +1,52 @@
 // Gameface (the game's UI engine) is not a browser: flexbox only, no grid, rem units scale with the UI.
+$border: rgba(255, 255, 255, 0.15);
+$accent: rgba(70, 160, 255, 0.6);
+
 .panel {
     position: absolute;
     top: 120rem;
     right: 20rem;
-    width: 360rem;
+    width: 380rem;
     pointer-events: auto;
     font-size: 12rem;
+}
+
+.tabs {
+    display: flex;
+    flex-direction: row;
+    border-bottom: 1rem solid $border;
+}
+
+.tab {
+    flex: 1;
+    padding: 6rem 0;
+    font-size: 12rem;
+    text-align: center;
+    opacity: 0.6;
+    border-bottom: 2rem solid transparent;
+}
+
+.tabOn {
+    opacity: 1;
+    border-bottom-color: $accent;
 }
 
 .bar {
     display: flex;
     flex-direction: row;
     justify-content: space-between;
-    padding: 6rem 8rem;
+    padding: 6rem 10rem;
 }
 
 .block {
     padding: 4rem 0;
-    border-top: 1rem solid rgba(255, 255, 255, 0.1);
-    border-bottom: 1rem solid rgba(255, 255, 255, 0.1);
-}
-
-.section {
-    padding: 4rem 10rem;
-    font-size: 12rem;
-    text-transform: uppercase;
-    opacity: 0.7;
 }
 
 .row {
     display: flex;
     flex-direction: row;
     align-items: center;
-    padding: 2rem 10rem;
+    padding: 3rem 10rem;
     min-height: 26rem;
 }
 
@@ -53,26 +67,62 @@
     font-size: 12rem;
 }
 
+// The game's dropdown items are sized for menus: bring them down to the panel's text size.
 .item {
     padding: 4rem 10rem;
+    font-size: 12rem !important;
+    line-height: 1.3;
+    min-height: 0 !important;
+}
+
+.separator {
+    height: 1rem;
+    margin: 3rem 6rem;
+    background-color: rgba(255, 255, 255, 0.3);
+}
+
+.number,
+.byte,
+.name {
+    height: 22rem;
+    padding: 0 4rem;
     font-size: 12rem;
+    color: white;
+    background-color: rgba(0, 0, 0, 0.35);
+    border: 1rem solid $border;
+    border-radius: 3rem;
 }
 
 .number,
 .byte {
-    height: 22rem;
-    padding: 0 4rem;
-    font-size: 12rem;
     text-align: center;
-    color: white;
-    background-color: rgba(0, 0, 0, 0.35);
-    border: 1rem solid rgba(255, 255, 255, 0.15);
-    border-radius: 3rem;
+}
+
+.name {
+    flex: 1;
+}
+
+.stepper {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
 }
 
 .number {
     width: 70rem;
     margin: 0 4rem;
+}
+
+.step {
+    width: 22rem;
+    height: 22rem;
+    font-size: 14rem;
+}
+
+.rgba {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
 }
 
 .byte {
@@ -93,17 +143,17 @@
     border: 1rem solid rgba(255, 255, 255, 0.4);
 }
 
-.step {
-    width: 22rem;
-    height: 22rem;
-    font-size: 14rem;
+.swatches {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
 }
 
 .swatch {
-    width: 22rem;
-    height: 22rem;
-    margin-right: 5rem;
-    border-radius: 3rem;
+    width: 24rem;
+    height: 24rem;
+    margin: 0 6rem 2rem 0;
+    border-radius: 4rem;
     border-width: 2rem;
     border-style: solid;
     border-color: rgba(0, 0, 0, 0.5);
@@ -113,23 +163,53 @@
     border-color: rgba(255, 255, 255, 1);
 }
 
-.check {
+.remove {
     width: 22rem;
     height: 22rem;
-    font-size: 14rem;
-    border: 1rem solid rgba(255, 255, 255, 0.4);
+    margin-left: 8rem;
+    font-size: 12rem;
+}
+
+.segmented {
+    display: flex;
+    flex-direction: row;
+    border: 1rem solid $border;
+    border-radius: 4rem;
+}
+
+.segment {
+    padding: 3rem 10rem;
+    font-size: 12rem;
+}
+
+.segmentOn {
+    background-color: $accent;
+}
+
+.list {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 2rem 10rem 6rem;
+}
+
+.listItem {
+    margin: 0 4rem 4rem 0;
+    padding: 3rem 8rem;
+    font-size: 12rem;
+    border: 1rem solid $border;
     border-radius: 3rem;
 }
 
-.checked {
-    background-color: rgba(70, 160, 255, 0.6);
+.listItemOn {
+    background-color: $accent;
 }
 
 .actions {
     display: flex;
     flex-direction: row;
     justify-content: flex-end;
-    padding: 4rem 10rem;
+    padding: 6rem 10rem;
 }
 
 .action {
@@ -138,8 +218,17 @@
     font-size: 12rem;
 }
 
+.bar .action {
+    margin-left: 0;
+}
+
+.actionOn {
+    background-color: $accent;
+}
+
 .hint {
     padding: 8rem 10rem;
     font-size: 11rem;
     opacity: 0.75;
+    border-top: 1rem solid $border;
 }

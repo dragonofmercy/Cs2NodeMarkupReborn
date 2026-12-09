@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Colossal.UI.Binding;
 using Game;
 using Game.Input;
@@ -33,6 +34,7 @@ namespace IMT.Systems
         private ValueBinding<bool> m_NewLine;
         private ValueBinding<bool> m_WholeLine;
         private ValueBinding<bool> m_CrosswalkMode;
+        private ValueBinding<string> m_Presets;
         private int m_ErrorCount;
 
         [Preserve]
@@ -59,6 +61,10 @@ namespace IMT.Systems
             AddBinding(m_WholeLine = new ValueBinding<bool>(kGroup, "wholeLine", false));
             AddBinding(m_CrosswalkMode = new ValueBinding<bool>(kGroup, "crosswalkMode", false));
 
+            // Quick colours and style templates, shared by every save: the panel owns the JSON, this side only stores it.
+            AddBinding(m_Presets = new ValueBinding<string>(kGroup, "presets", LoadPresets()));
+            AddBinding(new TriggerBinding<string>(kGroup, "savePresets", SavePresets));
+
             // Numbers arrive from JavaScript as doubles.
             AddBinding(new TriggerBinding(kGroup, "toggle", () => m_Tool.Toggle()));
             AddBinding(new TriggerBinding(kGroup, "clearNode", () => m_Tool.ClearSelectedNode()));
@@ -70,8 +76,7 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
             AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine(m_Tool.Style))));
-            // One value for the whole selection: visible again if any part is hidden.
-            AddBinding(new TriggerBinding(kGroup, "togglePartHidden", () => Guard(() => { bool hidden = !m_Tool.SelectionHasHidden; m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }); })));
+            AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => Guard(() => m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }))));
         }
 
         [Preserve]
@@ -151,6 +156,33 @@ namespace IMT.Systems
         {
             float gap = math.clamp((float)value, 0.1f, 20f);
             if (!EditPart(l => { l.Gap = gap; return l; })) m_Tool.Gap = gap;
+        }
+
+        private static string PresetsPath => Path.Combine(Application.persistentDataPath, "ModsSettings", "IMT", "presets.json");
+
+        private static string LoadPresets()
+        {
+            try { return File.Exists(PresetsPath) ? File.ReadAllText(PresetsPath) : ""; }
+            catch (Exception e)
+            {
+                Mod.log.Warn(e, "Could not read " + PresetsPath);
+                return "";
+            }
+        }
+
+        private void SavePresets(string json)
+        {
+            if (json == null) return;
+            m_Presets.Update(json);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(PresetsPath));
+                File.WriteAllText(PresetsPath, json);
+            }
+            catch (Exception e)
+            {
+                Mod.log.Warn(e, "Could not write " + PresetsPath);
+            }
         }
 
         private static string ToHex(Color32 color)
