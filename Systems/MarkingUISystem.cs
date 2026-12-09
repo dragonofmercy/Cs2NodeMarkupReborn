@@ -35,6 +35,7 @@ namespace IMT.Systems
         private ValueBinding<bool> m_WholeLine;
         private ValueBinding<bool> m_CrosswalkMode;
         private ValueBinding<string> m_Presets;
+        private ValueBinding<int> m_ColorInput;
         private int m_ErrorCount;
 
         [Preserve]
@@ -64,6 +65,7 @@ namespace IMT.Systems
             // Quick colours and style templates, shared by every save: the panel owns the JSON, this side only stores it.
             AddBinding(m_Presets = new ValueBinding<string>(kGroup, "presets", LoadPresets()));
             AddBinding(new TriggerBinding<string>(kGroup, "savePresets", SavePresets));
+            AddBinding(m_ColorInput = new ValueBinding<int>(kGroup, "colorInput", 0));
 
             // Numbers arrive from JavaScript as doubles.
             AddBinding(new TriggerBinding(kGroup, "toggle", () => m_Tool.Toggle()));
@@ -91,6 +93,7 @@ namespace IMT.Systems
             m_LineCount.Update(m_Tool.LineCount);
             m_HideGame.Update(m_Tool.HidesGameMarkings);
             m_CrosswalkMode.Update(m_Tool.CrosswalkMode);
+            m_ColorInput.Update(Mod.Setting != null ? (int)Mod.Setting.ColorInput : 0);
             bool part = m_Tool.HasSelection;
             LineLook look = part ? m_Tool.SelectedLook : default;
             m_PartSelected.Update(part);

@@ -17,6 +17,7 @@ export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
 export const newLine$ = bindValue<boolean>(GROUP, "newLine", false);
 export const wholeLine$ = bindValue<boolean>(GROUP, "wholeLine", false);
+export const colorInput$ = bindValue<number>(GROUP, "colorInput", 0); // ColorInputMode: 0 hex + opacity, 1 RGBA
 export const presets$ = bindValue<string>(GROUP, "presets", ""); // JSON of Presets, "" before the first save
 
 export const toggle = () => trigger(GROUP, "toggle");

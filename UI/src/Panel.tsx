@@ -89,8 +89,29 @@ const Swatches = ({ color, colors, onPick }: { color: string; colors: string[]; 
     </div>
 );
 
+/** R, G, B, A fields (0-255) and a preview. */
+const RgbaEditor = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
+    const channels = [1, 3, 5, 7].map((at) => toByte(color, at));
+    const setChannel = (index: number, value: number) => {
+        const next = channels.slice();
+        next[index] = value;
+        onChange("#" + next.map(byteHex).join(""));
+    };
+    return (
+        <div className={s.colorInput}>
+            {["R", "G", "B", "A"].map((name, index) => (
+                <React.Fragment key={name}>
+                    <div className={s.colorInputLabel}>{name}</div>
+                    <NumberInput value={channels[index]} step={5} decimals={0} className={cx(s.input, s.colorInputChannel)} onChange={(v) => setChannel(index, v)} />
+                </React.Fragment>
+                ))}
+            <div className={s.colorPreview} style={{ backgroundColor: color.substr(0, 7) }} />
+        </div>
+    );
+};
+
 /** A preview, the colour as #RRGGBB and its opacity in percent; reports #RRGGBBAA. */
-const ColorInput = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
+const HexEditor = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
     const rgb = color.substr(0, 7).toUpperCase();
     const opacity = Math.round(toByte(color, 7) / 2.55);
     return (
@@ -110,6 +131,10 @@ const ColorInput = ({ color, onChange }: { color: string; onChange: (hex: string
         </div>
     );
 };
+
+/** The colour editor chosen in the mod settings. */
+const ColorInput = (props: { color: string; onChange: (hex: string) => void }) =>
+    useValue(b.colorInput$) === 1 ? <RgbaEditor {...props} /> : <HexEditor {...props} />;
 
 const Item = ({ selected, onSelect, children }: { selected: boolean; onSelect: () => void; children: React.ReactNode }) => DropdownItem
     ? <DropdownItem theme={dropdownTheme} className={s.selectItem} value={children} selected={selected} closeOnSelect={true} onChange={onSelect}>{children}</DropdownItem>

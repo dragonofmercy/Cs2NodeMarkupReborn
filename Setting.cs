@@ -9,13 +9,14 @@ using IMT.Systems;
 namespace IMT
 {
     [FileLocation(nameof(IMT))]
-    [SettingsUIGroupOrder(kRenderingGroup, kKeybindingGroup)]
-    [SettingsUIShowGroupName(kRenderingGroup, kKeybindingGroup)]
+    [SettingsUIGroupOrder(kRenderingGroup, kInterfaceGroup, kKeybindingGroup)]
+    [SettingsUIShowGroupName(kRenderingGroup, kInterfaceGroup, kKeybindingGroup)]
     [SettingsUIKeyboardAction(kToggleToolAction, ActionType.Button, usages: new string[] { Usages.kDefaultUsage, Usages.kToolUsage })]
     public class Setting : ModSetting
     {
         public const string kSection = "Main";
         public const string kRenderingGroup = "Rendering";
+        public const string kInterfaceGroup = "Interface";
         public const string kKeybindingGroup = "KeyBinding";
         public const string kToggleToolAction = "ToggleTool";
 
@@ -25,6 +26,9 @@ namespace IMT
 
         [SettingsUISection(kSection, kRenderingGroup)]
         public RenderMode RenderMode { get; set; } = RenderMode.Decal;
+
+        [SettingsUISection(kSection, kInterfaceGroup)]
+        public ColorInputMode ColorInput { get; set; } = ColorInputMode.Hex;
 
         [SettingsUIKeyboardBinding(BindingKeyboard.L, kToggleToolAction, ctrl: true)]
         [SettingsUISection(kSection, kKeybindingGroup)]
@@ -39,7 +43,15 @@ namespace IMT
         public override void SetDefaults()
         {
             RenderMode = RenderMode.Decal;
+            ColorInput = ColorInputMode.Hex;
         }
+    }
+
+    /// <summary>How the panel edits a colour. Same order as COLOR_INPUT in UI/src/bindings.ts.</summary>
+    public enum ColorInputMode
+    {
+        Hex,
+        Rgba,
     }
 
     public class LocaleEN : IDictionarySource
@@ -58,7 +70,12 @@ namespace IMT
                 { m_Setting.GetSettingsLocaleID(), "Intersection Marking Tool" },
                 { m_Setting.GetOptionTabLocaleID(Setting.kSection), "Main" },
                 { m_Setting.GetOptionGroupLocaleID(Setting.kRenderingGroup), "Rendering" },
+                { m_Setting.GetOptionGroupLocaleID(Setting.kInterfaceGroup), "Interface" },
                 { m_Setting.GetOptionGroupLocaleID(Setting.kKeybindingGroup), "Key bindings" },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.ColorInput)), "Color input" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.ColorInput)), "How the panel edits a color: hexadecimal with an opacity in percent, or red, green, blue and alpha fields (0-255)." },
+                { m_Setting.GetEnumValueLocaleID(ColorInputMode.Hex), "Hex + opacity" },
+                { m_Setting.GetEnumValueLocaleID(ColorInputMode.Rgba), "RGBA" },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.RenderMode)), "Marking rendering" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.RenderMode)), "Decal: projected on the road like the game's own markings, under vehicles. Overlay: always visible, unlit, drawn over vehicles. Applies immediately." },
                 { m_Setting.GetEnumValueLocaleID(RenderMode.Decal), "Decal" },
