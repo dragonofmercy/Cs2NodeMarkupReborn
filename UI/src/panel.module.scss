@@ -1,11 +1,15 @@
 // Gameface (the game's UI engine) is not a browser: flexbox only, no grid, rem units scale with the UI.
-$border: rgba(255, 255, 255, 0.15);
-$accent: rgba(70, 160, 255, 0.6);
-// The game's own tab and field colours (asset menu tabs, option dropdowns).
-$tab: rgb(52, 142, 182);
-$fieldBg: rgba(16, 24, 32, 0.75);
-$fieldBorder: rgba(160, 180, 195, 0.45);
 
+// ---- Colours ------------------------------------------------------------
+$accent: #348eb6;          // active tab, header toggle, chosen list item
+$fieldBg: #151e27;         // inputs, select, toggle track, list frame
+$fieldBorder: #596974;     // their border, and the separators
+$panelBg: rgba(38, 52, 64, 0.92);
+$headerBg: rgba(20, 28, 36, 0.95);
+$titleColor: rgb(80, 180, 220);
+$toggleOn: rgb(46, 102, 181);
+
+// ---- Panel --------------------------------------------------------------
 .panel {
     position: absolute;
     top: 120rem;
@@ -14,7 +18,7 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     pointer-events: auto;
     font-size: 12rem;
     color: white;
-    background-color: rgba(38, 52, 64, 0.92);
+    background-color: $panelBg;
     border-radius: 10rem;
     overflow: hidden;
 }
@@ -28,35 +32,31 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     flex-direction: row;
     align-items: center;
     padding: 8rem 10rem 8rem 16rem;
-    background-color: rgba(20, 28, 36, 0.95);
+    background-color: $headerBg;
 }
 
-.title {
+.headerTitle {
     flex: 1;
     font-size: 15rem;
     letter-spacing: 1rem;
     text-transform: uppercase;
-    color: rgb(80, 180, 220);
+    color: $titleColor;
 }
 
-.headerButton {
-    width: 28rem;
-    height: 28rem;
-    margin-left: 6rem;
-    padding: 5rem;
-    border-radius: 4rem;
+.hint {
+    padding: 8rem 10rem;
+    font-size: 11rem;
+    opacity: 0.75;
+    border-top: 1rem solid $fieldBorder;
 }
 
-.headerButtonOn {
-    background-color: $tab;
-}
-
+// ---- Tabs ---------------------------------------------------------------
 .tabs {
     display: flex;
     flex-direction: row;
     align-items: flex-end;
     padding: 8rem 10rem 0;
-    border-bottom: 2rem solid $tab;
+    border-bottom: 2rem solid $accent;
 }
 
 .tab {
@@ -73,21 +73,23 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     margin-right: 0;
 }
 
-.tabOn {
-    background-color: $tab;
+.tabActive {
+    background-color: $accent;
 }
 
-.bar {
+// ---- Layout -------------------------------------------------------------
+.toolbar {
     display: flex;
     flex-direction: row;
     justify-content: flex-end;
     padding: 6rem 10rem;
 }
 
-.block {
+.section {
     padding: 4rem 0;
 }
 
+// A form line: label on the left, control on the right.
 .row {
     display: flex;
     flex-direction: row;
@@ -96,48 +98,79 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     min-height: 26rem;
 }
 
-.label {
+.rowLabel {
     width: 90rem;
     font-size: 12rem;
 }
 
-.control {
-    flex: 1;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-.dropdown {
+.rowControl {
     flex: 1;
     display: flex;
     flex-direction: row;
     align-items: center;
     padding: 0 10rem;
-    height: 26rem;
+}
+
+.actions {
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-end;
+    padding: 6rem 10rem;
+}
+
+// ---- Buttons ------------------------------------------------------------
+.button {
+    margin-left: 6rem;
+    padding: 4rem 10rem;
     font-size: 12rem;
-    background-color: $fieldBg;
-    border: 1rem solid $fieldBorder;
+}
+
+.toolbar .button {
+    margin-left: 0;
+}
+
+// Header icons (hide game markings, clear all, close).
+.iconButton {
+    width: 28rem;
+    height: 28rem;
+    margin-left: 6rem;
+    padding: 5rem;
     border-radius: 4rem;
 }
 
-// The game's dropdown items are sized for menus: bring them down to the panel's text size.
-.item {
-    padding: 4rem 10rem;
-    font-size: 12rem !important;
-    line-height: 1.3;
-    min-height: 0 !important;
+.iconButtonActive {
+    background-color: $accent;
 }
 
-.separator {
-    height: 1rem;
-    margin: 3rem 6rem;
-    background-color: rgba(255, 255, 255, 0.3);
+// No background, no border: the - and + of a number input, the x of a list item.
+.ghostButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24rem;
+    height: 24rem;
+    padding: 0;
+    font-size: 14rem;
+    background-color: transparent;
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
+.ghostButton:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.removeButton {
+    width: 22rem;
+    height: 22rem;
+    margin-left: 8rem;
+    font-size: 12rem;
+}
+
+// ---- Input --------------------------------------------------------------
 // Gameface draws input text at the top: a line-height equal to the inner height centres it.
-.byte,
-.name {
+.input {
     height: 26rem;
     line-height: 24rem;
     padding: 0 6rem;
@@ -148,17 +181,12 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     border-radius: 4rem;
 }
 
-.number,
-.byte {
-    text-align: center;
-}
-
-.name {
+.inputFill {
     flex: 1;
 }
 
-// One field: ghost - and + buttons around a borderless number.
-.stepper {
+// ---- Number input: ghost - and + around a borderless value, in one field ----
+.numberInput {
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -168,58 +196,105 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     border-radius: 4rem;
 }
 
-.number {
+.numberInputValue {
     width: 64rem;
     height: 24rem;
     line-height: 24rem;
     padding: 0;
     font-size: 12rem;
+    text-align: center;
     color: white;
     background-color: transparent;
     border-width: 0;
 }
 
-.step {
+// ---- Select -------------------------------------------------------------
+.select {
+    flex: 1;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    height: 26rem;
+    padding: 0 10rem;
+    font-size: 12rem;
+    color: white;
+    background-color: $fieldBg;
+    border: 1rem solid $fieldBorder;
+    border-radius: 4rem;
+}
+
+// The game's dropdown items are sized for menus: bring them down to the panel's text size.
+.selectItem {
+    padding: 4rem 10rem;
+    font-size: 12rem !important;
+    line-height: 1.3;
+    min-height: 0 !important;
+}
+
+.selectSeparator {
+    height: 1rem;
+    margin: 3rem 6rem;
+    background-color: $fieldBorder;
+}
+
+// ---- Toggle: a dark track, the chosen option filled (like the game's yes/no) ----
+.toggle {
+    display: flex;
+    flex-direction: row;
+    width: 150rem;
+    padding: 2rem;
+    background-color: $fieldBg;
+    border: 1rem solid $fieldBorder;
+    border-radius: 4rem;
+}
+
+.toggleOption {
+    flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 24rem;
-    height: 24rem;
+    height: 22rem;
     padding: 0;
-    font-size: 14rem;
+    font-size: 12rem;
+    color: rgba(255, 255, 255, 0.6);
     background-color: transparent;
     border-width: 0;
+    border-radius: 3rem;
     box-shadow: none;
 }
 
-.step:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+.toggleOptionActive {
+    color: white;
+    background-color: $toggleOn;
 }
 
-.rgba {
+// ---- Color input: R G B A fields and a preview ----------------------------
+.colorInput {
     display: flex;
     flex-direction: row;
     align-items: center;
 }
 
-.byte {
-    width: 36rem;
-    margin-right: 4rem;
-}
-
-.channel {
+.colorInputLabel {
     margin-right: 2rem;
     font-size: 11rem;
     opacity: 0.7;
 }
 
-.preview {
+.colorInputChannel {
+    width: 36rem;
+    margin-right: 4rem;
+    text-align: center;
+}
+
+.colorPreview {
     width: 22rem;
     height: 22rem;
     border-radius: 3rem;
     border: 1rem solid rgba(255, 255, 255, 0.4);
 }
 
+// ---- Swatches (quick colours) -------------------------------------------
 .swatches {
     display: flex;
     flex-direction: row;
@@ -236,56 +311,13 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     border-color: rgba(0, 0, 0, 0.5);
 }
 
-.swatchSelected {
-    border-color: rgba(255, 255, 255, 1);
+.swatchActive {
+    border-color: white;
 }
 
-.remove {
-    width: 22rem;
-    height: 22rem;
-    margin-left: 8rem;
-    font-size: 12rem;
-}
-
-// Like the game's yes/no options: a dark track, the chosen side filled.
-.segmented {
-    display: flex;
-    flex-direction: row;
-    width: 150rem;
-    padding: 2rem;
-    background-color: $fieldBg;
-    border: 1rem solid $fieldBorder;
-    border-radius: 4rem;
-}
-
-.segment {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 22rem;
-    padding: 0;
-    font-size: 12rem;
-    color: rgba(255, 255, 255, 0.6);
-    background-color: transparent;
-    border-width: 0;
-    border-radius: 3rem;
-    box-shadow: none;
-}
-
-.segmentOn {
-    color: white;
-    background-color: rgb(46, 102, 181);
-}
-
-// Styles tab: the saved styles on the left, the chosen one's form on the right.
-.split {
-    display: flex;
-    flex-direction: row;
-    padding: 8rem 10rem;
-}
-
-.side {
+// ---- List (Styles tab, left column) -------------------------------------
+// shortcut: no scrolling, the list grows with the styles; add overflow-y once someone keeps dozens of them.
+.list {
     width: 170rem;
     display: flex;
     flex-direction: column;
@@ -294,12 +326,6 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     background-color: $fieldBg;
     border: 1rem solid $fieldBorder;
     border-radius: 4rem;
-}
-
-// shortcut: no scrolling, the list grows with the styles; add overflow-y once someone keeps dozens of them.
-.list {
-    display: flex;
-    flex-direction: column;
 }
 
 .listItem {
@@ -314,51 +340,34 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     background-color: rgba(255, 255, 255, 0.08);
 }
 
-.listItemOn,
-.listItemOn:hover {
-    background-color: $tab;
+.listItemActive,
+.listItemActive:hover {
+    background-color: $accent;
 }
 
-.listName {
+.listItemName {
     flex: 1;
     padding: 4rem 0;
     font-size: 12rem;
 }
 
-.add {
+.listAdd {
     margin-top: 6rem;
     padding: 4rem 10rem;
     font-size: 12rem;
 }
 
-.form {
+// ---- Styles tab: list on the left, form on the right ----------------------
+.master {
+    display: flex;
+    flex-direction: row;
+    padding: 8rem 10rem;
+}
+
+.detail {
     flex: 1;
 }
 
-.form .row {
+.detail .row {
     padding: 3rem 0;
-}
-
-.actions {
-    display: flex;
-    flex-direction: row;
-    justify-content: flex-end;
-    padding: 6rem 10rem;
-}
-
-.action {
-    margin-left: 6rem;
-    padding: 4rem 10rem;
-    font-size: 12rem;
-}
-
-.bar .action {
-    margin-left: 0;
-}
-
-.hint {
-    padding: 8rem 10rem;
-    font-size: 11rem;
-    opacity: 0.75;
-    border-top: 1rem solid $border;
 }
