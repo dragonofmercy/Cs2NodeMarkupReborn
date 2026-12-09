@@ -211,6 +211,11 @@ $toggleOn: rgb(46, 102, 181);
     border-radius: 4rem;
 }
 
+// The border is the frame's: hover it, not the value (which has none).
+.numberInput:hover {
+    border-color: $fieldBorderHover;
+}
+
 .numberInputValue {
     width: 64rem;
     height: 24rem;
