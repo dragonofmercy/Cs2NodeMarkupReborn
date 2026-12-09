@@ -51,7 +51,7 @@ namespace IMT.Systems
         private static readonly Color s_PointFirst = new Color(0.3f, 1f, 0.4f, 1f);
         /// <summary>Selection highlight: a light blue border around a darkened band, as in NodeMarkup.</summary>
         private static readonly Color s_SelectionBorder = new Color(0.6f, 0.85f, 1f, 1f);
-        private static readonly Color s_SelectionFill = new Color(0f, 0f, 0f, 0.35f);
+        private static readonly Color s_SelectionFill = new Color(0f, 0f, 0f, 0f); // outline only: a fill would tint the selected line
         /// <summary>Crosswalk point colours, by the point's place on its road end, as in NodeMarkup.</summary>
         private static readonly Color[] s_CrosswalkColors =
         {
