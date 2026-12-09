@@ -15,6 +15,32 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     font-size: 12rem;
 }
 
+.panelWide {
+    width: 560rem;
+}
+
+.header {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.title {
+    flex: 1;
+}
+
+.headerButton {
+    width: 28rem;
+    height: 28rem;
+    margin-left: 6rem;
+    padding: 5rem;
+    border-radius: 4rem;
+}
+
+.headerButtonOn {
+    background-color: $tab;
+}
+
 .tabs {
     display: flex;
     flex-direction: row;
@@ -44,7 +70,7 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
 .bar {
     display: flex;
     flex-direction: row;
-    justify-content: space-between;
+    justify-content: flex-end;
     padding: 6rem 10rem;
 }
 
@@ -242,23 +268,60 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
     background-color: rgb(46, 102, 181);
 }
 
-.list {
+// Styles tab: the saved styles on the left, the chosen one's form on the right.
+.split {
     display: flex;
     flex-direction: row;
-    flex-wrap: wrap;
-    padding: 2rem 10rem 6rem;
+    padding: 8rem 10rem;
+}
+
+.side {
+    width: 170rem;
+    display: flex;
+    flex-direction: column;
+    margin-right: 10rem;
+}
+
+.list {
+    max-height: 300rem;
+    overflow-y: scroll;
+    background-color: $fieldBg;
+    border: 1rem solid $fieldBorder;
+    border-radius: 4rem;
 }
 
 .listItem {
-    margin: 0 4rem 4rem 0;
-    padding: 3rem 8rem;
-    font-size: 12rem;
-    border: 1rem solid $border;
-    border-radius: 3rem;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 2rem 4rem;
 }
 
 .listItemOn {
     background-color: $accent;
+}
+
+.listName {
+    flex: 1;
+    padding: 3rem 4rem;
+    font-size: 12rem;
+    text-align: left;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.add {
+    margin-top: 6rem;
+    padding: 4rem 10rem;
+    font-size: 12rem;
+}
+
+.form {
+    flex: 1;
+}
+
+.form .row {
+    padding: 3rem 0;
 }
 
 .actions {
@@ -276,10 +339,6 @@ $fieldBorder: rgba(160, 180, 195, 0.45);
 
 .bar .action {
     margin-left: 0;
-}
-
-.actionOn {
-    background-color: $accent;
 }
 
 .hint {

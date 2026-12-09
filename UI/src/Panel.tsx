@@ -3,6 +3,8 @@ import { useValue } from "cs2/api";
 import { Button, Dropdown, DropdownToggle, FloatingButton, Panel } from "cs2/ui";
 import * as b from "./bindings";
 import icon from "./icon.svg";
+import eyeOff from "./eye-off.svg";
+import trash from "./trash.svg";
 import s from "./panel.module.scss";
 
 // Game modules outside the modding API, set at registration (see index.tsx); undefined when the game moved them.
@@ -131,8 +133,6 @@ type Tab = "marking" | "colors" | "styles";
 
 const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const nodeSelected = useValue(b.nodeSelected$);
-    const lineCount = useValue(b.lineCount$);
-    const hideGame = useValue(b.hideGame$);
     const style = useValue(b.style$);
     const color = useValue(b.color$);
     const width = useValue(b.width$);
@@ -146,8 +146,6 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     return (
         <>
             <div className={s.bar}>
-                <Button variant="flat" className={cx(s.action, hideGame && s.actionOn)} onSelect={b.toggleHideGame}>Hide game markings</Button>
-                <Button variant="flat" className={s.action} disabled={lineCount === 0} onSelect={b.clearNode}>Clear all ({lineCount})</Button>
                 {newLine
                     ? <Button variant="flat" className={s.action} onSelect={b.createLine}>Create line</Button>
                     : <Button variant="flat" className={s.action} disabled={!(partSelected && wholeLine)} onSelect={b.deleteLine}>Delete line</Button>}
@@ -210,27 +208,32 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
         setTemplates([...templates, { name: "Style " + (templates.length + 1), style, color, width, dash, gap }]);
         setCurrent(templates.length);
     };
+    const remove = (index: number) => setTemplates(templates.filter((_, i) => i !== index));
     return (
-        <div className={s.block}>
-            <div className={s.list}>
-                {templates.map((x, index) => (
-                    <Button key={index} variant="flat" className={cx(s.listItem, index === selected && s.listItemOn)} onSelect={() => setCurrent(index)}>{x.name}</Button>
-                ))}
+        <div className={s.split}>
+            <div className={s.side}>
+                <div className={s.list}>
+                    {templates.map((x, index) => (
+                        <div key={index} className={cx(s.listItem, index === selected && s.listItemOn)}>
+                            <Button variant="flat" className={s.listName} onSelect={() => setCurrent(index)}>{x.name}</Button>
+                            <Button variant="flat" className={s.remove} onSelect={() => remove(index)}>x</Button>
+                        </div>
+                    ))}
+                </div>
+                <Button variant="flat" className={s.add} onSelect={add}>+ Add style</Button>
             </div>
-            {t && (
-                <>
-                    <Row label="Name"><TextInput value={t.name} className={s.name} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
-                    <Row label="Style"><StyleDropdown style={t.style} templates={[]} onStyle={(v) => edit({ style: v })} /></Row>
-                    <Row label="Color"><RgbaEditor color={t.color} onChange={(v) => edit({ color: v })} /></Row>
-                    <Row label=""><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
-                    <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
-                    {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
-                    {isDashed(t.style) && <Row label="Space length"><Stepper value={t.gap} step={0.25} onChange={(v) => edit({ gap: Math.max(0.1, v) })} /></Row>}
-                </>
-            )}
-            <div className={s.actions}>
-                {t && <Button variant="flat" className={s.action} onSelect={() => setTemplates(templates.filter((_, i) => i !== selected))}>Delete style</Button>}
-                <Button variant="flat" className={s.action} onSelect={add}>Add style</Button>
+            <div className={s.form}>
+                {t && (
+                    <>
+                        <Row label="Name"><TextInput value={t.name} className={s.name} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
+                        <Row label="Style"><StyleDropdown style={t.style} templates={[]} onStyle={(v) => edit({ style: v })} /></Row>
+                        <Row label="Color"><RgbaEditor color={t.color} onChange={(v) => edit({ color: v })} /></Row>
+                        <Row label=""><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
+                        <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
+                        {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
+                        {isDashed(t.style) && <Row label="Space length"><Stepper value={t.gap} step={0.25} onChange={(v) => edit({ gap: Math.max(0.1, v) })} /></Row>}
+                    </>
+                )}
             </div>
         </div>
     );
@@ -241,6 +244,8 @@ export const MarkingPanel = () => {
     const nodeSelected = useValue(b.nodeSelected$);
     const crosswalkMode = useValue(b.crosswalkMode$);
     const newLine = useValue(b.newLine$);
+    const lineCount = useValue(b.lineCount$);
+    const hideGame = useValue(b.hideGame$);
     const raw = useValue(b.presets$);
     const presets = React.useMemo(() => b.parsePresets(raw), [raw]);
     const [tab, setTab] = React.useState<Tab>("marking");
@@ -260,7 +265,19 @@ export const MarkingPanel = () => {
                         : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks. Right click steps back.";
     const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
     return (
-        <Panel className={s.panel} header="Intersection Marking Tool Reborn" onClose={b.toggle}>
+    const header = (
+        <div className={s.header}>
+            <div className={s.title}>Intersection Marking Tool Reborn</div>
+            {nodeSelected && (
+                <>
+                    <Button variant="icon" src={eyeOff} className={cx(s.headerButton, hideGame && s.headerButtonOn)} selected={hideGame} tooltipLabel="Hide game markings" onSelect={b.toggleHideGame} />
+                    <Button variant="icon" src={trash} className={s.headerButton} disabled={lineCount === 0} tooltipLabel={"Clear all (" + lineCount + ")"} onSelect={b.clearNode} />
+                </>
+            )}
+        </div>
+    );
+    return (
+        <Panel className={cx(s.panel, tab === "styles" && s.panelWide)} header={header} onClose={b.toggle}>
             <div className={s.tabs}>
                 {tabs.map(([id, label]) => (
                     <Button key={id} variant="flat" className={cx(s.tab, tab === id && s.tabOn)} onSelect={() => setTab(id)}>{label}</Button>
