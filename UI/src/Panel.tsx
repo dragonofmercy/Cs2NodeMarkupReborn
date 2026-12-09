@@ -67,9 +67,9 @@ const Stepper = ({ value, step, onChange }: { value: number; step: number; onCha
     const nudge = (delta: number) => onChange(Math.round((value + delta) * 100) / 100);
     return (
         <div className={s.numberInput}>
-            <Button variant="flat" className={s.ghostButton} onSelect={() => nudge(-step)}>-</Button>
+            <Button variant="flat" className={s.buttonAddon} onSelect={() => nudge(-step)}>-</Button>
             <NumberInput value={value} step={step} decimals={2} className={s.numberInputValue} onChange={onChange} />
-            <Button variant="flat" className={s.ghostButton} onSelect={() => nudge(step)}>+</Button>
+            <Button variant="flat" className={s.buttonAddon} onSelect={() => nudge(step)}>+</Button>
         </div>
     );
 };

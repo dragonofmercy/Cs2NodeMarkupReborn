@@ -4,6 +4,7 @@
 $accent: #348eb6;          // active tab, header toggle, chosen list item
 $fieldBg: #151e27;         // inputs, select, toggle track, list frame
 $fieldBorder: #596974;     // their border, and the separators
+$borderDr: #2C343A;        // their border-dr
 $panelBg: rgba(38, 52, 64, 0.92);
 $headerBg: rgba(20, 28, 36, 0.95);
 $titleColor: rgb(80, 180, 220);
@@ -67,6 +68,7 @@ $toggleOn: rgb(46, 102, 181);
     text-align: center;
     background-color: rgba(255, 255, 255, 0.1);
     border-radius: 4rem 4rem 0 0;
+    border: transparent;
 }
 
 .tab:last-child {
@@ -123,6 +125,7 @@ $toggleOn: rgb(46, 102, 181);
     margin-left: 6rem;
     padding: 4rem 10rem;
     font-size: 12rem;
+    border-radius: 4rem;
 }
 
 .toolbar .button {
@@ -142,7 +145,7 @@ $toggleOn: rgb(46, 102, 181);
     background-color: $accent;
 }
 
-// No background, no border: the - and + of a number input, the x of a list item.
+// No background, no border: the x of a list item.
 .ghostButton {
     display: flex;
     align-items: center;
@@ -159,6 +162,30 @@ $toggleOn: rgb(46, 102, 181);
 
 .ghostButton:hover {
     background-color: rgba(255, 255, 255, 0.1);
+}
+
+// The - and + inside a number input: part of the field, no frame of their own.
+.buttonAddon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24rem;
+    height: 24rem;
+    padding: 0;
+    font-size: 14rem;
+    color: white;
+    background-color: transparent;
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.buttonAddon:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.buttonAddon:active {
+    background-color: rgba(255, 255, 255, 0.2);
 }
 
 .removeButton {
@@ -215,7 +242,7 @@ $toggleOn: rgb(46, 102, 181);
     flex-direction: row;
     align-items: center;
     height: 26rem;
-    padding: 0 10rem;
+    padding: 0 6rem;
     font-size: 12rem;
     color: white;
     background-color: $fieldBg;
@@ -276,7 +303,7 @@ $toggleOn: rgb(46, 102, 181);
 }
 
 .colorInputLabel {
-    margin-right: 2rem;
+    margin-right: 4rem;
     font-size: 11rem;
     opacity: 0.7;
 }
@@ -322,7 +349,7 @@ $toggleOn: rgb(46, 102, 181);
     display: flex;
     flex-direction: column;
     margin-right: 10rem;
-    padding: 4rem;
+    overflow: hidden;
     background-color: $fieldBg;
     border: 1rem solid $fieldBorder;
     border-radius: 4rem;
@@ -333,16 +360,16 @@ $toggleOn: rgb(46, 102, 181);
     flex-direction: row;
     align-items: center;
     padding: 0 0 0 6rem;
-    border-radius: 3rem;
+    border-bottom: 1rem solid $borderDr;
 }
 
 .listItem:hover {
-    background-color: rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.1);
 }
 
 .listItemActive,
 .listItemActive:hover {
-    background-color: $accent;
+    background-color: rgba(255, 255, 255, 0.05);
 }
 
 .listItemName {
