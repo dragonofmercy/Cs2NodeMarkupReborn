@@ -218,7 +218,6 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                 {templates.map((x, index) => (
                     <div key={index} className={cx(s.listItem, index === selected && s.listItemActive)}>
                         <div className={s.listItemName} onClick={() => setCurrent(index)}>{x.name}</div>
-                        <Button variant="flat" className={s.ghostButton} onSelect={() => remove(index)}>x</Button>
                     </div>
                 ))}
                 <Button variant="flat" className={s.listAdd} onSelect={add}>+ Add style</Button>
@@ -233,6 +232,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
                         {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
                         {isDashed(t.style) && <Row label="Space length"><Stepper value={t.gap} step={0.25} onChange={(v) => edit({ gap: Math.max(0.1, v) })} /></Row>}
+                        <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => remove(selected)}>Remove</Button></Row>
                     </>
                 )}
             </div>
