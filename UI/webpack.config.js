@@ -48,7 +48,8 @@ module.exports = {
     path: path.resolve(__dirname, OUTPUT_DIR),
     library: { type: "module" },
     publicPath: "coui://ui-mods/",
-    clean: true,
+    // Never clean a custom output: it is the deployed mod folder, which holds the DLLs too.
+    clean: !process.env.IMT_UI_OUT,
   },
   experiments: { outputModule: true },
   plugins: [new MiniCssExtractPlugin()],
