@@ -79,12 +79,14 @@ const byteHex = (value: number) => Math.max(0, Math.min(255, Math.round(value)))
 const sameColor = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 
 /** The quick colours: picking one sets colour and opacity. */
-const Swatches = ({ color, colors, onPick }: { color: string; colors: string[]; onPick: (hex: string) => void }) => (
+const Swatches = ({ color, colors, onPick }: { color: string; colors: b.NamedColor[]; onPick: (hex: string) => void }) => (
     <div className={s.swatches}>
-        {colors.map((hex, index) => (
-            <Button key={index} variant="flat" className={cx(s.swatch, sameColor(color, hex) && s.swatchActive)} onSelect={() => onPick(hex)}>
-                <div className={s.swatchColor} style={{ backgroundColor: hex.substr(0, 7) }} />
-            </Button>
+        {colors.map((c, index) => (
+            <Tooltip key={index} tooltip={c.name}>
+                <Button variant="flat" className={cx(s.swatch, sameColor(color, c.color) && s.swatchActive)} onSelect={() => onPick(c.color)}>
+                    <div className={s.swatchColor} style={{ backgroundColor: c.color.substr(0, 7) }} />
+                </Button>
+            </Tooltip>
         ))}
     </div>
 );
@@ -177,7 +179,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
             {(partSelected || newLine) && (
                 <div className={s.section}>
                     <Row label="Style"><StyleDropdown style={style} templates={presets.templates} onStyle={b.setStyle} onTemplate={b.applyTemplate} /></Row>
-                    <Row label="Color"><Swatches color={color} colors={presets.colors.map((x) => x.color)} onPick={b.setColor} /></Row>
+                    <Row label="Color"><Swatches color={color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <Row label="Width"><Stepper value={width} step={0.05} onChange={b.setWidth} /></Row>
                     {isDashed(style) && <Row label="Dash length"><Stepper value={dash} step={0.25} onChange={b.setDash} /></Row>}
                     {isDashed(style) && <Row label="Space length"><Stepper value={gap} step={0.25} onChange={b.setGap} /></Row>}
@@ -264,7 +266,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                     <>
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
                         <Row label="Style"><StyleDropdown style={t.style} templates={[]} onStyle={(v) => edit({ style: v })} /></Row>
-                        <Row label="Color"><Swatches color={t.color} colors={presets.colors.map((x) => x.color)} onPick={(v) => edit({ color: v })} /></Row>
+                        <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
                         <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
                         {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
                         {isDashed(t.style) && <Row label="Space length"><Stepper value={t.gap} step={0.25} onChange={(v) => edit({ gap: Math.max(0.1, v) })} /></Row>}
