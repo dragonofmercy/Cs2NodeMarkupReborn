@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useValue } from "cs2/api";
-import { Button, Dropdown, DropdownToggle, FloatingButton } from "cs2/ui";
+import { Button, Dropdown, DropdownToggle, FloatingButton, Tooltip } from "cs2/ui";
 import * as b from "./bindings";
 import icon from "./icon.svg";
 import eyeOff from "./eye-off.svg";
@@ -292,11 +292,11 @@ export const MarkingPanel = () => {
             <div className={s.headerTitle}>IMT Reborn</div>
             {nodeSelected && (
                 <>
-                    <Button variant="icon" src={eyeOff} className={cx(s.iconButton, hideGame && s.iconButtonActive)} selected={hideGame} tooltipLabel="Hide game markings" onSelect={b.toggleHideGame} />
-                    <Button variant="icon" src={trash} className={s.iconButton} disabled={lineCount === 0} tooltipLabel={"Clear all (" + lineCount + ")"} onSelect={b.clearNode} />
+                    <Tooltip tooltip="Hide game markings"><Button variant="icon" src={eyeOff} className={cx(s.iconButton, hideGame && s.iconButtonActive)} selected={hideGame} onSelect={b.toggleHideGame} /></Tooltip>
+                    <Tooltip tooltip={"Clear all (" + lineCount + ")"}><Button variant="icon" src={trash} className={s.iconButton} disabled={lineCount === 0} onSelect={b.clearNode} /></Tooltip>
                 </>
             )}
-            <Button variant="icon" src={close} className={s.iconButton} tooltipLabel="Close" onSelect={b.toggle} />
+            <Tooltip tooltip="Close"><Button variant="icon" src={close} className={s.iconButton} onSelect={b.toggle} /></Tooltip>
         </div>
     );
     return (
