@@ -177,7 +177,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
             {(partSelected || newLine) && (
                 <div className={s.section}>
                     <Row label="Style"><StyleDropdown style={style} templates={presets.templates} onStyle={b.setStyle} onTemplate={b.applyTemplate} /></Row>
-                    <Row label="Color"><Swatches color={color} colors={presets.colors} onPick={b.setColor} /></Row>
+                    <Row label="Color"><Swatches color={color} colors={presets.colors.map((x) => x.color)} onPick={b.setColor} /></Row>
                     <Row label="Width"><Stepper value={width} step={0.05} onChange={b.setWidth} /></Row>
                     {isDashed(style) && <Row label="Dash length"><Stepper value={dash} step={0.25} onChange={b.setDash} /></Row>}
                     {isDashed(style) && <Row label="Space length"><Stepper value={gap} step={0.25} onChange={b.setGap} /></Row>}
@@ -198,20 +198,34 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
 };
 
 const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets) => void }) => {
-    const setColors = (colors: string[]) => save({ ...presets, colors });
+    const [current, setCurrent] = React.useState(0);
+    const colors = presets.colors;
+    const setColors = (next: b.NamedColor[]) => save({ ...presets, colors: next });
+    const selected = Math.min(current, colors.length - 1);
+    const c = selected >= 0 ? colors[selected] : undefined;
+    const edit = (change: Partial<b.NamedColor>) => setColors(colors.map((x, i) => i === selected ? { ...x, ...change } : x));
+    const add = () => {
+        setColors([...colors, { name: "Color " + (colors.length + 1), color: "#FFFFFFE6" }]);
+        setCurrent(colors.length);
+    };
     return (
-        <div className={s.section}>
-            {presets.colors.map((hex, index) => (
-                <div key={index} className={s.row}>
-                    <div className={s.rowControl}>
-                        <ColorInput color={hex} onChange={(next) => setColors(presets.colors.map((c, i) => i === index ? next : c))} />
-                        <Button variant="flat" className={s.removeButton} onSelect={() => setColors(presets.colors.filter((_, i) => i !== index))}>x</Button>
+        <div className={s.master}>
+            <div className={s.list}>
+                {colors.map((x, index) => (
+                    <div key={index} className={cx(s.listItem, index === selected && s.listItemActive)}>
+                        <div className={s.listItemName} onClick={() => setCurrent(index)}>{x.name}</div>
                     </div>
-                </div>
                 ))}
-            <div className={s.actions}>
-                <Button variant="flat" className={s.button} onSelect={() => setColors(b.DEFAULT_COLORS)}>Reset</Button>
-                <Button variant="flat" className={s.button} onSelect={() => setColors([...presets.colors, "#FFFFFFE6"])}>Add color</Button>
+                <Button variant="flat" className={s.listAdd} onSelect={add}>+ Add color</Button>
+            </div>
+            <div className={s.detail}>
+                {c && (
+                    <>
+                        <Row label="Name"><TextInput value={c.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== c.name) edit({ name: name.trim() }); }} /></Row>
+                        <Row label="Color"><ColorInput color={c.color} onChange={(color) => edit({ color })} /></Row>
+                        <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => setColors(colors.filter((_, i) => i !== selected))}>Delete</Button></Row>
+                    </>
+                )}
             </div>
         </div>
     );
@@ -250,7 +264,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                     <>
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
                         <Row label="Style"><StyleDropdown style={t.style} templates={[]} onStyle={(v) => edit({ style: v })} /></Row>
-                        <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
+                        <Row label="Color"><Swatches color={t.color} colors={presets.colors.map((x) => x.color)} onPick={(v) => edit({ color: v })} /></Row>
                         <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
                         {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
                         {isDashed(t.style) && <Row label="Space length"><Stepper value={t.gap} step={0.25} onChange={(v) => edit({ gap: Math.max(0.1, v) })} /></Row>}
@@ -276,7 +290,7 @@ export const MarkingPanel = () => {
 
     const save = (p: b.Presets) => b.savePresets(JSON.stringify(p, null, 2));
     const hint = tab === "colors"
-        ? "The quick colors of the Marking tab, saved for every city."
+        ? "The quick colors of the Marking tab. Add color starts from white. Saved for every city."
         : tab === "styles"
             ? "Saved styles appear at the bottom of the Style list. Add style starts from the current look. Saved for every city."
             : !nodeSelected
@@ -301,7 +315,7 @@ export const MarkingPanel = () => {
     );
     return (
         // Our own frame rather than the game's Panel: its header has no room for buttons.
-        <div className={cx(s.panel, tab === "styles" && s.panelWide)}>
+        <div className={cx(s.panel, tab !== "marking" && s.panelWide)}>
             {header}
             <div className={s.tabs}>
                 {tabs.map(([id, label]) => (

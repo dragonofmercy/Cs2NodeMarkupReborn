@@ -46,17 +46,26 @@ export interface Template {
     gap: number;
 }
 
+export interface NamedColor {
+    name: string;
+    color: string; // #RRGGBBAA
+}
+
 export interface Presets {
-    colors: string[]; // #RRGGBBAA
+    colors: NamedColor[];
     templates: Template[];
 }
 
-export const DEFAULT_COLORS = ["#FFFFFFE6", "#FFD21EE6", "#FF5A3CE6", "#3C9BFFE6", "#46D264E6"];
+export const DEFAULT_COLORS: NamedColor[] = [{ name: "White", color: "#FFFFFFE6" }, { name: "Yellow", color: "#FFD21EE6" }];
 
 export const parsePresets = (json: string): Presets => {
     try {
         const p = JSON.parse(json);
-        return { colors: Array.isArray(p.colors) ? p.colors : DEFAULT_COLORS, templates: Array.isArray(p.templates) ? p.templates : [] };
+        // Files saved before colours had names hold bare "#RRGGBBAA" strings.
+        const colors = Array.isArray(p.colors)
+            ? p.colors.map((c: string | NamedColor, i: number) => typeof c === "string" ? { name: "Color " + (i + 1), color: c } : c)
+            : DEFAULT_COLORS;
+        return { colors, templates: Array.isArray(p.templates) ? p.templates : [] };
     } catch {
         return { colors: DEFAULT_COLORS, templates: [] };
     }
