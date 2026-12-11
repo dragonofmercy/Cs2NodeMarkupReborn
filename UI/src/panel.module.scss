@@ -2,6 +2,7 @@
 
 // ---- Colours ------------------------------------------------------------
 $accent: #348eb6;         
+$accentHi: #63a4c5;         
 $fieldBg: #151e27;         
 $fieldBorder: #596974;     
 $fieldBorderHover: #7A878F;
@@ -144,6 +145,10 @@ $toggleOn: rgb(46, 102, 181);
 
 .iconButtonActive {
     background-color: $accent;
+}
+
+.iconButtonActive:hover {
+    background-color: $accentHi;
 }
 
 // Takes the full width of its row, like an .inputFill field.
