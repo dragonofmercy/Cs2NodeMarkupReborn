@@ -36,18 +36,47 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
     </div>
 );
 
-/** Text field committed on Enter or blur. */
+// The panel's mounted fields: Gameface has no Tab navigation of its own.
+const fields = new Set<HTMLInputElement>();
+
+/** Focuses the next field on screen (previous with Shift), in reading order, and selects its text. */
+const focusNext = (from: HTMLInputElement, back: boolean) => {
+    const order = Array.from(fields).map((el) => ({ el, rect: el.getBoundingClientRect() }));
+    order.sort((x, y) => Math.abs(x.rect.top - y.rect.top) > 4 ? x.rect.top - y.rect.top : x.rect.left - y.rect.left);
+    const index = order.findIndex((x) => x.el === from);
+    const next = order[(index + (back ? order.length - 1 : 1)) % order.length]?.el;
+    if (!next || next === from) return;
+    next.focus();
+    next.select();
+};
+
+/** Text field committed on Enter or blur; Tab moves to the next field, a double click selects the text. */
 const TextInput = ({ value, className, onCommit, onWheel }: { value: string; className: string; onCommit: (text: string) => void; onWheel?: (up: boolean) => void }) => {
     const [text, setText] = React.useState(value);
     React.useEffect(() => setText(value), [value]);
+    const ref = React.useRef<HTMLInputElement>(null);
+    React.useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        fields.add(el);
+        return () => { fields.delete(el); };
+    }, []);
     return (
         <input
+            ref={ref}
             type="text"
             className={className}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onBlur={() => onCommit(text)}
-            onKeyDown={(e) => { if (e.key === "Enter") onCommit(text); }}
+            onKeyDown={(e) => {
+                if (e.key === "Enter") onCommit(text);
+                else if (e.key === "Tab") {
+                    e.preventDefault();
+                    focusNext(e.currentTarget, e.shiftKey);
+                }
+            }}
+            onDoubleClick={(e) => e.currentTarget.select()}
             onWheel={onWheel && ((e) => onWheel(e.deltaY < 0))}
         />
     );
