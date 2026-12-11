@@ -60,6 +60,8 @@ namespace IMT.Systems
         public float Gap = 1.5f;
         public float Offset = MarkingStrokes.kCrosswalkOffset;
         public float LineWidth = 0.15f;
+        /// <summary>Look of the next crosswalk (preview and creation): the default crosswalk template, set by the panel.</summary>
+        public LineLook NewCrosswalk = MarkingStrokes.DefaultCrosswalk;
 
         public Entity SelectedNode { get; private set; }
         public Entity HoveredNode { get; private set; }
@@ -93,8 +95,7 @@ namespace IMT.Systems
         public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : default;
         /// <summary>The selection is a crosswalk (always whole): it takes crosswalk styles only.</summary>
         public bool SelectionIsCrosswalk => HasSelection && Parts[m_SelLookPart].Crosswalk;
-        /// <summary>Counts the crosswalks drawn with Shift, bumped once the new one is selected: the panel then applies its default template.</summary>
-        public int CrosswalksCreated { get; private set; }
+
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
         // Valid only when HasSelection.
         public float2 SelectionRange => m_SelRange;
@@ -108,7 +109,6 @@ namespace IMT.Systems
         private float2 m_SelRange;
         private int m_SelLine = -1;
         private int m_SelLookPart = -1;
-        private bool m_PendingCrosswalk;
         private int m_LastClickLine = -1;
         private float m_LastClickTime;
         // A press on a road point, clicked on release unless dragged first.
@@ -193,7 +193,7 @@ namespace IMT.Systems
 
         private void ClearSelection()
         {
-            m_HasSelection = m_PendingCrosswalk = false;
+            m_HasSelection = false;
             SelectedParts.Clear();
             m_SelLine = m_SelLookPart = -1;
         }
@@ -373,11 +373,6 @@ namespace IMT.Systems
                 }
             }
             if (SelectedParts.Count == 0) ClearSelection();
-            else if (m_PendingCrosswalk)
-            {
-                m_PendingCrosswalk = false;
-                CrosswalksCreated++;
-            }
         }
 
         private int FindMarker(float2 position)
@@ -514,12 +509,8 @@ namespace IMT.Systems
                 else if (FirstPoint == HoveredPoint) FirstPoint = -1;
                 else
                 {
-                    // A new crosswalk is selected, so the panel shows it and applies the default crosswalk template.
-                    if (ToggleLine(Points[FirstPoint], Points[HoveredPoint], true))
-                    {
-                        SelectLastLine();
-                        m_PendingCrosswalk = true;
-                    }
+                    // A new crosswalk is selected, so the panel shows it.
+                    if (ToggleLine(Points[FirstPoint], Points[HoveredPoint], true)) SelectLastLine();
                     FirstPoint = -1;
                 }
             }
@@ -588,7 +579,7 @@ namespace IMT.Systems
 
         /// <summary>
         /// Removes the line (crosswalk or not, as asked) between two points, or draws it with the next line's settings (a crosswalk
-        /// with the default crosswalk look); true when it drew one.
+        /// with NewCrosswalk); true when it drew one.
         /// </summary>
         private bool ToggleLine(NodePoint a, NodePoint b, bool crosswalk)
         {
@@ -601,7 +592,7 @@ namespace IMT.Systems
             }
 
             var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index, m_Style = Style, m_Color = Color, m_Width = Width, m_Dash = Dash, m_Gap = Gap };
-            if (crosswalk) line.SetLook(MarkingStrokes.DefaultCrosswalk);
+            if (crosswalk) line.SetLook(NewCrosswalk);
             lines.Add(line);
             return true;
         }

@@ -32,7 +32,6 @@ namespace IMT.Systems
         private ValueBinding<float> m_Offset;
         private ValueBinding<float> m_LineWidth;
         private ValueBinding<bool> m_Crosswalk;
-        private ValueBinding<int> m_CrosswalksCreated;
         private ValueBinding<bool> m_PartSelected;
         private ValueBinding<bool> m_PartHidden;
         private ValueBinding<bool> m_NewLine;
@@ -63,7 +62,6 @@ namespace IMT.Systems
             AddBinding(m_Offset = new ValueBinding<float>(kGroup, "offset", m_Tool.Offset));
             AddBinding(m_LineWidth = new ValueBinding<float>(kGroup, "lineWidth", m_Tool.LineWidth));
             AddBinding(m_Crosswalk = new ValueBinding<bool>(kGroup, "crosswalk", false));
-            AddBinding(m_CrosswalksCreated = new ValueBinding<int>(kGroup, "crosswalksCreated", 0));
 
             AddBinding(m_PartSelected = new ValueBinding<bool>(kGroup, "partSelected", false));
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
@@ -88,6 +86,7 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
             AddBinding(new TriggerBinding<double>(kGroup, "setOffset", SetOffset));
             AddBinding(new TriggerBinding<double>(kGroup, "setLineWidth", SetLineWidth));
+            AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", SetNewCrosswalk));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
             AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine(m_Tool.Style))));
             AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => Guard(() => m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }))));
@@ -121,7 +120,6 @@ namespace IMT.Systems
             m_Offset.Update(part ? look.Offset : m_Tool.Offset);
             m_LineWidth.Update(part ? look.LineWidth : m_Tool.LineWidth);
             m_Crosswalk.Update(m_Tool.SelectionIsCrosswalk);
-            m_CrosswalksCreated.Update(m_Tool.CrosswalksCreated);
         }
 
         // UI triggers run outside the tool's try/catch: log a few errors, never throw into the UI.
@@ -190,6 +188,29 @@ namespace IMT.Systems
         {
             float width = math.clamp((float)value, 0.05f, 10f);
             if (!EditPart(l => { l.LineWidth = width; return l; })) m_Tool.LineWidth = width;
+        }
+
+        /// <summary>
+        /// The default crosswalk template as "style|#RRGGBBAA|width|dash|gap|offset|line" (bindings.ts setNewCrosswalk), "" for none:
+        /// new crosswalks and their preview take its look.
+        /// </summary>
+        private void SetNewCrosswalk(string fields)
+        {
+            LineLook look = MarkingStrokes.DefaultCrosswalk;
+            string[] f = (fields ?? "").Split('|');
+            float Number(int i, float min, float max, float fallback) =>
+                float.TryParse(f[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? math.clamp(v, min, max) : fallback;
+            if (f.Length == 7 && int.TryParse(f[0], out int style))
+            {
+                look.Style = (LineStyle)math.clamp(style, (int)LineStyle.Zebra, (int)LineStyle.ChessBoard);
+                if (ColorUtility.TryParseHtmlString(f[1], out Color color)) look.Color = color;
+                look.Width = Number(2, 0.05f, 10f, look.Width);
+                look.Dash = Number(3, 0.1f, 20f, look.Dash);
+                look.Gap = Number(4, 0.1f, 20f, look.Gap);
+                look.Offset = Number(5, 0f, 10f, look.Offset);
+                look.LineWidth = Number(6, 0.05f, 10f, look.LineWidth);
+            }
+            m_Tool.NewCrosswalk = look;
         }
 
         private static string PresetsPath => Path.Combine(Application.persistentDataPath, "ModsSettings", "IMT", "presets.json");

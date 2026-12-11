@@ -436,8 +436,10 @@ namespace IMT.Systems
             if (first >= 0 && hovered >= 0 && first != hovered && first < points.Count && points[first].Edge == points[hovered].Edge)
             {
                 m_Strokes.Clear();
-                MarkingStrokes.GetStrokes(MarkingStrokes.DefaultCrosswalk, points[first].Point, points[hovered].Point, true, m_Strokes);
-                DrawStrokes(buffer, new Color(1f, 1f, 1f, 0.6f));
+                MarkingStrokes.GetStrokes(m_Tool.NewCrosswalk, points[first].Point, points[hovered].Point, true, m_Strokes);
+                Color color = m_Tool.NewCrosswalk.Color;
+                color.a *= 0.6f;
+                DrawStrokes(buffer, color);
             }
         }
 

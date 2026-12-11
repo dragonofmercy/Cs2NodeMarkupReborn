@@ -403,15 +403,10 @@ export const MarkingPanel = () => {
     React.useEffect(() => {
         if (newLine) b.applyTemplate(b.newLineLook(presets.templates, stop));
     }, [newLine, stop]);
-    // A crosswalk drawn with Shift is selected: it takes the default crosswalk template, if there is one.
-    const created = useValue(b.crosswalksCreated$);
-    const seen = React.useRef(created);
+    // New crosswalks, and their preview while Shift is held, take the default crosswalk template: the tool keeps a copy.
     React.useEffect(() => {
-        if (created === seen.current) return;
-        seen.current = created;
-        const t = b.newCrosswalkLook(presets.templates);
-        if (t) b.applyTemplate(t);
-    }, [created]);
+        b.setNewCrosswalk(b.newCrosswalkLook(presets.templates));
+    }, [raw]);
     if (!active) return null;
 
     const save = (p: b.Presets) => b.savePresets(JSON.stringify(p, null, 2));

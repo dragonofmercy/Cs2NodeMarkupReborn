@@ -15,7 +15,6 @@ export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
 export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: from the road end
 export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crosswalks: side lines, space between bands of a double zebra
 export const crosswalk$ = bindValue<boolean>(GROUP, "crosswalk", false); // the selection is a crosswalk
-export const crosswalksCreated$ = bindValue<number>(GROUP, "crosswalksCreated", 0); // bumped once a new crosswalk is selected
 export const crosswalkMode$ = bindValue<boolean>(GROUP, "crosswalkMode", false);
 export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
@@ -35,6 +34,9 @@ export const setDash = (value: number) => trigger(GROUP, "setDash", value);
 export const setGap = (value: number) => trigger(GROUP, "setGap", value);
 export const setOffset = (value: number) => trigger(GROUP, "setOffset", value);
 export const setLineWidth = (value: number) => trigger(GROUP, "setLineWidth", value);
+/** Gives the tool the look of new crosswalks (undefined: the mod's own), parsed by MarkingUISystem.SetNewCrosswalk. */
+export const setNewCrosswalk = (t?: Template) =>
+    trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? 0.3, t.line ?? 0.15].join("|") : "");
 export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
