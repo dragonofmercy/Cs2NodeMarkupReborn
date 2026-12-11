@@ -1,0 +1,43 @@
+# IMT Reborn - Intersection Marking Tool for Cities: Skylines II
+
+[![Donate](https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/dragonofmercy)
+
+Draw your own road markings at intersections: lane lines, stop lines and crosswalks, in the style and colour you want. The markings are saved with the city.
+
+This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cities: Skylines mod by MacSergey, rebuilt for the second game.
+
+![IMT in game](.github/screenshot.jpg)
+
+## Features
+
+- Lines between any two lane borders of an intersection: solid, dashed, double solid, double dashed, solid and dashed.
+- Zebra crosswalks across a road end.
+- Colour, width, dash and gap for each line, and for each segment of a line between two crossings, which can also be hidden.
+- Road points can be dragged along their road end, and their lines follow.
+- Quick colours and style templates, shared by every city.
+- The game's own markings of an intersection (lane lines, crosswalks, stop and yield lines of the roads reaching it) can be hidden so they do not show under yours.
+- Two rendering modes in Options > Intersection Marking Tool: Decal, the default, projects the markings on the road with the game's decal shader; Overlay draws them unlit on top of everything, vehicles included.
+
+Not there yet compared to NodeMarkup: fillers and copy/paste between intersections.
+
+## How to use
+
+Press Ctrl+L or the button at the top left to open the tool, then click an intersection.
+
+- Click two road points with no line between them, set the line up in the panel and press "Create line".
+- Click two markers on an existing line to select the segments between them. A click on a segment selects it alone, a double click selects its whole line. The panel edits the selection, and "Delete line" removes the line when all of it is selected.
+- Hold Shift to show the crosswalk points. Two points of the same road end create or delete a crosswalk.
+- Drag a road point to slide it along its road end. It snaps back near its lane border.
+- The Colors and Styles tabs edit the quick colours and the style templates, stored in `ModsSettings/IMT/presets.json`.
+
+Right click steps back.
+
+## AI disclaimer
+
+This mod is developed with the help of [Claude Code](https://claude.com/claude-code), an AI coding assistant. I decide what gets built and review the changes, and every feature is tested by hand by me before it is released.
+
+## Support
+
+If this mod helps you build better intersections, you can buy me a coffee :)
+
+<a href="https://ko-fi.com/dragonofmercy"><img src="https://cdn.ko-fi.com/cdn/kofi2.png?v=3" alt="Donate" width="160"></a>
