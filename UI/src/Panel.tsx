@@ -142,19 +142,28 @@ const Item = ({ selected, onSelect, children }: { selected: boolean; onSelect: (
     ? <DropdownItem theme={dropdownTheme} className={s.selectItem} value={children} selected={selected} closeOnSelect={true} onChange={onSelect}>{children}</DropdownItem>
     : <Button variant="flat" className={s.selectItem} selected={selected} onSelect={onSelect}>{children}</Button>;
 
-/** The line styles (crosswalks excepted), then the saved templates under a separator. */
-const StyleDropdown = ({ style, templates, onStyle, onTemplate }: { style: number; templates: b.Template[]; onStyle: (style: number) => void; onTemplate?: (t: b.Template) => void }) => {
-    const content: React.ReactNode[] = b.STYLES.map((name, index) => index === b.ZEBRA ? null : (
-        <Item key={"s" + index} selected={style === index} onSelect={() => onStyle(index)}>{name}</Item>
-    ));
-    if (onTemplate && templates.length > 0) {
-        content.push(<div key="sep" className={s.selectSeparator} />);
-        templates.forEach((t, index) => content.push(<Item key={"t" + index} selected={false} onSelect={() => onTemplate(t)}>{t.name}</Item>));
-    }
+/** The line styles, crosswalks excepted. */
+const StyleDropdown = ({ style, onStyle }: { style: number; onStyle: (style: number) => void }) => (
+    <Dropdown theme={dropdownTheme} content={b.STYLES.map((name, index) => index === b.ZEBRA ? null : (
+        <Item key={index} selected={style === index} onSelect={() => onStyle(index)}>{name}</Item>
+    ))}>
+        <DropdownToggle className={s.select}>{b.STYLES[style] ?? ""}</DropdownToggle>
+    </Dropdown>
+);
+
+/** Pick a saved template, then Apply copies its look to the form and the selection. */
+const TemplatePicker = ({ templates }: { templates: b.Template[] }) => {
+    const [current, setCurrent] = React.useState(0);
+    const selected = Math.min(current, templates.length - 1);
     return (
-        <Dropdown theme={dropdownTheme} content={content}>
-            <DropdownToggle className={s.select}>{b.STYLES[style] ?? ""}</DropdownToggle>
-        </Dropdown>
+        <>
+            <Dropdown theme={dropdownTheme} content={templates.map((x, index) => (
+                <Item key={index} selected={index === selected} onSelect={() => setCurrent(index)}>{x.name}</Item>
+            ))}>
+                <DropdownToggle className={s.select}>{templates[selected].name}</DropdownToggle>
+            </Dropdown>
+            <Button variant="flat" className={s.button} onSelect={() => b.applyTemplate(templates[selected])}>Apply</Button>
+        </>
     );
 };
 
@@ -178,7 +187,8 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
         <>
             {(partSelected || newLine) && (
                 <div className={s.section}>
-                    <Row label="Style"><StyleDropdown style={style} templates={presets.templates} onStyle={b.setStyle} onTemplate={b.applyTemplate} /></Row>
+                    {presets.templates.length > 0 && <Row label="Template"><TemplatePicker templates={presets.templates} /></Row>}
+                    <Row label="Style"><StyleDropdown style={style} onStyle={b.setStyle} /></Row>
                     <Row label="Color"><Swatches color={color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <Row label="Width"><Stepper value={width} step={0.05} onChange={b.setWidth} /></Row>
                     {isDashed(style) && <Row label="Dash length"><Stepper value={dash} step={0.25} onChange={b.setDash} /></Row>}
@@ -265,7 +275,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                 {t && (
                     <>
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
-                        <Row label="Style"><StyleDropdown style={t.style} templates={[]} onStyle={(v) => edit({ style: v })} /></Row>
+                        <Row label="Style"><StyleDropdown style={t.style} onStyle={(v) => edit({ style: v })} /></Row>
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
                         <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
                         {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
@@ -294,7 +304,7 @@ export const MarkingPanel = () => {
     const hint = tab === "colors"
         ? "The quick colors of the Marking tab. Add color starts from white. Saved for every city."
         : tab === "styles"
-            ? "Saved styles appear at the bottom of the Style list. Add style starts from the current look. Saved for every city."
+            ? "Saved styles are applied from the Template list of the Marking tab. Add style starts from the current look. Saved for every city."
             : !nodeSelected
                 ? "Click an intersection to mark it."
                 : crosswalkMode
