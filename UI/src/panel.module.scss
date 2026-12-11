@@ -433,15 +433,16 @@ $toggleOn: rgb(46, 102, 181);
     background-color: #2A2F35;
 }
 
-// A 10rem box: the bars sit at whole rem offsets (see StyleIcon), flex centring and margins drew them unevenly.
+// The style's lines: an SVG mask (UI/src/styles) over the template colour, as the game tints its own icons.
 .styleIconLines {
-    position: relative;
-    width: 10rem;
-    height: 10rem;
+    width: 12rem;
+    height: 12rem;
+    mask-size: 100% 100%;
 }
 
-.styleIconBar {
-    position: absolute;
+// Stop lines run across the road.
+.styleIconStop {
+    transform: rotate(90deg);
 }
 
 // Fixed height: the names scroll inside it, the scrollbar track stays visible.

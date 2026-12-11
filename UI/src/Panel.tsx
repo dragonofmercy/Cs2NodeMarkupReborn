@@ -7,6 +7,11 @@ import eyeOff from "./eye-off.svg";
 import trash from "./trash.svg";
 import close from "./close.svg";
 import star from "./star.svg";
+import styleSolid from "./styles/solid.svg";
+import styleDashed from "./styles/dashed.svg";
+import styleDoubleSolid from "./styles/double-solid.svg";
+import styleDoubleDashed from "./styles/double-dashed.svg";
+import styleSolidDashed from "./styles/solid-dashed.svg";
 import s from "./panel.module.scss";
 
 // Game modules outside the modding API, set at registration (see index.tsx); undefined when the game moved them.
@@ -231,33 +236,15 @@ const NameList = ({ names, icons, starred, selected, onSelect, addLabel, onAdd }
     </div>
 );
 
-/** A round badge drawing the style's lines in its colour, like the original's style icons; laid across for stop lines. */
-const StyleIcon = ({ style, color, stop }: { style: number; color: string; stop?: boolean }) => {
-    // Per style, its lines from left to right: true = dashed.
-    const lines = [[false], [true], [false, false], [true, true], [false, true]][style] ?? [false];
-    // Bars in a 10rem box, as [across, along, thickness, length]: lines 2rem thick, dashes 2rem long every 4rem.
-    const bars: number[][] = [];
-    lines.forEach((dashed, index) => {
-        const across = lines.length === 1 ? 4 : 2 + index * 4;
-        if (dashed) [0, 4, 8].forEach((along) => bars.push([across, along, 2, 2]));
-        else bars.push([across, 0, 2, 10]);
-    });
-    return (
-        <div className={s.styleIcon}>
-            <div className={s.styleIconLines}>
-                {bars.map(([across, along, thickness, length], index) => (
-                    <div key={index} className={s.styleIconBar} style={{
-                        backgroundColor: color.substr(0, 7),
-                        left: (stop ? along : across) + "rem",
-                        top: (stop ? across : along) + "rem",
-                        width: (stop ? length : thickness) + "rem",
-                        height: (stop ? thickness : length) + "rem",
-                    }} />
-                ))}
-            </div>
-        </div>
-    );
-};
+// Same order as b.STYLES.
+const STYLE_ICONS = [styleSolid, styleDashed, styleDoubleSolid, styleDoubleDashed, styleSolidDashed];
+
+/** A round badge with the style's lines in its colour, like the original's style icons: the SVG is a mask the colour shows through, turned for stop lines. */
+const StyleIcon = ({ style, color, stop }: { style: number; color: string; stop?: boolean }) => (
+    <div className={s.styleIcon}>
+        <div className={cx(s.styleIconLines, stop && s.styleIconStop)} style={{ backgroundColor: color.substr(0, 7), maskImage: "url(" + (STYLE_ICONS[style] ?? styleSolid) + ")" }} />
+    </div>
+);
 
 const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets) => void }) => {
     const [current, setCurrent] = React.useState(0);
