@@ -417,6 +417,17 @@ $toggleOn: rgb(46, 102, 181);
     height: 400rem;
 }
 
+// A line left of the scrollbar gutter; the game's track has a hashed class, so it is drawn from here.
+.listScroll::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: var(--scrollbarSize);
+    width: 1rem;
+    background-color: $borderDr;
+}
+
 // Under the list frame, as wide as the list.
 .listAdd {
     margin-top: 6rem;
