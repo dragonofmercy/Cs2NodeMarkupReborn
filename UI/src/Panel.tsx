@@ -190,14 +190,6 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const newLine = useValue(b.newLine$);
     const wholeLine = useValue(b.wholeLine$);
     const stop = useValue(b.stopLine$);
-    // As in the original: a new line starts as Dashed (Solid for a stop line), with that style's default template if there is one.
-    React.useEffect(() => {
-        if (!newLine) return;
-        const base = stop ? 0 : 1;
-        const t = b.defaultTemplate(presets.templates, base, stop);
-        if (t) b.applyTemplate(t);
-        else b.setStyle(base);
-    }, [newLine, stop]);
     if (!nodeSelected) return null;
     const templates = b.templatesFor(presets.templates, stop);
     return (
