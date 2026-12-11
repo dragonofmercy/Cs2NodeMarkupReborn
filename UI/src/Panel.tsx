@@ -151,18 +151,19 @@ const StyleDropdown = ({ style, onStyle }: { style: number; onStyle: (style: num
     </Dropdown>
 );
 
-/** Pick a saved template, then Apply copies its look to the form and the selection. */
+/** Pick a saved template (none by default), then Apply copies its look to the form and the selection. */
 const TemplatePicker = ({ templates }: { templates: b.Template[] }) => {
-    const [current, setCurrent] = React.useState(0);
-    const selected = Math.min(current, templates.length - 1);
+    const [current, setCurrent] = React.useState(-1);
+    const t = current < templates.length ? templates[current] : undefined;
     return (
         <>
-            <Dropdown theme={dropdownTheme} content={templates.map((x, index) => (
-                <Item key={index} selected={index === selected} onSelect={() => setCurrent(index)}>{x.name}</Item>
-            ))}>
-                <DropdownToggle className={s.select}>{templates[selected].name}</DropdownToggle>
+            <Dropdown theme={dropdownTheme} content={[
+                <Item key="none" selected={!t} onSelect={() => setCurrent(-1)}>{"\u00A0"}</Item>,
+                ...templates.map((x, index) => <Item key={index} selected={x === t} onSelect={() => setCurrent(index)}>{x.name}</Item>),
+            ]}>
+                <DropdownToggle className={s.select}>{t ? t.name : ""}</DropdownToggle>
             </Dropdown>
-            <Button variant="flat" className={s.button} onSelect={() => b.applyTemplate(templates[selected])}>Apply</Button>
+            <Button variant="flat" className={s.button} disabled={!t} onSelect={() => t && b.applyTemplate(t)}>Apply</Button>
         </>
     );
 };
