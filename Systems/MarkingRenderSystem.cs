@@ -36,6 +36,9 @@ namespace IMT.Systems
         /// <summary>Opacity of hidden parts while editing (overlay, which honours alpha).</summary>
         private const float kHiddenOpacity = 0.15f;
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
+        // Projected overlays are draped over the ground and miss bridge decks: markers sit at their point's height instead, like
+        // the game's own node circles (the points are lifted onto the intersection surface).
+        private const OverlayRenderSystem.StyleFlags kAbsolute = 0;
 
         private static readonly Color s_Point = new Color(1f, 1f, 1f, 0.9f);
         private static readonly Color s_PointHover = new Color(1f, 0.85f, 0.2f, 1f);
@@ -416,7 +419,7 @@ namespace IMT.Systems
                 for (int i = 0; i < anchors.Count; i++)
                 {
                     Color color = i == m_Tool.FirstAnchor || i == m_Tool.NewLineA || i == m_Tool.NewLineB ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
-                    buffer.DrawCircle(color, new Color(color.r, color.g, color.b, 0.25f), 0.12f, kProjected, new float2(0f, 1f), anchors[i].Position, i < points.Count ? 0.9f : 0.6f);
+                    buffer.DrawCircle(color, new Color(color.r, color.g, color.b, 0.25f), 0.12f, kAbsolute, new float2(0f, 1f), anchors[i].Position, i < points.Count ? 0.9f : 0.6f);
                 }
                 if (m_Tool.HasNewLine) DrawPreview(buffer, points[m_Tool.NewLineA], points[m_Tool.NewLineB]);
                 return;
@@ -428,7 +431,7 @@ namespace IMT.Systems
                 MarkingPoint point = points[i].Point;
                 Color color = s_CrosswalkColors[points[i].Index % s_CrosswalkColors.Length];
                 Color fill = i == m_Tool.FirstPoint || i == m_Tool.HoveredPoint ? color : new Color(color.r, color.g, color.b, 0.15f);
-                buffer.DrawLine(color, fill, 0.15f, kProjected, MarkingToolSystem.CrosswalkPill(point), 0.6f, new float2(1f, 1f));
+                buffer.DrawLine(color, fill, 0.15f, kAbsolute, MarkingToolSystem.CrosswalkPill(point), 0.6f, new float2(1f, 1f));
             }
 
             // Preview of the crosswalk the next click would toggle.
