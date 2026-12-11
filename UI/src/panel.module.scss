@@ -367,13 +367,17 @@ $toggleOn: rgb(46, 102, 181);
     border: 1rem solid rgba(0, 0, 0, 0.5);
 }
 
-// ---- List (Styles tab, left column) -------------------------------------
-// shortcut: no scrolling, the list grows with the styles; add overflow-y once someone keeps dozens of them.
-.list {
+// ---- List (Colors and Styles tabs, left column) --------------------------
+.listColumn {
     width: 170rem;
     display: flex;
     flex-direction: column;
     margin-right: 10rem;
+}
+
+.list {
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
     background-color: $fieldBg;
     border: 1rem solid $fieldBorder;
@@ -403,10 +407,15 @@ $toggleOn: rgb(46, 102, 181);
     font-size: 12rem;
 }
 
+// The names scroll past this height; the scrollbar track stays visible.
+.listScroll {
+    max-height: 700rem;
+}
+
+// Under the list frame, as wide as the list.
 .listAdd {
     margin-top: 6rem;
-    padding: 4rem 10rem;
-    font-size: 12rem;
+    margin-left: 0;
 }
 
 // ---- Styles tab: list on the left, form on the right ----------------------

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useValue } from "cs2/api";
-import { Button, Dropdown, DropdownToggle, FloatingButton, Tooltip } from "cs2/ui";
+import { Button, Dropdown, DropdownToggle, FloatingButton, Scrollable, Tooltip } from "cs2/ui";
 import * as b from "./bindings";
 import icon from "./icon.svg";
 import eyeOff from "./eye-off.svg";
@@ -210,6 +210,22 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     );
 };
 
+/** The left column of the Colors and Styles tabs: names in a scrolling frame, then the add button. */
+const NameList = ({ names, selected, onSelect, addLabel, onAdd }: { names: string[]; selected: number; onSelect: (index: number) => void; addLabel: string; onAdd: () => void }) => (
+    <div className={s.listColumn}>
+        <div className={s.list}>
+            <Scrollable vertical trackVisibility="always" className={s.listScroll}>
+                {names.map((name, index) => (
+                    <div key={index} className={cx(s.listItem, index === selected && s.listItemActive)}>
+                        <div className={s.listItemName} onClick={() => onSelect(index)}>{name}</div>
+                    </div>
+                ))}
+            </Scrollable>
+        </div>
+        <Button variant="flat" className={cx(s.button, s.listAdd)} onSelect={onAdd}>{addLabel}</Button>
+    </div>
+);
+
 const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets) => void }) => {
     const [current, setCurrent] = React.useState(0);
     const colors = presets.colors;
@@ -223,14 +239,7 @@ const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     };
     return (
         <div className={s.master}>
-            <div className={s.list}>
-                {colors.map((x, index) => (
-                    <div key={index} className={cx(s.listItem, index === selected && s.listItemActive)}>
-                        <div className={s.listItemName} onClick={() => setCurrent(index)}>{x.name}</div>
-                    </div>
-                ))}
-                <Button variant="flat" className={s.listAdd} onSelect={add}>+ Add color</Button>
-            </div>
+            <NameList names={colors.map((x) => x.name)} selected={selected} onSelect={setCurrent} addLabel="+ Add color" onAdd={add} />
             <div className={s.detail}>
                 {c && (
                     <>
@@ -264,14 +273,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     const remove = (index: number) => setTemplates(templates.filter((_, i) => i !== index));
     return (
         <div className={s.master}>
-            <div className={s.list}>
-                {templates.map((x, index) => (
-                    <div key={index} className={cx(s.listItem, index === selected && s.listItemActive)}>
-                        <div className={s.listItemName} onClick={() => setCurrent(index)}>{x.name}</div>
-                    </div>
-                ))}
-                <Button variant="flat" className={s.listAdd} onSelect={add}>+ Add style</Button>
-            </div>
+            <NameList names={templates.map((x) => x.name)} selected={selected} onSelect={setCurrent} addLabel="+ Add style" onAdd={add} />
             <div className={s.detail}>
                 {t && (
                     <>
