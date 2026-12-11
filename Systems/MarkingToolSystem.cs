@@ -75,7 +75,8 @@ namespace IMT.Systems
         public bool HasSelection => SelectedParts.Count > 0;
         public bool SelectionIsWholeLine => HasSelection && m_SelRange.x <= 1e-3f && m_SelRange.y >= 1f - 1e-3f;
         /// <summary>The selection or the pending new line joins two points of one road end: a stop line (its own templates).</summary>
-        public bool IsStopLine => HasSelection ? m_SelEdgeA == m_SelEdgeB : HasNewLine && Points[NewLineA].Edge == Points[NewLineB].Edge;
+        public bool IsStopLine => HasSelection ? m_SelEdgeA == m_SelEdgeB
+            : HasNewLine && NewLineA < Points.Count && NewLineB < Points.Count && Points[NewLineA].Edge == Points[NewLineB].Edge;
         /// <summary>Look shown in the panel: the selected part closest to the start of the range.</summary>
         public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : default;
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
