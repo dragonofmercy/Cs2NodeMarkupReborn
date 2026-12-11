@@ -17,15 +17,6 @@ using UnityEngine.Scripting;
 
 namespace IMT.Systems
 {
-    /// <summary>How markings are drawn (Options > Intersection Marking Tool).</summary>
-    public enum RenderMode
-    {
-        /// <summary>The game's tool overlay: always visible, unlit, drawn over vehicles.</summary>
-        Overlay = 2,
-        /// <summary>Boxes drawn with the game's decal shader: projected on the road like vanilla markings (default). 0 was Paint, now Decal.</summary>
-        Decal = 1,
-    }
-
     /// <summary>
     /// Draws every marking near the camera, plus the tool's points and preview (always through the overlay).
     /// Decal boxes are cached per intersection and rebuilt only when its lines or its roads change.
@@ -167,7 +158,7 @@ namespace IMT.Systems
             Camera camera = Camera.main;
             if (camera == null) return;
             float3 cameraPosition = camera.transform.position;
-            Material material = Mod.Setting != null && Mod.Setting.RenderMode != RenderMode.Overlay ? GetMaterial() : null;
+            Material material = GetMaterial(); // null when the decal shader is missing: overlay fallback
 
             foreach (NodeDecals meshes in m_Cache.Values) meshes.Seen = false;
 

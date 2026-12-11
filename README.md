@@ -16,7 +16,7 @@ This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cit
 - Road points can be dragged along their road end, and their lines follow.
 - Quick colours and style templates, shared by every city.
 - The game's own markings of an intersection (lane lines, crosswalks, stop and yield lines of the roads reaching it) can be hidden so they do not show under yours.
-- Two rendering modes in Options > Intersection Marking Tool: Decal, the default, projects the markings on the road with the game's decal shader; Overlay draws them unlit on top of everything, vehicles included.
+- Markings are decals, projected on the road with the game's decal shader like its own markings, under vehicles.
 
 Not there yet compared to NodeMarkup: fillers and copy/paste between intersections.
 
