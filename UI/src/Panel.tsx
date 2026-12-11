@@ -231,17 +231,29 @@ const NameList = ({ names, icons, starred, selected, onSelect, addLabel, onAdd }
     </div>
 );
 
-/** A round badge drawing the style's lines in its colour, like the original's style icons; turned across for stop lines. */
+/** A round badge drawing the style's lines in its colour, like the original's style icons; laid across for stop lines. */
 const StyleIcon = ({ style, color, stop }: { style: number; color: string; stop?: boolean }) => {
     // Per style, its lines from left to right: true = dashed.
     const lines = [[false], [true], [false, false], [true, true], [false, true]][style] ?? [false];
-    const fill = { backgroundColor: color.substr(0, 7) };
+    // Bars in a 10rem box, as [across, along, thickness, length]: lines 2rem thick, dashes 2rem long every 4rem.
+    const bars: number[][] = [];
+    lines.forEach((dashed, index) => {
+        const across = lines.length === 1 ? 4 : 2 + index * 4;
+        if (dashed) [0, 4, 8].forEach((along) => bars.push([across, along, 2, 2]));
+        else bars.push([across, 0, 2, 10]);
+    });
     return (
         <div className={s.styleIcon}>
-            <div className={cx(s.styleIconLines, stop && s.styleIconStop)}>
-                {lines.map((dashed, index) => dashed
-                    ? <div key={index} className={s.styleIconDashed}><div className={s.styleIconDash} style={fill} /><div className={s.styleIconDash} style={fill} /><div className={s.styleIconDash} style={fill} /></div>
-                    : <div key={index} className={s.styleIconSolid} style={fill} />)}
+            <div className={s.styleIconLines}>
+                {bars.map(([across, along, thickness, length], index) => (
+                    <div key={index} className={s.styleIconBar} style={{
+                        backgroundColor: color.substr(0, 7),
+                        left: (stop ? along : across) + "rem",
+                        top: (stop ? across : along) + "rem",
+                        width: (stop ? length : thickness) + "rem",
+                        height: (stop ? thickness : length) + "rem",
+                    }} />
+                ))}
             </div>
         </div>
     );

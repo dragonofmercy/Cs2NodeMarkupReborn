@@ -433,50 +433,15 @@ $toggleOn: rgb(46, 102, 181);
     background-color: #2A2F35;
 }
 
+// A 10rem box: the bars sit at whole rem offsets (see StyleIcon), flex centring and margins drew them unevenly.
 .styleIconLines {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-}
-
-.styleIconSolid {
-    width: 2rem;
-    height: 10rem;
-    margin: 0 1rem;
-}
-
-.styleIconDashed {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    margin: 0 1rem;
-}
-
-.styleIconDash {
-    width: 2rem;
-    height: 2rem;
-    margin: 1rem 0;
-}
-
-// Stop lines run across the road: the same lines laid flat (not rotated, which shifts them off centre).
-.styleIconStop {
-    flex-direction: column;
-}
-
-.styleIconStop .styleIconSolid {
+    position: relative;
     width: 10rem;
-    height: 2rem;
-    margin: 1rem 0;
+    height: 10rem;
 }
 
-.styleIconStop .styleIconDashed {
-    flex-direction: row;
-    margin: 1rem 0;
-}
-
-.styleIconStop .styleIconDash {
-    margin: 0 1rem;
+.styleIconBar {
+    position: absolute;
 }
 
 // Fixed height: the names scroll inside it, the scrollbar track stays visible.
