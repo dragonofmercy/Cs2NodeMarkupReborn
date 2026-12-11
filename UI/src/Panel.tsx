@@ -190,6 +190,10 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const newLine = useValue(b.newLine$);
     const wholeLine = useValue(b.wholeLine$);
     const stop = useValue(b.stopLine$);
+    // Each new pair of points (newLine drops back to false between two pairs) starts from the new line look.
+    React.useEffect(() => {
+        if (newLine) b.applyTemplate(b.newLineLook(presets.templates, stop));
+    }, [newLine, stop]);
     if (!nodeSelected) return null;
     const templates = b.templatesFor(presets.templates, stop);
     return (

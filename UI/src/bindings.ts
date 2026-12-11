@@ -55,6 +55,17 @@ export const templatesFor = (templates: Template[], stop: boolean) => templates.
 /** The template marked as the default of a style in a group, if any. */
 export const defaultTemplate = (templates: Template[], style: number, stop: boolean) => templates.find((t) => t.isDefault && t.style === style && !!t.stop === stop);
 
+/**
+ * The look a new line starts with, as in the original: Dashed (Solid for a stop line) from its default template;
+ * else the first default template of its group; else white, 0.20 wide (0.40 for a stop line).
+ */
+export const newLineLook = (templates: Template[], stop: boolean): Template => {
+    const base = stop ? 0 : 1;
+    return defaultTemplate(templates, base, stop)
+        ?? templates.find((t) => t.isDefault && !!t.stop === stop)
+        ?? { name: "", style: base, color: "#FFFFFFE6", width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5, stop };
+};
+
 export interface NamedColor {
     name: string;
     color: string; // #RRGGBBAA
