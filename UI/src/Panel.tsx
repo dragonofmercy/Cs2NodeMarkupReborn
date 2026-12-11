@@ -189,7 +189,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
             {(partSelected || newLine) && (
                 <div className={s.section}>
                     {presets.templates.length > 0 && <Row label="Template"><TemplatePicker templates={presets.templates} /></Row>}
-                    <Row label="Style"><StyleDropdown style={style} onStyle={b.setStyle} /></Row>
+                    <Row label="Style"><StyleDropdown style={style} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v); if (t) b.applyTemplate(t); else b.setStyle(v); }} /></Row>
                     <Row label="Color"><Swatches color={color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <Row label="Width"><Stepper value={width} step={0.05} onChange={b.setWidth} /></Row>
                     {isDashed(style) && <Row label="Dash length"><Stepper value={dash} step={0.25} onChange={b.setDash} /></Row>}
@@ -264,7 +264,11 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     const setTemplates = (next: b.Template[]) => save({ ...presets, templates: next });
     const selected = Math.min(current, templates.length - 1);
     const t = selected >= 0 ? templates[selected] : undefined;
-    const edit = (change: Partial<b.Template>) => setTemplates(templates.map((x, i) => i === selected ? { ...x, ...change } : x));
+    const edit = (change: Partial<b.Template>) => {
+        const next = { ...templates[selected], ...change };
+        // One default per style: this one takes over from any other default of its style.
+        setTemplates(templates.map((x, i) => i === selected ? next : next.isDefault && x.style === next.style ? { ...x, isDefault: false } : x));
+    };
     const add = () => {
         // A new template starts from the look shown in the Marking tab.
         setTemplates([...templates, { name: "Style " + (templates.length + 1), style, color, width, dash, gap }]);
@@ -273,7 +277,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     const remove = (index: number) => setTemplates(templates.filter((_, i) => i !== index));
     return (
         <div className={s.master}>
-            <NameList names={templates.map((x) => x.name)} selected={selected} onSelect={setCurrent} addLabel="+ Add style" onAdd={add} />
+            <NameList names={templates.map((x) => x.isDefault ? x.name + " (default)" : x.name)} selected={selected} onSelect={setCurrent} addLabel="+ Add style" onAdd={add} />
             <div className={s.detail}>
                 {t && (
                     <>
@@ -283,6 +287,12 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
                         {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
                         {isDashed(t.style) && <Row label="Space length"><Stepper value={t.gap} step={0.25} onChange={(v) => edit({ gap: Math.max(0.1, v) })} /></Row>}
+                        <Row label="Default">
+                            <div className={s.toggle}>
+                                <Button variant="flat" className={cx(s.toggleOption, t.isDefault && s.toggleOptionActive)} onSelect={() => edit({ isDefault: true })}>Yes</Button>
+                                <Button variant="flat" className={cx(s.toggleOption, !t.isDefault && s.toggleOptionActive)} onSelect={() => edit({ isDefault: false })}>No</Button>
+                            </div>
+                        </Row>
                         <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => remove(selected)}>Remove</Button></Row>
                     </>
                 )}
@@ -307,7 +317,7 @@ export const MarkingPanel = () => {
     const hint = tab === "colors"
         ? "The quick colors of the Marking tab. Add color starts from white. Saved for every city."
         : tab === "styles"
-            ? "Saved styles are applied from the Template list of the Marking tab. Add style starts from the current look. Saved for every city."
+            ? "Saved styles are applied from the Template list of the Marking tab. Add style starts from the current look. A default style is applied whole when its style is picked in the Marking tab. Saved for every city."
             : !nodeSelected
                 ? "Click an intersection to mark it."
                 : crosswalkMode

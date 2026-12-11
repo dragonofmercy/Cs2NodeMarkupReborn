@@ -44,7 +44,11 @@ export interface Template {
     width: number;
     dash: number;
     gap: number;
+    isDefault?: boolean; // picking this style in the Marking tab applies the whole template
 }
+
+/** The template marked as the default of a style, if any. */
+export const defaultTemplate = (templates: Template[], style: number) => templates.find((t) => t.isDefault && t.style === style);
 
 export interface NamedColor {
     name: string;
