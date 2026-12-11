@@ -15,7 +15,6 @@ export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
 export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: from the road end
 export const offsetAfter$ = bindValue<number>(GROUP, "offsetAfter", 0.3); // crosswalks: space left before the lines leaving them
 export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crosswalks: side lines, space between bands of a double zebra
-export const crosswalk$ = bindValue<boolean>(GROUP, "crosswalk", false); // the selection is a crosswalk
 export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side
 export const crosswalkMode$ = bindValue<boolean>(GROUP, "crosswalkMode", false);
 export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
@@ -40,7 +39,7 @@ export const setOffsetAfter = (value: number) => trigger(GROUP, "setOffsetAfter"
 export const setInvert = (invert: boolean) => trigger(GROUP, "setInvert", invert);
 /** Gives the tool the look of new crosswalks (undefined: the mod's own), parsed by MarkingUISystem.SetNewCrosswalk. */
 export const setNewCrosswalk = (t?: Template) =>
-    trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? 0.3, t.line ?? 0.15, t.after ?? 0.3].join("|") : "");
+    trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? CROSSWALK.offset, t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after].join("|") : "");
 export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
@@ -52,6 +51,9 @@ export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Soli
 export const ZEBRA = 5;
 export const SOLID_DASHED = 4;
 export const isCrosswalk = (style: number) => style >= ZEBRA;
+
+/** A new crosswalk's look, as MarkingStrokes.DefaultCrosswalk. */
+export const CROSSWALK = { style: ZEBRA, width: 2, dash: 0.4, gap: 0.6, offset: 0.3, line: 0.15, after: 0.3 };
 
 export type Field = "width" | "dash" | "gap" | "offset" | "line" | "after";
 

@@ -220,14 +220,17 @@ const StyleFields = ({ style, values, onChange }: { style: number; values: Recor
     </>
 );
 
+/** A two-way switch: the first label is the "true" side. */
+const Switch = ({ value, labels, onChange }: { value: boolean; labels: [string, string]; onChange: (value: boolean) => void }) => (
+    <div className={s.toggle}>
+        <Button variant="flat" className={cx(s.toggleOption, value && s.toggleOptionActive)} onSelect={() => onChange(true)}>{labels[0]}</Button>
+        <Button variant="flat" className={cx(s.toggleOption, !value && s.toggleOptionActive)} onSelect={() => onChange(false)}>{labels[1]}</Button>
+    </div>
+);
+
 /** Solid + dashed only: which side the dashed line is on. */
 const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean; onInvert: (invert: boolean) => void }) => style !== b.SOLID_DASHED ? null : (
-    <Row label="Invert">
-        <div className={s.toggle}>
-            <Button variant="flat" className={cx(s.toggleOption, !invert && s.toggleOptionActive)} onSelect={() => onInvert(false)}>No</Button>
-            <Button variant="flat" className={cx(s.toggleOption, invert && s.toggleOptionActive)} onSelect={() => onInvert(true)}>Yes</Button>
-        </div>
-    </Row>
+    <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 
 const SETTERS: Record<b.Field, (value: number) => void> = { width: b.setWidth, dash: b.setDash, gap: b.setGap, offset: b.setOffset, line: b.setLineWidth, after: b.setOffsetAfter };
@@ -255,7 +258,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const newLine = useValue(b.newLine$);
     const wholeLine = useValue(b.wholeLine$);
     const stop = useValue(b.stopLine$);
-    const crosswalk = useValue(b.crosswalk$);
+    const crosswalk = b.isCrosswalk(look.style);
     if (!nodeSelected) return null;
     const group: b.Group = crosswalk ? "crosswalk" : stop ? "stop" : "line";
     const templates = b.templatesFor(presets.templates, group);
@@ -270,10 +273,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
                     {partSelected && !crosswalk && (
                         <Row label="Visibility">
-                            <div className={s.toggle}>
-                                <Button variant="flat" className={cx(s.toggleOption, !partHidden && s.toggleOptionActive)} onSelect={() => b.setPartHidden(false)}>Visible</Button>
-                                <Button variant="flat" className={cx(s.toggleOption, partHidden && s.toggleOptionActive)} onSelect={() => b.setPartHidden(true)}>Hidden</Button>
-                            </div>
+                            <Switch value={!partHidden} labels={["Visible", "Hidden"]} onChange={(visible) => b.setPartHidden(!visible)} />
                         </Row>
                     )}
                     {newLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.createLine}>Create line</Button></Row>}
@@ -359,7 +359,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     // Changing group starts from that group's base look: line styles and crosswalk styles do not mix.
     const setGroup = (t: b.Template, group: b.Group) => {
         if (group === b.groupOf(t)) return;
-        if (group === "crosswalk") edit({ stop: false, style: b.ZEBRA, width: 2, dash: 0.4, gap: 0.6, offset: 0.3, line: 0.15, after: 0.3, isDefault: false });
+        if (group === "crosswalk") edit({ ...b.CROSSWALK, stop: false, isDefault: false });
         else if (b.isCrosswalk(t.style)) edit({ stop: group === "stop", style: group === "stop" ? 0 : 1, width: group === "stop" ? 0.4 : 0.2, dash: 1.5, gap: 1.5, isDefault: false });
         else edit({ stop: group === "stop" });
     };
@@ -385,13 +385,10 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
                         <Row label="Style"><StyleDropdown style={t.style} crosswalk={b.isCrosswalk(t.style)} onStyle={(v) => edit({ style: v })} /></Row>
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
-                        <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? 0.3, line: t.line ?? 0.15, after: t.after ?? 0.3 }} onChange={(field, v) => edit({ [field]: v })} />
+                        <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? b.CROSSWALK.offset, line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
                         <Row label="Default">
-                            <div className={s.toggle}>
-                                <Button variant="flat" className={cx(s.toggleOption, t.isDefault && s.toggleOptionActive)} onSelect={() => edit({ isDefault: true })}>Yes</Button>
-                                <Button variant="flat" className={cx(s.toggleOption, !t.isDefault && s.toggleOptionActive)} onSelect={() => edit({ isDefault: false })}>No</Button>
-                            </div>
+                            <Switch value={!!t.isDefault} labels={["Yes", "No"]} onChange={(isDefault) => edit({ isDefault })} />
                         </Row>
                         <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => remove(selected)}>Remove</Button></Row>
                     </>

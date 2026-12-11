@@ -58,9 +58,6 @@ namespace IMT.Systems
         public float Width = 0.15f;
         public float Dash = 1.5f;
         public float Gap = 1.5f;
-        public float Offset = MarkingStrokes.kCrosswalkOffset;
-        public float LineWidth = 0.15f;
-        public float OffsetAfter = MarkingStrokes.kCrosswalkOffset;
         public bool Invert;
         /// <summary>Look of the next crosswalk (preview and creation): the default crosswalk template, set by the panel.</summary>
         public LineLook NewCrosswalk = MarkingStrokes.DefaultCrosswalk;
@@ -69,6 +66,8 @@ namespace IMT.Systems
         public Entity HoveredNode { get; private set; }
         /// <summary>Points of the selected intersection, refreshed every frame while the tool runs.</summary>
         public readonly List<NodePoint> Points = new List<NodePoint>();
+        /// <summary>Road surface of the selected intersection, refreshed with <see cref="Points"/> (which are lifted onto it).</summary>
+        public readonly MarkingSurface Surface = new MarkingSurface();
         public int HoveredPoint { get; private set; } = -1;
         public int FirstPoint { get; private set; } = -1;
         /// <summary>Layout of the selected intersection, refreshed every frame like <see cref="Points"/>.</summary>
@@ -262,7 +261,8 @@ namespace IMT.Systems
             Parts.Clear();
             SelectedParts.Clear(); // indices into Parts: never left stale if this update throws
             Anchors.Clear();
-            if (SelectedNode != Entity.Null) MarkingPoints.GetNodePoints(EntityManager, SelectedNode, Points);
+            Surface.Clear();
+            if (SelectedNode != Entity.Null) MarkingPoints.GetNodePoints(EntityManager, SelectedNode, Points, Surface);
             if (FirstPoint >= Points.Count) FirstPoint = -1;
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode))
             {

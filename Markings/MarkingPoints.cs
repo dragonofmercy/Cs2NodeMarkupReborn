@@ -110,13 +110,14 @@ namespace IMT.Markings
         private const float kSnapDistance = 0.5f;
 
         /// <summary>
-        /// All points of an intersection, grouped by edge in the order of the node's connected edges, lifted onto its road surface:
-        /// the road end curves do not follow the asphalt of a sloped intersection, and the tool's markers would sink under it.
+        /// All points of an intersection, grouped by edge in the order of the node's connected edges. With a surface, it is filled
+        /// with the node's road surface and the points are lifted onto it: the road end curves do not follow the asphalt of a
+        /// sloped intersection, and the tool's markers would sink under it (decals lift their own ribbons).
         /// </summary>
-        public static void GetNodePoints(EntityManager em, Entity node, List<NodePoint> result)
+        public static void GetNodePoints(EntityManager em, Entity node, List<NodePoint> result, MarkingSurface lift = null)
         {
             if (!em.HasBuffer<ConnectedEdge>(node)) return;
-            GetSurface(em, node, s_Surface);
+            if (lift != null) GetSurface(em, node, lift);
             bool hasOffsets = em.HasBuffer<MarkingPointOffset>(node);
             DynamicBuffer<MarkingPointOffset> offsets = hasOffsets ? em.GetBuffer<MarkingPointOffset>(node, true) : default;
             DynamicBuffer<ConnectedEdge> edges = em.GetBuffer<ConnectedEdge>(node, true);
@@ -137,14 +138,14 @@ namespace IMT.Markings
                     {
                         if (offsets[k].m_Edge == edge && offsets[k].m_Index == j) offset = math.clamp(offsets[k].m_Offset, limits.x, limits.y);
                     }
-                    point.Position = s_Surface.Snap(point.Position + across * offset);
+                    point.Position += across * offset;
+                    if (lift != null) point.Position = lift.Snap(point.Position);
                     result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Limits = limits });
                 }
             }
         }
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
-        private static readonly MarkingSurface s_Surface = new MarkingSurface();
 
         /// <summary>
         /// Fills <paramref name="surface"/> with the road surface of the intersection: the strips each road end adds to the node, cut and

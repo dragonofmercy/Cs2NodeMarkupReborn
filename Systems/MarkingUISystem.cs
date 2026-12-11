@@ -32,7 +32,6 @@ namespace IMT.Systems
         private ValueBinding<float> m_Offset;
         private ValueBinding<float> m_LineWidth;
         private ValueBinding<float> m_OffsetAfter;
-        private ValueBinding<bool> m_Crosswalk;
         private ValueBinding<bool> m_Invert;
         private ValueBinding<bool> m_PartSelected;
         private ValueBinding<bool> m_PartHidden;
@@ -61,10 +60,11 @@ namespace IMT.Systems
             AddBinding(m_Width = new ValueBinding<float>(kGroup, "width", m_Tool.Width));
             AddBinding(m_Dash = new ValueBinding<float>(kGroup, "dash", m_Tool.Dash));
             AddBinding(m_Gap = new ValueBinding<float>(kGroup, "gap", m_Tool.Gap));
-            AddBinding(m_Offset = new ValueBinding<float>(kGroup, "offset", m_Tool.Offset));
-            AddBinding(m_LineWidth = new ValueBinding<float>(kGroup, "lineWidth", m_Tool.LineWidth));
-            AddBinding(m_OffsetAfter = new ValueBinding<float>(kGroup, "offsetAfter", m_Tool.OffsetAfter));
-            AddBinding(m_Crosswalk = new ValueBinding<bool>(kGroup, "crosswalk", false));
+            // Crosswalk settings: only a selected crosswalk has them.
+            LineLook crosswalk = MarkingStrokes.DefaultCrosswalk;
+            AddBinding(m_Offset = new ValueBinding<float>(kGroup, "offset", crosswalk.Offset));
+            AddBinding(m_LineWidth = new ValueBinding<float>(kGroup, "lineWidth", crosswalk.LineWidth));
+            AddBinding(m_OffsetAfter = new ValueBinding<float>(kGroup, "offsetAfter", crosswalk.OffsetAfter));
             AddBinding(m_Invert = new ValueBinding<bool>(kGroup, "invert", false));
 
             AddBinding(m_PartSelected = new ValueBinding<bool>(kGroup, "partSelected", false));
@@ -123,10 +123,10 @@ namespace IMT.Systems
             m_Width.Update(part ? look.Width : m_Tool.Width);
             m_Dash.Update(part ? look.Dash : m_Tool.Dash);
             m_Gap.Update(part ? look.Gap : m_Tool.Gap);
-            m_Offset.Update(part ? look.Offset : m_Tool.Offset);
-            m_LineWidth.Update(part ? look.LineWidth : m_Tool.LineWidth);
-            m_OffsetAfter.Update(part ? look.OffsetAfter : m_Tool.OffsetAfter);
-            m_Crosswalk.Update(m_Tool.SelectionIsCrosswalk);
+            LineLook crosswalk = part ? look : MarkingStrokes.DefaultCrosswalk;
+            m_Offset.Update(crosswalk.Offset);
+            m_LineWidth.Update(crosswalk.LineWidth);
+            m_OffsetAfter.Update(crosswalk.OffsetAfter);
             m_Invert.Update(part ? look.Invert : m_Tool.Invert);
         }
 
@@ -186,23 +186,10 @@ namespace IMT.Systems
             if (!EditPart(l => { l.Gap = gap; return l; })) m_Tool.Gap = gap;
         }
 
-        private void SetOffset(double value)
-        {
-            float offset = math.clamp((float)value, 0f, 10f);
-            if (!EditPart(l => { l.Offset = offset; return l; })) m_Tool.Offset = offset;
-        }
-
-        private void SetOffsetAfter(double value)
-        {
-            float offset = math.clamp((float)value, 0f, 10f);
-            if (!EditPart(l => { l.OffsetAfter = offset; return l; })) m_Tool.OffsetAfter = offset;
-        }
-
-        private void SetLineWidth(double value)
-        {
-            float width = math.clamp((float)value, 0.05f, 10f);
-            if (!EditPart(l => { l.LineWidth = width; return l; })) m_Tool.LineWidth = width;
-        }
+        // Crosswalk settings edit the selected crosswalk only.
+        private void SetOffset(double value) => EditPart(l => { l.Offset = math.clamp((float)value, 0f, 10f); return l; });
+        private void SetOffsetAfter(double value) => EditPart(l => { l.OffsetAfter = math.clamp((float)value, 0f, 10f); return l; });
+        private void SetLineWidth(double value) => EditPart(l => { l.LineWidth = math.clamp((float)value, 0.05f, 10f); return l; });
 
         /// <summary>
         /// The default crosswalk template as "style|#RRGGBBAA|width|dash|gap|offset|line|after" (bindings.ts setNewCrosswalk), "" for none:
