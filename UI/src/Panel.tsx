@@ -239,10 +239,10 @@ const NameList = ({ names, icons, starred, selected, onSelect, addLabel, onAdd }
 // Same order as b.STYLES.
 const STYLE_ICONS = [styleSolid, styleDashed, styleDoubleSolid, styleDoubleDashed, styleSolidDashed];
 
-/** A round badge with the style's lines in its colour, like the original's style icons: the SVG is a mask the colour shows through, turned for stop lines. */
+/** A round badge with the style's lines in its colour, like the original's style icons: the SVG (stop line, upright) is a mask the colour shows through, turned for other lines. */
 const StyleIcon = ({ style, color, stop }: { style: number; color: string; stop?: boolean }) => (
     <div className={s.styleIcon}>
-        <div className={cx(s.styleIconLines, stop && s.styleIconStop)} style={{ backgroundColor: color.substr(0, 7), maskImage: "url(" + (STYLE_ICONS[style] ?? styleSolid) + ")" }} />
+        <div className={cx(s.styleIconLines, !stop && s.styleIconTurned)} style={{ backgroundColor: color.substr(0, 7), maskImage: "url(" + (STYLE_ICONS[style] ?? styleSolid) + ")" }} />
     </div>
 );
 
@@ -378,6 +378,8 @@ export const MarkingPanel = () => {
             {tab === "colors" && <ColorsTab presets={presets} save={save} />}
             {tab === "styles" && <StylesTab presets={presets} save={save} />}
             <div className={s.hint}>{hint}</div>
+            {/* Loads the style masks up front: a mask still loading shows its badge as a plain square. */}
+            {STYLE_ICONS.map((src) => <img key={src} src={src} className={s.preload} />)}
         </div>
     );
 };
