@@ -421,8 +421,8 @@ $toggleOn: rgb(46, 102, 181);
 
 // Style badge: a dark disc with a white ring, the style's lines inside.
 .styleIcon {
-    width: 22rem;
-    height: 22rem;
+    width: 18rem;
+    height: 18rem;
     margin-right: 6rem;
     display: flex;
     flex-direction: row;
@@ -437,29 +437,46 @@ $toggleOn: rgb(46, 102, 181);
     display: flex;
     flex-direction: row;
     align-items: center;
-}
-
-// Stop lines run across the road: the same lines, turned.
-.styleIconStop {
-    transform: rotate(90deg);
+    justify-content: center;
 }
 
 .styleIconSolid {
-    width: 3rem;
-    height: 12rem;
+    width: 2rem;
+    height: 10rem;
     margin: 0 1rem;
 }
 
 .styleIconDashed {
     display: flex;
     flex-direction: column;
+    align-items: center;
     margin: 0 1rem;
 }
 
 .styleIconDash {
-    width: 3rem;
-    height: 3rem;
+    width: 2rem;
+    height: 2rem;
     margin: 1rem 0;
+}
+
+// Stop lines run across the road: the same lines laid flat (not rotated, which shifts them off centre).
+.styleIconStop {
+    flex-direction: column;
+}
+
+.styleIconStop .styleIconSolid {
+    width: 10rem;
+    height: 2rem;
+    margin: 1rem 0;
+}
+
+.styleIconStop .styleIconDashed {
+    flex-direction: row;
+    margin: 1rem 0;
+}
+
+.styleIconStop .styleIconDash {
+    margin: 0 1rem;
 }
 
 // Fixed height: the names scroll inside it, the scrollbar track stays visible.
