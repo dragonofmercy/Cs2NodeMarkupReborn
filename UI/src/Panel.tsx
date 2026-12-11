@@ -6,6 +6,7 @@ import icon from "./icon.svg";
 import eyeOff from "./eye-off.svg";
 import trash from "./trash.svg";
 import close from "./close.svg";
+import star from "./star.svg";
 import s from "./panel.module.scss";
 
 // Game modules outside the modding API, set at registration (see index.tsx); undefined when the game moved them.
@@ -213,13 +214,15 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
 };
 
 /** The left column of the Colors and Styles tabs: names in a scrolling frame, then the add button. */
-const NameList = ({ names, selected, onSelect, addLabel, onAdd }: { names: string[]; selected: number; onSelect: (index: number) => void; addLabel: string; onAdd: () => void }) => (
+const NameList = ({ names, icons, starred, selected, onSelect, addLabel, onAdd }: { names: string[]; icons?: React.ReactNode[]; starred?: boolean[]; selected: number; onSelect: (index: number) => void; addLabel: string; onAdd: () => void }) => (
     <div className={s.listColumn}>
         <div className={s.list}>
             <Scrollable vertical trackVisibility="always" className={s.listScroll}>
                 {names.map((name, index) => (
-                    <div key={index} className={cx(s.listItem, index === selected && s.listItemActive)}>
-                        <div className={s.listItemName} onClick={() => onSelect(index)}>{name}</div>
+                    <div key={index} className={cx(s.listItem, index === selected && s.listItemActive)} onClick={() => onSelect(index)}>
+                        {icons?.[index]}
+                        <div className={s.listItemName}>{name}</div>
+                        {starred?.[index] && <img className={s.listItemStar} src={star} />}
                     </div>
                 ))}
             </Scrollable>
@@ -227,6 +230,22 @@ const NameList = ({ names, selected, onSelect, addLabel, onAdd }: { names: strin
         <Button variant="flat" className={cx(s.button, s.listAdd)} onSelect={onAdd}>{addLabel}</Button>
     </div>
 );
+
+/** A round badge drawing the style's lines in its colour, like the original's style icons; turned across for stop lines. */
+const StyleIcon = ({ style, color, stop }: { style: number; color: string; stop?: boolean }) => {
+    // Per style, its lines from left to right: true = dashed.
+    const lines = [[false], [true], [false, false], [true, true], [false, true]][style] ?? [false];
+    const fill = { backgroundColor: color.substr(0, 7) };
+    return (
+        <div className={s.styleIcon}>
+            <div className={cx(s.styleIconLines, stop && s.styleIconStop)}>
+                {lines.map((dashed, index) => dashed
+                    ? <div key={index} className={s.styleIconDashed}><div className={s.styleIconDash} style={fill} /><div className={s.styleIconDash} style={fill} /><div className={s.styleIconDash} style={fill} /></div>
+                    : <div key={index} className={s.styleIconSolid} style={fill} />)}
+            </div>
+        </div>
+    );
+};
 
 const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets) => void }) => {
     const [current, setCurrent] = React.useState(0);
@@ -280,7 +299,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     const remove = (index: number) => setTemplates(templates.filter((_, i) => i !== index));
     return (
         <div className={s.master}>
-            <NameList names={templates.map((x) => (x.stop ? "Stop: " : "") + x.name + (x.isDefault ? " (default)" : ""))} selected={selected} onSelect={setCurrent} addLabel="+ Add style" onAdd={add} />
+            <NameList names={templates.map((x) => x.name)} icons={templates.map((x) => <StyleIcon style={x.style} color={x.color} stop={x.stop} />)} starred={templates.map((x) => !!x.isDefault)} selected={selected} onSelect={setCurrent} addLabel="+ Add style" onAdd={add} />
             <div className={s.detail}>
                 {t && (
                     <>
