@@ -28,9 +28,61 @@ namespace IMT.Markings
         public LineLook Look;
     }
 
+    /// <summary>The ground a crosswalk covers (xz corners in order around it).</summary>
+    public struct Quad
+    {
+        public float2 A, B, C, D;
+
+        public bool Contains(float2 p)
+        {
+            // Inside a convex quad: on the same side of all four edges.
+            float s0 = Side(A, B, p), s1 = Side(B, C, p), s2 = Side(C, D, p), s3 = Side(D, A, p);
+            return (s0 >= 0f && s1 >= 0f && s2 >= 0f && s3 >= 0f) || (s0 <= 0f && s1 <= 0f && s2 <= 0f && s3 <= 0f);
+        }
+
+        private static float Side(float2 a, float2 b, float2 p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    }
+
     /// <summary>Pure part layout of a line: where other lines cross it, and which look covers which span (unit-checked by Tests/).</summary>
     public static class MarkingParts
     {
+        private const int kTrimSteps = 64;
+
+        /// <summary>
+        /// Where a line leaves the crosswalks it runs through from its start (fromEnd: from its end, walking back), as a curve
+        /// parameter: 0 (1) when its start (end) runs through none. The line starts at the crosswalk's far border, as in the original.
+        /// </summary>
+        public static float Trim(Bezier4x3 axis, List<Quad> crosswalks, bool fromEnd)
+        {
+            float origin = fromEnd ? 1f : 0f, step = (fromEnd ? -1f : 1f) / kTrimSteps;
+            if (crosswalks.Count == 0) return origin;
+            // Walk to the first crosswalk, on this end's half only (the other half belongs to the other end), then through it.
+            int i = 0;
+            while (i <= kTrimSteps / 2 && !Inside(axis, origin + i * step, crosswalks)) i++;
+            if (i > kTrimSteps / 2) return origin;
+            while (i <= kTrimSteps && Inside(axis, origin + i * step, crosswalks)) i++;
+            if (i > kTrimSteps) return 1f - origin;
+            // Bisect the border between the last step inside and the first outside.
+            float inside = origin + (i - 1) * step, outside = origin + i * step;
+            for (int k = 0; k < 12; k++)
+            {
+                float middle = (inside + outside) * 0.5f;
+                if (Inside(axis, middle, crosswalks)) inside = middle;
+                else outside = middle;
+            }
+            return outside;
+        }
+
+        private static bool Inside(Bezier4x3 axis, float t, List<Quad> crosswalks)
+        {
+            float2 p = MathUtils.Position(axis, t).xz;
+            foreach (Quad quad in crosswalks)
+            {
+                if (quad.Contains(p)) return true;
+            }
+            return false;
+        }
+
         /// <summary>An intersection closer than this to an end of BOTH curves is a V contact and is ignored.</summary>
         public const float kEndDistance = 0.3f;
 

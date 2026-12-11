@@ -14,6 +14,8 @@ namespace IMT.Markings
         public bool Selectable;
         /// <summary>A whole crosswalk: Axis is its middle line, it has no crossings and no segments.</summary>
         public bool Crosswalk;
+        /// <summary>Drawn part of the line's axis: lines stop at the crosswalks they start or end in (the whole axis still selects).</summary>
+        public float2 Trim;
         public MarkingPoint A;
         public MarkingPoint B;
     }
@@ -30,6 +32,8 @@ namespace IMT.Markings
         private static readonly List<float> s_Crossings = new List<float>();
         private static readonly List<float2> s_Spans = new List<float2>();
         private static readonly List<LookRange> s_Ranges = new List<LookRange>();
+        private static readonly List<Quad> s_QuadsA = new List<Quad>();
+        private static readonly List<Quad> s_QuadsB = new List<Quad>();
 
         public static void Build(DynamicBuffer<MarkingLine> lines, bool hasSegments, DynamicBuffer<MarkingSegment> segments, List<NodePoint> points, List<LinePart> parts)
         {
@@ -67,7 +71,7 @@ namespace IMT.Markings
                     parts.Add(new LinePart
                     {
                         Line = i, Range = new float2(0f, 1f), Look = line.Look, Axis = MarkingStrokes.CrosswalkAxis(line.Look, pa[i], pb[i]),
-                        Selectable = true, Crosswalk = true, A = pa[i], B = pb[i],
+                        Selectable = true, Crosswalk = true, Trim = new float2(0f, 1f), A = pa[i], B = pb[i],
                     });
                     continue;
                 }
@@ -79,6 +83,14 @@ namespace IMT.Markings
                     if (j != i && ok[j] && !crosswalk[j]) MarkingParts.AddCrossings(axes[i], axes[j], crossings);
                 }
                 MarkingParts.GetParts(crossings, spans);
+                float2 trim = new float2(0f, 1f);
+                // Stop lines run along their road end: no crosswalk cuts them.
+                if (line.m_EdgeA != line.m_EdgeB)
+                {
+                    GetCrosswalks(lines, ok, crosswalk, pa, pb, line.m_EdgeA, s_QuadsA);
+                    GetCrosswalks(lines, ok, crosswalk, pa, pb, line.m_EdgeB, s_QuadsB);
+                    trim = new float2(MarkingParts.Trim(axes[i], s_QuadsA, false), MarkingParts.Trim(axes[i], s_QuadsB, true));
+                }
                 ranges.Clear();
                 for (int s = 0; hasSegments && s < segments.Length; s++)
                 {
@@ -94,9 +106,18 @@ namespace IMT.Markings
                     if (MarkingStrokes.IsCrosswalk(look.Style)) look.Style = LineStyle.Solid;
                     parts.Add(new LinePart
                     {
-                        Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, A = pa[i], B = pb[i],
+                        Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, Trim = trim, A = pa[i], B = pb[i],
                     });
                 }
+            }
+        }
+
+        private static void GetCrosswalks(DynamicBuffer<MarkingLine> lines, bool[] ok, bool[] crosswalk, MarkingPoint[] pa, MarkingPoint[] pb, Entity edge, List<Quad> quads)
+        {
+            quads.Clear();
+            for (int j = 0; j < lines.Length; j++)
+            {
+                if (ok[j] && crosswalk[j] && lines[j].m_EdgeA == edge) quads.Add(MarkingStrokes.CrosswalkQuad(lines[j].Look, pa[j], pb[j]));
             }
         }
 
@@ -104,7 +125,11 @@ namespace IMT.Markings
         {
             LineLook look = part.Look;
             if (part.Crosswalk) MarkingStrokes.GetStrokes(look, part.A, part.B, true, strokes);
-            else MarkingStrokes.GetPartStrokes(look, part.Axis, part.Range, strokes);
+            else
+            {
+                float2 range = new float2(math.max(part.Range.x, part.Trim.x), math.min(part.Range.y, part.Trim.y));
+                if (range.y - range.x > 1e-4f) MarkingStrokes.GetPartStrokes(look, part.Axis, range, strokes);
+            }
         }
     }
 }

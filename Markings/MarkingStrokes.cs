@@ -111,6 +111,14 @@ namespace IMT.Markings
             }
         }
 
+        /// <summary>The ground a crosswalk covers: across the road end from a to b, from Offset to Offset + depth along the road.</summary>
+        public static Quad CrosswalkQuad(LineLook look, MarkingPoint a, MarkingPoint b)
+        {
+            float3 direction = math.normalizesafe(a.Direction + b.Direction);
+            float3 near = direction * look.Offset, far = direction * (look.Offset + CrosswalkDepth(look));
+            return new Quad { A = (a.Position + near).xz, B = (b.Position + near).xz, C = (b.Position + far).xz, D = (a.Position + far).xz };
+        }
+
         /// <summary>The middle line of a crosswalk, across the road end: what selects it and draws its selection.</summary>
         public static Bezier4x3 CrosswalkAxis(LineLook look, MarkingPoint a, MarkingPoint b)
         {
