@@ -332,7 +332,7 @@ export const MarkingPanel = () => {
             {header}
             <div className={s.tabs}>
                 {tabs.map(([id, label]) => (
-                    <Button key={id} className={cx(s.tab, tab === id && s.tabActive)} onSelect={() => setTab(id)}>{label}</Button>
+                    <Button key={id} variant="flat" className={cx(s.tab, tab === id && s.tabActive)} onSelect={() => setTab(id)}>{label}</Button>
                 ))}
             </div>
             {tab === "marking" && <MarkingTab presets={presets} />}
