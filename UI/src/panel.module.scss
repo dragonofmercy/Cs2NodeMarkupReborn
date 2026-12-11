@@ -407,9 +407,9 @@ $toggleOn: rgb(46, 102, 181);
     font-size: 12rem;
 }
 
-// The names scroll past this height; the scrollbar track stays visible.
+// Fixed height: the names scroll inside it, the scrollbar track stays visible.
 .listScroll {
-    max-height: 700rem;
+    height: 700rem;
 }
 
 // Under the list frame, as wide as the list.
