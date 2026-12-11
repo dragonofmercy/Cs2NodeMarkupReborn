@@ -67,9 +67,9 @@ const Stepper = ({ value, step, onChange }: { value: number; step: number; onCha
     const nudge = (delta: number) => onChange(Math.round((value + delta) * 100) / 100);
     return (
         <div className={s.numberInput}>
-            <Button className={s.buttonAddon} onSelect={() => nudge(-step)}>-</Button>
+            <Button variant="flat" className={s.buttonAddon} onSelect={() => nudge(-step)}>-</Button>
             <NumberInput value={value} step={step} decimals={2} className={s.numberInputValue} onChange={onChange} />
-            <Button className={s.buttonAddon} onSelect={() => nudge(step)}>+</Button>
+            <Button variant="flat" className={s.buttonAddon} onSelect={() => nudge(step)}>+</Button>
         </div>
     );
 };
@@ -83,7 +83,7 @@ const Swatches = ({ color, colors, onPick }: { color: string; colors: b.NamedCol
     <div className={s.swatches}>
         {colors.map((c, index) => (
             <Tooltip key={index} tooltip={c.name}>
-                <Button className={cx(s.swatch, sameColor(color, c.color) && s.swatchActive)} onSelect={() => onPick(c.color)}>
+                <Button variant="flat" className={cx(s.swatch, sameColor(color, c.color) && s.swatchActive)} onSelect={() => onPick(c.color)}>
                     <div className={s.swatchColor} style={{ backgroundColor: c.color.substr(0, 7) }} />
                 </Button>
             </Tooltip>
@@ -140,7 +140,7 @@ const ColorInput = (props: { color: string; onChange: (hex: string) => void }) =
 
 const Item = ({ selected, onSelect, children }: { selected: boolean; onSelect: () => void; children: React.ReactNode }) => DropdownItem
     ? <DropdownItem theme={dropdownTheme} className={s.selectItem} value={children} selected={selected} closeOnSelect={true} onChange={onSelect}>{children}</DropdownItem>
-    : <Button className={s.selectItem} selected={selected} onSelect={onSelect}>{children}</Button>;
+    : <Button variant="flat" className={s.selectItem} selected={selected} onSelect={onSelect}>{children}</Button>;
 
 /** The line styles, crosswalks excepted. */
 const StyleDropdown = ({ style, onStyle }: { style: number; onStyle: (style: number) => void }) => (
@@ -163,7 +163,7 @@ const TemplatePicker = ({ templates }: { templates: b.Template[] }) => {
             ]}>
                 <DropdownToggle className={s.select}>{t ? t.name : ""}</DropdownToggle>
             </Dropdown>
-            <Button className={s.button} disabled={!t} onSelect={() => t && b.applyTemplate(t)}>Apply</Button>
+            <Button variant="flat" className={s.button} disabled={!t} onSelect={() => t && b.applyTemplate(t)}>Apply</Button>
         </>
     );
 };
@@ -197,13 +197,13 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     {partSelected && (
                         <Row label="Visibility">
                             <div className={s.toggle}>
-                                <Button className={cx(s.toggleOption, !partHidden && s.toggleOptionActive)} onSelect={() => b.setPartHidden(false)}>Visible</Button>
-                                <Button className={cx(s.toggleOption, partHidden && s.toggleOptionActive)} onSelect={() => b.setPartHidden(true)}>Hidden</Button>
+                                <Button variant="flat" className={cx(s.toggleOption, !partHidden && s.toggleOptionActive)} onSelect={() => b.setPartHidden(false)}>Visible</Button>
+                                <Button variant="flat" className={cx(s.toggleOption, partHidden && s.toggleOptionActive)} onSelect={() => b.setPartHidden(true)}>Hidden</Button>
                             </div>
                         </Row>
                     )}
-                    {newLine && <Row label=""><Button className={cx(s.button, s.buttonFill)} onSelect={b.createLine}>Create line</Button></Row>}
-                    {partSelected && wholeLine && <Row label=""><Button className={cx(s.button, s.buttonFill)} onSelect={b.deleteLine}>Delete line</Button></Row>}
+                    {newLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.createLine}>Create line</Button></Row>}
+                    {partSelected && wholeLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.deleteLine}>Delete line</Button></Row>}
                 </div>
             )}
         </>
@@ -229,14 +229,14 @@ const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <div className={s.listItemName} onClick={() => setCurrent(index)}>{x.name}</div>
                     </div>
                 ))}
-                <Button className={s.listAdd} onSelect={add}>+ Add color</Button>
+                <Button variant="flat" className={s.listAdd} onSelect={add}>+ Add color</Button>
             </div>
             <div className={s.detail}>
                 {c && (
                     <>
                         <Row label="Name"><TextInput value={c.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== c.name) edit({ name: name.trim() }); }} /></Row>
                         <Row label="Color"><ColorInput color={c.color} onChange={(color) => edit({ color })} /></Row>
-                        <Row label=""><Button className={cx(s.button, s.buttonFill)} onSelect={() => setColors(colors.filter((_, i) => i !== selected))}>Delete</Button></Row>
+                        <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => setColors(colors.filter((_, i) => i !== selected))}>Delete</Button></Row>
                     </>
                 )}
             </div>
@@ -270,7 +270,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <div className={s.listItemName} onClick={() => setCurrent(index)}>{x.name}</div>
                     </div>
                 ))}
-                <Button className={s.listAdd} onSelect={add}>+ Add style</Button>
+                <Button variant="flat" className={s.listAdd} onSelect={add}>+ Add style</Button>
             </div>
             <div className={s.detail}>
                 {t && (
@@ -281,7 +281,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>
                         {isDashed(t.style) && <Row label="Dash length"><Stepper value={t.dash} step={0.25} onChange={(v) => edit({ dash: Math.max(0.1, v) })} /></Row>}
                         {isDashed(t.style) && <Row label="Space length"><Stepper value={t.gap} step={0.25} onChange={(v) => edit({ gap: Math.max(0.1, v) })} /></Row>}
-                        <Row label=""><Button className={cx(s.button, s.buttonFill)} onSelect={() => remove(selected)}>Remove</Button></Row>
+                        <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => remove(selected)}>Remove</Button></Row>
                     </>
                 )}
             </div>
