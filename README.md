@@ -1,4 +1,4 @@
-# IMT Reborn - Intersection Marking Tool for Cities: Skylines II
+# Intersection Marking Tool Reborn
 
 [![Donate](https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/dragonofmercy)
 
