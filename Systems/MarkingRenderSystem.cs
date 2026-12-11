@@ -428,9 +428,7 @@ namespace IMT.Systems
                 MarkingPoint point = points[i].Point;
                 Color color = s_CrosswalkColors[points[i].Index % s_CrosswalkColors.Length];
                 Color fill = i == m_Tool.FirstPoint || i == m_Tool.HoveredPoint ? color : new Color(color.r, color.g, color.b, 0.15f);
-                float3 center = point.Position + point.Direction * (MarkingStrokes.kCrosswalkOffset + 1f);
-                var pill = new Line3.Segment(center - point.Direction * 0.8f, center + point.Direction * 0.8f);
-                buffer.DrawLine(color, fill, 0.15f, kProjected, pill, 0.6f, new float2(1f, 1f));
+                buffer.DrawLine(color, fill, 0.15f, kProjected, MarkingToolSystem.CrosswalkPill(point), 0.6f, new float2(1f, 1f));
             }
 
             // Preview of the crosswalk the next click would toggle.

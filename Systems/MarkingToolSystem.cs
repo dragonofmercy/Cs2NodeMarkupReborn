@@ -26,6 +26,15 @@ namespace IMT.Systems
     {
         public const string kToolID = "IMT Marking Tool";
         private const float kPickRadius = 1.5f;
+        /// <summary>How far from its pill a crosswalk point still catches the mouse.</summary>
+        private const float kPillPickRadius = 0.8f;
+
+        /// <summary>The pill drawn for a crosswalk point (just inside the intersection, along the road): it is also what the mouse picks.</summary>
+        public static Line3.Segment CrosswalkPill(MarkingPoint point)
+        {
+            float3 center = point.Position + point.Direction * (MarkingStrokes.kCrosswalkOffset + 1f);
+            return new Line3.Segment(center - point.Direction * 0.8f, center + point.Direction * 0.8f);
+        }
         /// <summary>
         /// Markers sit close together on busy intersections: only their drawn circle picks them (0.9 m for road points, 0.6 m for
         /// crossings, as MarkingRenderSystem draws them), the rest picks the part.
@@ -271,10 +280,10 @@ namespace IMT.Systems
                 }
                 else
                 {
-                    float best = kPickRadius * kPickRadius;
+                    float best = kPillPickRadius;
                     for (int i = 0; i < Points.Count; i++)
                     {
-                        float distance = math.distancesq(Points[i].Point.Position.xz, position);
+                        float distance = MathUtils.Distance(CrosswalkPill(Points[i].Point).xz, position, out _);
                         if (distance < best) { best = distance; HoveredPoint = i; }
                     }
                 }
