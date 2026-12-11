@@ -240,7 +240,8 @@ namespace IMT.Systems
                 MarkingLayout.Build(EntityManager.GetBuffer<MarkingLine>(SelectedNode, true), hasSegments, segments, Points, Parts);
             }
             Keyboard keyboard = Keyboard.current;
-            bool crosswalk = keyboard != null && keyboard.shiftKey.isPressed;
+            // Not while typing in a panel field: Shift there is for capitals.
+            bool crosswalk = keyboard != null && keyboard.shiftKey.isPressed && !InputManager.instance.hasInputFieldFocus;
             if (crosswalk != CrosswalkMode)
             {
                 CrosswalkMode = crosswalk;
