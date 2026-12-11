@@ -68,18 +68,20 @@ namespace IMT.Markings
                 right = geometry.m_End.m_Right.d;
                 direction = math.normalizesafe(MathUtils.EndTangent(geometry.m_End.m_Left) + MathUtils.EndTangent(geometry.m_End.m_Right));
             }
+            float3 across = math.normalizesafe(new float3(right.x - left.x, 0f, right.z - left.z));
             foreach (float border in s_Borders)
             {
                 // Same mapping as the game's LaneSystem: lane offset across the composition width.
-                points.Add(new MarkingPoint { Position = SnapToGameLine(em, edge, math.lerp(left, right, border / width + 0.5f), direction), Direction = direction });
+                points.Add(new MarkingPoint { Position = SnapToGameLine(em, edge, math.lerp(left, right, border / width + 0.5f), direction, across), Direction = direction });
             }
         }
 
         /// <summary>
         /// The game shifts some of its lines off the lane border (a prefab offset, e.g. road side lines). When one of the road's own lines
-        /// ends next to the point, the point moves onto it so our line continues it exactly.
+        /// ends next to the point, the point moves sideways into line with it so our line continues it exactly. Only sideways: a
+        /// game line can stop short of the road end (before a crosswalk), and the point must stay on the road end with the others.
         /// </summary>
-        private static float3 SnapToGameLine(EntityManager em, Entity edge, float3 position, float3 direction)
+        private static float3 SnapToGameLine(EntityManager em, Entity edge, float3 position, float3 direction, float3 across)
         {
             if (!em.HasBuffer<Game.Net.SubLane>(edge)) return position;
             DynamicBuffer<Game.Net.SubLane> lanes = em.GetBuffer<Game.Net.SubLane>(edge, true);
@@ -99,7 +101,7 @@ namespace IMT.Markings
                     float3 tangent = end == 0 ? MathUtils.StartTangent(curve) : MathUtils.EndTangent(curve);
                     if (math.abs(math.dot(math.normalizesafe(tangent.xz), math.normalizesafe(direction.xz))) < 0.7f) continue;
                     best = distance;
-                    result = point;
+                    result = position + across * math.dot(point - position, across);
                 }
             }
             return result;
