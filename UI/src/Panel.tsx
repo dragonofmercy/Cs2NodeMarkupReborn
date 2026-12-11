@@ -269,7 +269,7 @@ const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                     <>
                         <Row label="Name"><TextInput value={c.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== c.name) edit({ name: name.trim() }); }} /></Row>
                         <Row label="Color"><ColorInput color={c.color} onChange={(color) => edit({ color })} /></Row>
-                        <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => setColors(colors.filter((_, i) => i !== selected))}>Delete</Button></Row>
+                        <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} disabled={colors.length <= 1} onSelect={() => colors.length > 1 && setColors(colors.filter((_, i) => i !== selected))}>Delete</Button></Row>
                     </>
                 )}
             </div>
