@@ -99,6 +99,12 @@ internal static class Program
         MarkingStrokes.GetStrokes(cross, c, d, true, strokes);
         Check(strokes.Count == 10 && Near(strokes[0].Curve.a.x, 0.5f) && Near(strokes[5].Curve.a.x, 1.5f) && Near(strokes[5].Curve.a.z, 1.3f), "chessboard: 2 rows of 5 squares, the second shifted");
 
+        // Lift: a flat curve over a ramp rising 1 m per 10 m along x ends up on the ramp all along.
+        var ramp = new MarkingSurface();
+        ramp.AddStrip(MarkingStrokes.Straight(new float3(0f, 0f, -5f), new float3(20f, 2f, -5f)), MarkingStrokes.Straight(new float3(0f, 0f, 5f), new float3(20f, 2f, 5f)));
+        var lifted = ramp.Lift(MarkingStrokes.Straight(new float3(2f, 0f, 0f), new float3(18f, 0f, 0f)));
+        Check(Near(lifted.a.y, 0.2f) && Near(lifted.d.y, 1.8f) && Near(Colossal.Mathematics.MathUtils.Position(lifted, 0.5f).y, 1f), "lift onto a ramp");
+
         // Selection axis: across the road end, in the middle of the crosswalk's depth.
         var crossAxis = MarkingStrokes.CrosswalkAxis(MarkingStrokes.DefaultCrosswalk, c, d);
         Check(Near(crossAxis.a.z, 1.3f) && Near(crossAxis.d.x, 10f), "crosswalk axis");

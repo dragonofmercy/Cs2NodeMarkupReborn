@@ -36,8 +36,8 @@ namespace IMT.Systems
         /// <summary>Opacity of hidden parts while editing (overlay, which honours alpha).</summary>
         private const float kHiddenOpacity = 0.15f;
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
-        // Projected overlays are draped over the ground and miss bridge decks: markers sit at their point's height instead, like
-        // the game's own node circles (the points are lifted onto the intersection surface).
+        // Projected overlays are draped over the ground and miss bridge decks: the tool draws at the height of the intersection
+        // surface instead, like the game's own node circles (points are lifted onto it, curves through MarkingSurface.Lift).
         private const OverlayRenderSystem.StyleFlags kAbsolute = 0;
 
         private static readonly Color s_Point = new Color(1f, 1f, 1f, 0.9f);
@@ -70,6 +70,8 @@ namespace IMT.Systems
         private readonly List<Stroke> m_Strokes = new List<Stroke>();
         private readonly List<LinePart> m_Parts = new List<LinePart>();
         private readonly MarkingSurface m_Surface = new MarkingSurface();
+        /// <summary>Surface of the tool's intersection: its overlay curves are lifted onto it (see kAbsolute).</summary>
+        private readonly MarkingSurface m_ToolSurface = new MarkingSurface();
         private readonly Dictionary<Entity, NodeDecals> m_Cache = new Dictionary<Entity, NodeDecals>();
         private readonly List<Entity> m_Unseen = new List<Entity>();
         private readonly List<float3> m_Vertices = new List<float3>();
@@ -210,12 +212,15 @@ namespace IMT.Systems
             }
         }
 
-        private void DrawStrokes(OverlayRenderSystem.Buffer buffer, Color color)
+        /// <summary>Draws m_Strokes: projected, or at their height lifted onto <paramref name="lift"/> when given.</summary>
+        private void DrawStrokes(OverlayRenderSystem.Buffer buffer, Color color, MarkingSurface lift = null)
         {
+            OverlayRenderSystem.StyleFlags flags = lift != null ? kAbsolute : kProjected;
             foreach (Stroke stroke in m_Strokes)
             {
-                if (stroke.Dash > 0f) buffer.DrawDashedCurve(color, color, 0f, kProjected, stroke.Curve, stroke.Width, stroke.Dash, stroke.Gap);
-                else buffer.DrawCurve(color, color, 0f, kProjected, stroke.Curve, stroke.Width);
+                Bezier4x3 curve = lift != null ? lift.Lift(stroke.Curve) : stroke.Curve;
+                if (stroke.Dash > 0f) buffer.DrawDashedCurve(color, color, 0f, flags, curve, stroke.Width, stroke.Dash, stroke.Gap);
+                else buffer.DrawCurve(color, color, 0f, flags, curve, stroke.Width);
             }
         }
 
@@ -391,6 +396,7 @@ namespace IMT.Systems
             }
 
             List<NodePoint> points = m_Tool.Points;
+            MarkingPoints.GetSurface(EntityManager, m_Tool.SelectedNode, m_ToolSurface);
             if (!m_Tool.CrosswalkMode)
             {
                 // Hidden parts as a ghost of their look so they can be found again, then the hovered part and the selection.
@@ -404,15 +410,15 @@ namespace IMT.Systems
                     MarkingLayout.GetStrokes(ghost, m_Strokes);
                     Color color = ghost.Look.Color;
                     color.a = kHiddenOpacity;
-                    DrawStrokes(buffer, color);
+                    DrawStrokes(buffer, color, m_ToolSurface);
                 }
                 if (m_Tool.HasSelection)
                 {
                     LineLook look = m_Tool.SelectedLook;
                     Bezier4x3 band = MathUtils.Cut(parts[m_Tool.SelectedParts[0]].Axis, m_Tool.SelectionRange);
-                    buffer.DrawCurve(s_SelectionBorder, s_SelectionFill, 0.25f, kProjected, band, DrawnWidth(look) + 1.2f, new float2(1f, 1f));
+                    buffer.DrawCurve(s_SelectionBorder, s_SelectionFill, 0.25f, kAbsolute, m_ToolSurface.Lift(band), DrawnWidth(look) + 1.2f, new float2(1f, 1f));
                 }
-                if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
+                if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, m_ToolSurface, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
 
                 // Edge markers as the drawing points, crossings smaller; the rounded ends of the selection band circle its two markers.
                 List<Anchor> anchors = m_Tool.Anchors;
@@ -442,7 +448,7 @@ namespace IMT.Systems
                 MarkingStrokes.GetStrokes(m_Tool.NewCrosswalk, points[first].Point, points[hovered].Point, true, m_Strokes);
                 Color color = m_Tool.NewCrosswalk.Color;
                 color.a *= 0.6f;
-                DrawStrokes(buffer, color);
+                DrawStrokes(buffer, color, m_ToolSurface);
             }
         }
 
@@ -454,12 +460,12 @@ namespace IMT.Systems
             MarkingStrokes.GetStrokes(look, a.Point, b.Point, a.Edge == b.Edge, m_Strokes);
             Color color = m_Tool.Color;
             color.a *= 0.6f;
-            DrawStrokes(buffer, color);
+            DrawStrokes(buffer, color, m_ToolSurface);
         }
 
-        private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, Bezier4x3 axis, float2 range, LineLook look, Color color)
+        private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, MarkingSurface surface, Bezier4x3 axis, float2 range, LineLook look, Color color)
         {
-            buffer.DrawCurve(color, color, 0f, kProjected, MathUtils.Cut(axis, range), DrawnWidth(look) + 0.2f);
+            buffer.DrawCurve(color, color, 0f, kAbsolute, surface.Lift(MathUtils.Cut(axis, range)), DrawnWidth(look) + 0.2f);
         }
 
         /// <summary>How wide a part looks around its axis: three widths for double lines, the depth of a crosswalk.</summary>

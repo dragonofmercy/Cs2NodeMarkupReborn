@@ -53,6 +53,23 @@ namespace IMT.Markings
             return position;
         }
 
+        /// <summary>
+        /// The curve with its heights refitted so it meets the surface at its ends and at a third and two thirds of the way
+        /// (xz unchanged): close enough for overlays drawn at their own height.
+        /// </summary>
+        public Bezier4x3 Lift(Bezier4x3 curve)
+        {
+            float h0 = Snap(curve.a).y, h3 = Snap(curve.d).y;
+            float h1 = Snap(MathUtils.Position(curve, 1f / 3f)).y, h2 = Snap(MathUtils.Position(curve, 2f / 3f)).y;
+            // Bernstein weights at 1/3 and 2/3, times 27: (8, 12, 6, 1) and (1, 6, 12, 8).
+            float r1 = 27f * h1 - 8f * h0 - h3, r2 = 27f * h2 - h0 - 8f * h3;
+            curve.a.y = h0;
+            curve.b.y = (2f * r1 - r2) / 18f;
+            curve.c.y = (2f * r2 - r1) / 18f;
+            curve.d.y = h3;
+            return curve;
+        }
+
         private static bool TryHeight(float3 a, float3 b, float3 c, float2 p, out float height)
         {
             height = 0f;
