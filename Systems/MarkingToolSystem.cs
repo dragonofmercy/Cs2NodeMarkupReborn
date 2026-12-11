@@ -60,6 +60,7 @@ namespace IMT.Systems
         public float Gap = 1.5f;
         public float Offset = MarkingStrokes.kCrosswalkOffset;
         public float LineWidth = 0.15f;
+        public float OffsetAfter = MarkingStrokes.kCrosswalkOffset;
         public bool Invert;
         /// <summary>Look of the next crosswalk (preview and creation): the default crosswalk template, set by the panel.</summary>
         public LineLook NewCrosswalk = MarkingStrokes.DefaultCrosswalk;

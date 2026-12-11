@@ -284,7 +284,7 @@ namespace IMT.Systems
                     hash = hash * 31 + (uint)(line.m_IndexA | (line.m_IndexB << 8) | ((int)line.m_Style << 16));
                     hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
                     hash = hash * 31 + math.hash(new float3(line.m_Width, line.m_Dash, line.m_Gap));
-                    hash = hash * 31 + math.hash(new float3(line.m_Offset, line.m_LineWidth, line.m_Invert ? 1f : 0f));
+                    hash = hash * 31 + math.hash(new float4(line.m_Offset, line.m_LineWidth, line.m_Invert ? 1f : 0f, line.m_OffsetAfter));
                 }
                 for (int i = 0; hasSegments && i < segments.Length; i++)
                 {

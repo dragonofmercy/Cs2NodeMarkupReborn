@@ -13,6 +13,7 @@ export const width$ = bindValue<number>(GROUP, "width", 0.15);
 export const dash$ = bindValue<number>(GROUP, "dash", 1.5);
 export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
 export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: from the road end
+export const offsetAfter$ = bindValue<number>(GROUP, "offsetAfter", 0.3); // crosswalks: space left before the lines leaving them
 export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crosswalks: side lines, space between bands of a double zebra
 export const crosswalk$ = bindValue<boolean>(GROUP, "crosswalk", false); // the selection is a crosswalk
 export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side
@@ -35,10 +36,11 @@ export const setDash = (value: number) => trigger(GROUP, "setDash", value);
 export const setGap = (value: number) => trigger(GROUP, "setGap", value);
 export const setOffset = (value: number) => trigger(GROUP, "setOffset", value);
 export const setLineWidth = (value: number) => trigger(GROUP, "setLineWidth", value);
+export const setOffsetAfter = (value: number) => trigger(GROUP, "setOffsetAfter", value);
 export const setInvert = (invert: boolean) => trigger(GROUP, "setInvert", invert);
 /** Gives the tool the look of new crosswalks (undefined: the mod's own), parsed by MarkingUISystem.SetNewCrosswalk. */
 export const setNewCrosswalk = (t?: Template) =>
-    trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? 0.3, t.line ?? 0.15].join("|") : "");
+    trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? 0.3, t.line ?? 0.15, t.after ?? 0.3].join("|") : "");
 export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
@@ -51,27 +53,27 @@ export const ZEBRA = 5;
 export const SOLID_DASHED = 4;
 export const isCrosswalk = (style: number) => style >= ZEBRA;
 
-export type Field = "width" | "dash" | "gap" | "offset" | "line";
+export type Field = "width" | "dash" | "gap" | "offset" | "line" | "after";
 
 /** The settings a style uses, with their label and wheel step, in form order. */
 export const fieldsFor = (style: number): [Field, string, number][] => {
-    const offset: [Field, string, number] = ["offset", "Offset", 0.1];
+    const offset: [Field, string, number][] = [["offset", "Offset", 0.1], ["after", "Line spacing", 0.1]];
     const sides: [Field, string, number] = ["line", "Line width", 0.05];
     switch (style) {
         case 1: case 3: case 4: return [["width", "Width", 0.05], ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25]];
-        case 5: return [["width", "Depth", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], offset];
-        case 6: return [["width", "Band depth", 0.1], ["line", "Between bands", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], offset];
-        case 7: return [["width", "Depth", 0.1], offset];
-        case 8: return [["width", "Depth", 0.1], sides, offset];
-        case 9: return [["width", "Depth", 0.1], sides, ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25], offset];
-        case 10: return [["width", "Depth", 0.1], sides, ["dash", "Rung width", 0.1], ["gap", "Rung space", 0.1], offset];
-        case 11: return [["width", "Depth", 0.1], ["dash", "Square side", 0.1], offset];
+        case 5: return [["width", "Depth", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], ...offset];
+        case 6: return [["width", "Band depth", 0.1], ["line", "Between bands", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], ...offset];
+        case 7: return [["width", "Depth", 0.1], ...offset];
+        case 8: return [["width", "Depth", 0.1], sides, ...offset];
+        case 9: return [["width", "Depth", 0.1], sides, ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25], ...offset];
+        case 10: return [["width", "Depth", 0.1], sides, ["dash", "Rung width", 0.1], ["gap", "Rung space", 0.1], ...offset];
+        case 11: return [["width", "Depth", 0.1], ["dash", "Square side", 0.1], ...offset];
         default: return [["width", "Width", 0.05]];
     }
 };
 
 /** The lowest value of each setting, as MarkingUISystem clamps it. */
-export const FIELD_MIN: Record<Field, number> = { width: 0.05, dash: 0.1, gap: 0.1, offset: 0, line: 0.05 };
+export const FIELD_MIN: Record<Field, number> = { width: 0.05, dash: 0.1, gap: 0.1, offset: 0, line: 0.05, after: 0 };
 
 export interface Template {
     name: string;
@@ -82,6 +84,7 @@ export interface Template {
     gap: number;
     offset?: number; // crosswalks; templates saved before crosswalk styles have none
     line?: number;
+    after?: number; // crosswalks: line spacing
     invert?: boolean; // Solid + dashed
     isDefault?: boolean; // picking this style in the Marking tab applies the whole template
     stop?: boolean; // for stop lines (across one road end) rather than lines between roads; crosswalks are told by their style
@@ -148,4 +151,5 @@ export const applyTemplate = (t: Template) => {
     // Line templates may carry these too: they would only split a line's segments for nothing.
     if (isCrosswalk(t.style) && t.offset !== undefined) setOffset(t.offset);
     if (isCrosswalk(t.style) && t.line !== undefined) setLineWidth(t.line);
+    if (isCrosswalk(t.style) && t.after !== undefined) setOffsetAfter(t.after);
 };

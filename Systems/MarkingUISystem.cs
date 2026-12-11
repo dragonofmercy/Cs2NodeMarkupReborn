@@ -31,6 +31,7 @@ namespace IMT.Systems
         private ValueBinding<float> m_Gap;
         private ValueBinding<float> m_Offset;
         private ValueBinding<float> m_LineWidth;
+        private ValueBinding<float> m_OffsetAfter;
         private ValueBinding<bool> m_Crosswalk;
         private ValueBinding<bool> m_Invert;
         private ValueBinding<bool> m_PartSelected;
@@ -62,6 +63,7 @@ namespace IMT.Systems
             AddBinding(m_Gap = new ValueBinding<float>(kGroup, "gap", m_Tool.Gap));
             AddBinding(m_Offset = new ValueBinding<float>(kGroup, "offset", m_Tool.Offset));
             AddBinding(m_LineWidth = new ValueBinding<float>(kGroup, "lineWidth", m_Tool.LineWidth));
+            AddBinding(m_OffsetAfter = new ValueBinding<float>(kGroup, "offsetAfter", m_Tool.OffsetAfter));
             AddBinding(m_Crosswalk = new ValueBinding<bool>(kGroup, "crosswalk", false));
             AddBinding(m_Invert = new ValueBinding<bool>(kGroup, "invert", false));
 
@@ -88,6 +90,7 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
             AddBinding(new TriggerBinding<double>(kGroup, "setOffset", SetOffset));
             AddBinding(new TriggerBinding<double>(kGroup, "setLineWidth", SetLineWidth));
+            AddBinding(new TriggerBinding<double>(kGroup, "setOffsetAfter", SetOffsetAfter));
             AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", SetNewCrosswalk));
             AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => { if (!EditPart(l => { l.Invert = invert; return l; })) m_Tool.Invert = invert; }));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
@@ -122,6 +125,7 @@ namespace IMT.Systems
             m_Gap.Update(part ? look.Gap : m_Tool.Gap);
             m_Offset.Update(part ? look.Offset : m_Tool.Offset);
             m_LineWidth.Update(part ? look.LineWidth : m_Tool.LineWidth);
+            m_OffsetAfter.Update(part ? look.OffsetAfter : m_Tool.OffsetAfter);
             m_Crosswalk.Update(m_Tool.SelectionIsCrosswalk);
             m_Invert.Update(part ? look.Invert : m_Tool.Invert);
         }
@@ -188,6 +192,12 @@ namespace IMT.Systems
             if (!EditPart(l => { l.Offset = offset; return l; })) m_Tool.Offset = offset;
         }
 
+        private void SetOffsetAfter(double value)
+        {
+            float offset = math.clamp((float)value, 0f, 10f);
+            if (!EditPart(l => { l.OffsetAfter = offset; return l; })) m_Tool.OffsetAfter = offset;
+        }
+
         private void SetLineWidth(double value)
         {
             float width = math.clamp((float)value, 0.05f, 10f);
@@ -195,7 +205,7 @@ namespace IMT.Systems
         }
 
         /// <summary>
-        /// The default crosswalk template as "style|#RRGGBBAA|width|dash|gap|offset|line" (bindings.ts setNewCrosswalk), "" for none:
+        /// The default crosswalk template as "style|#RRGGBBAA|width|dash|gap|offset|line|after" (bindings.ts setNewCrosswalk), "" for none:
         /// new crosswalks and their preview take its look.
         /// </summary>
         private void SetNewCrosswalk(string fields)
@@ -204,7 +214,7 @@ namespace IMT.Systems
             string[] f = (fields ?? "").Split('|');
             float Number(int i, float min, float max, float fallback) =>
                 float.TryParse(f[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? math.clamp(v, min, max) : fallback;
-            if (f.Length == 7 && int.TryParse(f[0], out int style))
+            if (f.Length == 8 && int.TryParse(f[0], out int style))
             {
                 look.Style = (LineStyle)math.clamp(style, (int)LineStyle.Zebra, (int)LineStyle.ChessBoard);
                 if (ColorUtility.TryParseHtmlString(f[1], out Color color)) look.Color = color;
@@ -213,6 +223,7 @@ namespace IMT.Systems
                 look.Gap = Number(4, 0.1f, 20f, look.Gap);
                 look.Offset = Number(5, 0f, 10f, look.Offset);
                 look.LineWidth = Number(6, 0.05f, 10f, look.LineWidth);
+                look.OffsetAfter = Number(7, 0f, 10f, look.OffsetAfter);
             }
             m_Tool.NewCrosswalk = look;
         }

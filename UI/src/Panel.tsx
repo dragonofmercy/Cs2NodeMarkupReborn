@@ -230,7 +230,7 @@ const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean
     </Row>
 );
 
-const SETTERS: Record<b.Field, (value: number) => void> = { width: b.setWidth, dash: b.setDash, gap: b.setGap, offset: b.setOffset, line: b.setLineWidth };
+const SETTERS: Record<b.Field, (value: number) => void> = { width: b.setWidth, dash: b.setDash, gap: b.setGap, offset: b.setOffset, line: b.setLineWidth, after: b.setOffsetAfter };
 
 /** The look shown in the Marking tab (selection, or the next line), as the bindings give it. */
 const useLook = () => ({
@@ -240,6 +240,7 @@ const useLook = () => ({
     dash: useValue(b.dash$),
     gap: useValue(b.gap$),
     offset: useValue(b.offset$),
+    after: useValue(b.offsetAfter$),
     line: useValue(b.lineWidth$),
     invert: useValue(b.invert$),
 });
@@ -358,7 +359,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     // Changing group starts from that group's base look: line styles and crosswalk styles do not mix.
     const setGroup = (t: b.Template, group: b.Group) => {
         if (group === b.groupOf(t)) return;
-        if (group === "crosswalk") edit({ stop: false, style: b.ZEBRA, width: 2, dash: 0.4, gap: 0.6, offset: 0.3, line: 0.15, isDefault: false });
+        if (group === "crosswalk") edit({ stop: false, style: b.ZEBRA, width: 2, dash: 0.4, gap: 0.6, offset: 0.3, line: 0.15, after: 0.3, isDefault: false });
         else if (b.isCrosswalk(t.style)) edit({ stop: group === "stop", style: group === "stop" ? 0 : 1, width: group === "stop" ? 0.4 : 0.2, dash: 1.5, gap: 1.5, isDefault: false });
         else edit({ stop: group === "stop" });
     };
@@ -384,7 +385,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
                         <Row label="Style"><StyleDropdown style={t.style} crosswalk={b.isCrosswalk(t.style)} onStyle={(v) => edit({ style: v })} /></Row>
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
-                        <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? 0.3, line: t.line ?? 0.15 }} onChange={(field, v) => edit({ [field]: v })} />
+                        <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? 0.3, line: t.line ?? 0.15, after: t.after ?? 0.3 }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
                         <Row label="Default">
                             <div className={s.toggle}>

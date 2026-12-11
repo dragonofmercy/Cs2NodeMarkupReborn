@@ -105,11 +105,11 @@ internal static class Program
         var lifted = ramp.Lift(MarkingStrokes.Straight(new float3(2f, 0f, 0f), new float3(18f, 0f, 0f)));
         Check(Near(lifted.a.y, 0.2f) && Near(lifted.d.y, 1.8f) && Near(Colossal.Mathematics.MathUtils.Position(lifted, 0.5f).y, 1f), "lift onto a ramp");
 
-        // Trim: a line leaving the 10 m road end at x = 5 runs through its crosswalk (z 0.3 to 2.3) and starts at its far border.
+        // Trim: a line leaving the 10 m road end at x = 5 runs through its crosswalk (z 0.3 to 2.3) and starts 0.3 m past it.
         var walks = new List<Quad> { MarkingStrokes.CrosswalkQuad(MarkingStrokes.DefaultCrosswalk, c, d) };
         var leaving = MarkingStrokes.Straight(new float3(5f, 0f, 0f), new float3(5f, 0f, 20f));
         float trimmed = MarkingParts.Trim(leaving, walks, false);
-        Check(math.abs(trimmed * 20f - 2.3f) < 0.01f, "line starts past the crosswalk, got " + trimmed * 20f);
+        Check(math.abs(trimmed * 20f - 2.6f) < 0.01f, "line starts past the crosswalk and its 0.3 m spacing, got " + trimmed * 20f);
         Check(MarkingParts.Trim(leaving, walks, true) == 1f, "the far end has no crosswalk");
         var beside = MarkingStrokes.Straight(new float3(12f, 0f, 0f), new float3(12f, 0f, 20f));
         Check(MarkingParts.Trim(beside, walks, false) == 0f, "a line beside the crosswalk is not cut");

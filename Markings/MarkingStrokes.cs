@@ -94,7 +94,7 @@ namespace IMT.Markings
         /// <summary>The look of a new crosswalk when no default template says otherwise, as in the original.</summary>
         public static LineLook DefaultCrosswalk => new LineLook
         {
-            Style = LineStyle.Zebra, Color = new UnityEngine.Color32(255, 255, 255, 230), Width = 2f, Dash = 0.4f, Gap = 0.6f, Offset = kCrosswalkOffset, LineWidth = 0.15f,
+            Style = LineStyle.Zebra, Color = new UnityEngine.Color32(255, 255, 255, 230), Width = 2f, Dash = 0.4f, Gap = 0.6f, Offset = kCrosswalkOffset, LineWidth = 0.15f, OffsetAfter = kCrosswalkOffset,
         };
 
         /// <summary>Rows of a ChessBoard crosswalk: its depth in whole squares.</summary>
@@ -111,11 +111,14 @@ namespace IMT.Markings
             }
         }
 
-        /// <summary>The ground a crosswalk covers: across the road end from a to b, from Offset to Offset + depth along the road.</summary>
+        /// <summary>
+        /// The ground a crosswalk keeps free of lines: across the road end from a to b, from Offset to Offset + depth + OffsetAfter
+        /// along the road.
+        /// </summary>
         public static Quad CrosswalkQuad(LineLook look, MarkingPoint a, MarkingPoint b)
         {
             float3 direction = math.normalizesafe(a.Direction + b.Direction);
-            float3 near = direction * look.Offset, far = direction * (look.Offset + CrosswalkDepth(look));
+            float3 near = direction * look.Offset, far = direction * (look.Offset + CrosswalkDepth(look) + look.OffsetAfter);
             return new Quad { A = (a.Position + near).xz, B = (b.Position + near).xz, C = (b.Position + far).xz, D = (a.Position + far).xz };
         }
 

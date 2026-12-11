@@ -16,6 +16,8 @@ namespace IMT.Markings
         // Crosswalks only (lines and their segments leave them at 0).
         public float Offset;
         public float LineWidth;
+        /// <summary>Crosswalks: the space they keep between their far border and the lines leaving them.</summary>
+        public float OffsetAfter;
         /// <summary>SolidAndDashed: the dashed line on the other side.</summary>
         public bool Invert;
     }
