@@ -1,0 +1,6 @@
+<Project>
+	<PropertyGroup>
+		<!--SourceLink cannot read the SHA-256 commit ids of this repository-->
+		<EnableSourceLink>false</EnableSourceLink>
+	</PropertyGroup>
+</Project>
