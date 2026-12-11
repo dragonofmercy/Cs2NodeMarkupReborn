@@ -12,6 +12,7 @@ namespace IMT.Markings
         public LineLook Look;
         public Bezier4x3 Axis;
         public bool Selectable;
+        /// <summary>A whole crosswalk: Axis is its middle line, it has no crossings and no segments.</summary>
         public bool Crosswalk;
         public MarkingPoint A;
         public MarkingPoint B;
@@ -50,7 +51,7 @@ namespace IMT.Markings
                 ok[i] = MarkingPoints.TryFind(points, line.m_EdgeA, line.m_IndexA, out pa[i])
                     && MarkingPoints.TryFind(points, line.m_EdgeB, line.m_IndexB, out pb[i]);
                 if (!ok[i]) continue;
-                crosswalk[i] = line.m_Style == LineStyle.Zebra && line.m_EdgeA == line.m_EdgeB;
+                crosswalk[i] = MarkingStrokes.IsCrosswalk(line.m_Style) && line.m_EdgeA == line.m_EdgeB;
                 if (!crosswalk[i]) axes[i] = MarkingStrokes.GetCurve(pa[i], pb[i], line.m_EdgeA == line.m_EdgeB);
             }
 
@@ -65,7 +66,8 @@ namespace IMT.Markings
                 {
                     parts.Add(new LinePart
                     {
-                        Line = i, Range = new float2(0f, 1f), Look = line.Look, Crosswalk = true, A = pa[i], B = pb[i],
+                        Line = i, Range = new float2(0f, 1f), Look = line.Look, Axis = MarkingStrokes.CrosswalkAxis(line.Look, pa[i], pb[i]),
+                        Selectable = true, Crosswalk = true, A = pa[i], B = pb[i],
                     });
                     continue;
                 }
@@ -88,8 +90,8 @@ namespace IMT.Markings
                     LineLook look = line.Look;
                     int found = MarkingParts.Find(ranges, (span.x + span.y) * 0.5f);
                     if (found >= 0) look = ranges[found].Look;
-                    // A Zebra look between two roads is drawn solid (crosswalks are the same-edge case above).
-                    if (look.Style == LineStyle.Zebra) look.Style = LineStyle.Solid;
+                    // A crosswalk look between two roads is drawn solid (crosswalks are the same-edge case above).
+                    if (MarkingStrokes.IsCrosswalk(look.Style)) look.Style = LineStyle.Solid;
                     parts.Add(new LinePart
                     {
                         Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, A = pa[i], B = pb[i],
@@ -101,7 +103,7 @@ namespace IMT.Markings
         public static void GetStrokes(LinePart part, List<Stroke> strokes)
         {
             LineLook look = part.Look;
-            if (part.Crosswalk) MarkingStrokes.GetStrokes(look.Style, look.Width, look.Dash, look.Gap, part.A, part.B, true, strokes);
+            if (part.Crosswalk) MarkingStrokes.GetStrokes(look, part.A, part.B, true, strokes);
             else MarkingStrokes.GetPartStrokes(look, part.Axis, part.Range, strokes);
         }
     }

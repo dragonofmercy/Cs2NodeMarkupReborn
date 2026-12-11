@@ -276,6 +276,7 @@ namespace IMT.Systems
                     hash = hash * 31 + (uint)(line.m_IndexA | (line.m_IndexB << 8) | ((int)line.m_Style << 16));
                     hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
                     hash = hash * 31 + math.hash(new float3(line.m_Width, line.m_Dash, line.m_Gap));
+                    hash = hash * 31 + math.hash(new float2(line.m_Offset, line.m_LineWidth));
                 }
                 for (int i = 0; hasSegments && i < segments.Length; i++)
                 {
@@ -405,9 +406,8 @@ namespace IMT.Systems
                 if (m_Tool.HasSelection)
                 {
                     LineLook look = m_Tool.SelectedLook;
-                    bool wide = look.Style == LineStyle.DoubleSolid || look.Style == LineStyle.DoubleDashed || look.Style == LineStyle.SolidAndDashed;
                     Bezier4x3 band = MathUtils.Cut(parts[m_Tool.SelectedParts[0]].Axis, m_Tool.SelectionRange);
-                    buffer.DrawCurve(s_SelectionBorder, s_SelectionFill, 0.25f, kProjected, band, look.Width * (wide ? 3f : 1f) + 1.2f, new float2(1f, 1f));
+                    buffer.DrawCurve(s_SelectionBorder, s_SelectionFill, 0.25f, kProjected, band, DrawnWidth(look) + 1.2f, new float2(1f, 1f));
                 }
                 if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
 
@@ -436,7 +436,7 @@ namespace IMT.Systems
             if (first >= 0 && hovered >= 0 && first != hovered && first < points.Count && points[first].Edge == points[hovered].Edge)
             {
                 m_Strokes.Clear();
-                MarkingStrokes.GetStrokes(LineStyle.Zebra, 2f, 0.4f, 0.6f, points[first].Point, points[hovered].Point, true, m_Strokes);
+                MarkingStrokes.GetStrokes(MarkingStrokes.DefaultCrosswalk, points[first].Point, points[hovered].Point, true, m_Strokes);
                 DrawStrokes(buffer, new Color(1f, 1f, 1f, 0.6f));
             }
         }
@@ -445,7 +445,8 @@ namespace IMT.Systems
         private void DrawPreview(OverlayRenderSystem.Buffer buffer, NodePoint a, NodePoint b)
         {
             m_Strokes.Clear();
-            MarkingStrokes.GetStrokes(m_Tool.Style, m_Tool.Width, m_Tool.Dash, m_Tool.Gap, a.Point, b.Point, a.Edge == b.Edge, m_Strokes);
+            var look = new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap };
+            MarkingStrokes.GetStrokes(look, a.Point, b.Point, a.Edge == b.Edge, m_Strokes);
             Color color = m_Tool.Color;
             color.a *= 0.6f;
             DrawStrokes(buffer, color);
@@ -453,9 +454,15 @@ namespace IMT.Systems
 
         private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, Bezier4x3 axis, float2 range, LineLook look, Color color)
         {
-            LineStyle style = look.Style;
-            bool wide = style == LineStyle.DoubleSolid || style == LineStyle.DoubleDashed || style == LineStyle.SolidAndDashed;
-            buffer.DrawCurve(color, color, 0f, kProjected, MathUtils.Cut(axis, range), look.Width * (wide ? 3f : 1f) + 0.2f);
+            buffer.DrawCurve(color, color, 0f, kProjected, MathUtils.Cut(axis, range), DrawnWidth(look) + 0.2f);
+        }
+
+        /// <summary>How wide a part looks around its axis: three widths for double lines, the depth of a crosswalk.</summary>
+        private static float DrawnWidth(LineLook look)
+        {
+            if (MarkingStrokes.IsCrosswalk(look.Style)) return MarkingStrokes.CrosswalkDepth(look);
+            bool wide = look.Style == LineStyle.DoubleSolid || look.Style == LineStyle.DoubleDashed || look.Style == LineStyle.SolidAndDashed;
+            return look.Width * (wide ? 3f : 1f);
         }
 
         [Preserve]

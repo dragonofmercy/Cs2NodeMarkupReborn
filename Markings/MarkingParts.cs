@@ -13,6 +13,9 @@ namespace IMT.Markings
         public float Dash;
         public float Gap;
         public bool Hidden;
+        // Crosswalks only (lines and their segments leave them at 0).
+        public float Offset;
+        public float LineWidth;
     }
 
     /// <summary>A look over [From, To] of a line axis (A to B direction).</summary>

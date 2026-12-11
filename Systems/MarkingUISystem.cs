@@ -29,6 +29,10 @@ namespace IMT.Systems
         private ValueBinding<float> m_Width;
         private ValueBinding<float> m_Dash;
         private ValueBinding<float> m_Gap;
+        private ValueBinding<float> m_Offset;
+        private ValueBinding<float> m_LineWidth;
+        private ValueBinding<bool> m_Crosswalk;
+        private ValueBinding<int> m_CrosswalksCreated;
         private ValueBinding<bool> m_PartSelected;
         private ValueBinding<bool> m_PartHidden;
         private ValueBinding<bool> m_NewLine;
@@ -56,6 +60,10 @@ namespace IMT.Systems
             AddBinding(m_Width = new ValueBinding<float>(kGroup, "width", m_Tool.Width));
             AddBinding(m_Dash = new ValueBinding<float>(kGroup, "dash", m_Tool.Dash));
             AddBinding(m_Gap = new ValueBinding<float>(kGroup, "gap", m_Tool.Gap));
+            AddBinding(m_Offset = new ValueBinding<float>(kGroup, "offset", m_Tool.Offset));
+            AddBinding(m_LineWidth = new ValueBinding<float>(kGroup, "lineWidth", m_Tool.LineWidth));
+            AddBinding(m_Crosswalk = new ValueBinding<bool>(kGroup, "crosswalk", false));
+            AddBinding(m_CrosswalksCreated = new ValueBinding<int>(kGroup, "crosswalksCreated", 0));
 
             AddBinding(m_PartSelected = new ValueBinding<bool>(kGroup, "partSelected", false));
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
@@ -78,6 +86,8 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setWidth", SetWidth));
             AddBinding(new TriggerBinding<double>(kGroup, "setDash", SetDash));
             AddBinding(new TriggerBinding<double>(kGroup, "setGap", SetGap));
+            AddBinding(new TriggerBinding<double>(kGroup, "setOffset", SetOffset));
+            AddBinding(new TriggerBinding<double>(kGroup, "setLineWidth", SetLineWidth));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
             AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine(m_Tool.Style))));
             AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => Guard(() => m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }))));
@@ -108,6 +118,10 @@ namespace IMT.Systems
             m_Width.Update(part ? look.Width : m_Tool.Width);
             m_Dash.Update(part ? look.Dash : m_Tool.Dash);
             m_Gap.Update(part ? look.Gap : m_Tool.Gap);
+            m_Offset.Update(part ? look.Offset : m_Tool.Offset);
+            m_LineWidth.Update(part ? look.LineWidth : m_Tool.LineWidth);
+            m_Crosswalk.Update(m_Tool.SelectionIsCrosswalk);
+            m_CrosswalksCreated.Update(m_Tool.CrosswalksCreated);
         }
 
         // UI triggers run outside the tool's try/catch: log a few errors, never throw into the UI.
@@ -130,8 +144,10 @@ namespace IMT.Systems
 
         private void SetStyle(double value)
         {
-            // Crosswalks come from the Shift points, not from a style.
-            var style = (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra - 1);
+            // Crosswalks come from the Shift points, not from a style: a crosswalk keeps crosswalk styles, a line line styles.
+            var style = m_Tool.SelectionIsCrosswalk
+                ? (LineStyle)math.clamp((int)value, (int)LineStyle.Zebra, (int)LineStyle.ChessBoard)
+                : (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra - 1);
             // Picking a style paints the whole selection, hidden parts included.
             if (m_Tool.HasSelection) EditPart(l => { l.Style = style; l.Hidden = false; return l; });
             else m_Tool.Style = style;
@@ -162,6 +178,18 @@ namespace IMT.Systems
         {
             float gap = math.clamp((float)value, 0.1f, 20f);
             if (!EditPart(l => { l.Gap = gap; return l; })) m_Tool.Gap = gap;
+        }
+
+        private void SetOffset(double value)
+        {
+            float offset = math.clamp((float)value, 0f, 10f);
+            if (!EditPart(l => { l.Offset = offset; return l; })) m_Tool.Offset = offset;
+        }
+
+        private void SetLineWidth(double value)
+        {
+            float width = math.clamp((float)value, 0.05f, 10f);
+            if (!EditPart(l => { l.LineWidth = width; return l; })) m_Tool.LineWidth = width;
         }
 
         private static string PresetsPath => Path.Combine(Application.persistentDataPath, "ModsSettings", "IMT", "presets.json");

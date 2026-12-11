@@ -12,6 +12,10 @@ export const color$ = bindValue<string>(GROUP, "color", "#FFFFFFE6"); // #RRGGBB
 export const width$ = bindValue<number>(GROUP, "width", 0.15);
 export const dash$ = bindValue<number>(GROUP, "dash", 1.5);
 export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
+export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: from the road end
+export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crosswalks: side lines, space between bands of a double zebra
+export const crosswalk$ = bindValue<boolean>(GROUP, "crosswalk", false); // the selection is a crosswalk
+export const crosswalksCreated$ = bindValue<number>(GROUP, "crosswalksCreated", 0); // bumped once a new crosswalk is selected
 export const crosswalkMode$ = bindValue<boolean>(GROUP, "crosswalkMode", false);
 export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
@@ -29,14 +33,40 @@ export const setColor = (hex: string) => trigger(GROUP, "setColor", hex);
 export const setWidth = (value: number) => trigger(GROUP, "setWidth", value);
 export const setDash = (value: number) => trigger(GROUP, "setDash", value);
 export const setGap = (value: number) => trigger(GROUP, "setGap", value);
+export const setOffset = (value: number) => trigger(GROUP, "setOffset", value);
+export const setLineWidth = (value: number) => trigger(GROUP, "setLineWidth", value);
 export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
 export const savePresets = (json: string) => trigger(GROUP, "savePresets", json);
 
-// Same order as the LineStyle enum.
-export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Solid + dashed", "Crosswalk"];
+// Same order as the LineStyle enum; crosswalks from ZEBRA on.
+export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Solid + dashed",
+    "Zebra", "Double zebra", "Solid", "Parallel solid lines", "Parallel dashed lines", "Ladder", "Chessboard"];
 export const ZEBRA = 5;
+export const isCrosswalk = (style: number) => style >= ZEBRA;
+
+export type Field = "width" | "dash" | "gap" | "offset" | "line";
+
+/** The settings a style uses, with their label and wheel step, in form order. */
+export const fieldsFor = (style: number): [Field, string, number][] => {
+    const offset: [Field, string, number] = ["offset", "Offset", 0.1];
+    const sides: [Field, string, number] = ["line", "Line width", 0.05];
+    switch (style) {
+        case 1: case 3: case 4: return [["width", "Width", 0.05], ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25]];
+        case 5: return [["width", "Depth", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], offset];
+        case 6: return [["width", "Band depth", 0.1], ["line", "Between bands", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], offset];
+        case 7: return [["width", "Depth", 0.1], offset];
+        case 8: return [["width", "Depth", 0.1], sides, offset];
+        case 9: return [["width", "Depth", 0.1], sides, ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25], offset];
+        case 10: return [["width", "Depth", 0.1], sides, ["dash", "Rung width", 0.1], ["gap", "Rung space", 0.1], offset];
+        case 11: return [["width", "Depth", 0.1], ["dash", "Square side", 0.1], offset];
+        default: return [["width", "Width", 0.05]];
+    }
+};
+
+/** The lowest value of each setting, as MarkingUISystem clamps it. */
+export const FIELD_MIN: Record<Field, number> = { width: 0.05, dash: 0.1, gap: 0.1, offset: 0, line: 0.05 };
 
 export interface Template {
     name: string;
@@ -45,15 +75,21 @@ export interface Template {
     width: number;
     dash: number;
     gap: number;
+    offset?: number; // crosswalks; templates saved before crosswalk styles have none
+    line?: number;
     isDefault?: boolean; // picking this style in the Marking tab applies the whole template
-    stop?: boolean; // for stop lines (across one road end) rather than lines between roads
+    stop?: boolean; // for stop lines (across one road end) rather than lines between roads; crosswalks are told by their style
 }
 
-/** The templates of one group: stop lines or the other lines. */
-export const templatesFor = (templates: Template[], stop: boolean) => templates.filter((t) => !!t.stop === stop);
+export type Group = "line" | "stop" | "crosswalk";
+
+export const groupOf = (t: Template): Group => isCrosswalk(t.style) ? "crosswalk" : t.stop ? "stop" : "line";
+
+/** The templates of one group. */
+export const templatesFor = (templates: Template[], group: Group) => templates.filter((t) => groupOf(t) === group);
 
 /** The template marked as the default of a style in a group, if any. */
-export const defaultTemplate = (templates: Template[], style: number, stop: boolean) => templates.find((t) => t.isDefault && t.style === style && !!t.stop === stop);
+export const defaultTemplate = (templates: Template[], style: number, group: Group) => templates.find((t) => t.isDefault && t.style === style && groupOf(t) === group);
 
 /**
  * The look a new line starts with, as in the original: Dashed (Solid for a stop line) from its default template;
@@ -61,10 +97,15 @@ export const defaultTemplate = (templates: Template[], style: number, stop: bool
  */
 export const newLineLook = (templates: Template[], stop: boolean): Template => {
     const base = stop ? 0 : 1;
-    return defaultTemplate(templates, base, stop)
-        ?? templates.find((t) => t.isDefault && !!t.stop === stop)
+    const group = stop ? "stop" : "line";
+    return defaultTemplate(templates, base, group)
+        ?? templates.find((t) => t.isDefault && groupOf(t) === group)
         ?? { name: "", style: base, color: "#FFFFFFE6", width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5, stop };
 };
+
+/** The look a new crosswalk takes, as for lines: the Zebra default template, else the first crosswalk default; none keeps the mod's own. */
+export const newCrosswalkLook = (templates: Template[]) =>
+    defaultTemplate(templates, ZEBRA, "crosswalk") ?? templates.find((t) => t.isDefault && groupOf(t) === "crosswalk");
 
 export interface NamedColor {
     name: string;
@@ -97,4 +138,7 @@ export const applyTemplate = (t: Template) => {
     setWidth(t.width);
     setDash(t.dash);
     setGap(t.gap);
+    // Line templates may carry these too: they would only split a line's segments for nothing.
+    if (isCrosswalk(t.style) && t.offset !== undefined) setOffset(t.offset);
+    if (isCrosswalk(t.style) && t.line !== undefined) setLineWidth(t.line);
 };

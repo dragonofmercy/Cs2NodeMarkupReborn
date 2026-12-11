@@ -11,7 +11,8 @@ namespace IMT.Markings
     [InternalBufferCapacity(0)]
     public struct MarkingLine : IBufferElementData, ISerializable
     {
-        private const byte kVersion = 1;
+        // 2: m_Offset and m_LineWidth (crosswalk styles).
+        private const byte kVersion = 2;
 
         public Entity m_EdgeA;
         public Entity m_EdgeB;
@@ -22,8 +23,22 @@ namespace IMT.Markings
         public float m_Width;
         public float m_Dash;
         public float m_Gap;
+        public float m_Offset;
+        public float m_LineWidth;
 
-        public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = false };
+        public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = false, Offset = m_Offset, LineWidth = m_LineWidth };
+
+        /// <summary>Takes every field of a look but Hidden (a whole line is never hidden, its segments are).</summary>
+        public void SetLook(LineLook look)
+        {
+            m_Style = look.Style;
+            m_Color = look.Color;
+            m_Width = look.Width;
+            m_Dash = look.Dash;
+            m_Gap = look.Gap;
+            m_Offset = look.Offset;
+            m_LineWidth = look.LineWidth;
+        }
 
         public bool Connects(Entity edgeA, int indexA, Entity edgeB, int indexB)
         {
@@ -43,11 +58,13 @@ namespace IMT.Markings
             writer.Write(m_Width);
             writer.Write(m_Dash);
             writer.Write(m_Gap);
+            writer.Write(m_Offset);
+            writer.Write(m_LineWidth);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
         {
-            reader.Read(out byte _);
+            reader.Read(out byte version);
             reader.Read(out m_EdgeA);
             reader.Read(out m_EdgeB);
             reader.Read(out m_IndexA);
@@ -58,6 +75,16 @@ namespace IMT.Markings
             reader.Read(out m_Width);
             reader.Read(out m_Dash);
             reader.Read(out m_Gap);
+            if (version >= 2)
+            {
+                reader.Read(out m_Offset);
+                reader.Read(out m_LineWidth);
+            }
+            else
+            {
+                m_Offset = MarkingStrokes.DefaultCrosswalk.Offset;
+                m_LineWidth = MarkingStrokes.DefaultCrosswalk.LineWidth;
+            }
         }
     }
 }

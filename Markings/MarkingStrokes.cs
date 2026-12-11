@@ -11,8 +11,16 @@ namespace IMT.Markings
         DoubleSolid,
         DoubleDashed,
         SolidAndDashed,
-        // Crosswalk: only between two points of the same road end. m_Width = depth, m_Dash = stripe, m_Gap = space.
+        // Crosswalks, from Zebra on: only between two points of the same road end, Offset from the road end, Width = depth
+        // (of each band for DoubleZebra). Dash/Gap = stripes, dashes or rungs, Dash = square side for ChessBoard;
+        // LineWidth = the side lines (space between bands for DoubleZebra).
         Zebra,
+        DoubleZebra,
+        CrosswalkSolid,
+        ParallelSolid,
+        ParallelDashed,
+        Ladder,
+        ChessBoard,
     }
 
     /// <summary>A marking point: a lane border where a road meets the intersection. Direction points into the intersection.</summary>
@@ -81,17 +89,46 @@ namespace IMT.Markings
             return new float3(n.y, 0f, -n.x);
         }
 
-        public static void GetStrokes(LineStyle style, float width, float dash, float gap, MarkingPoint a, MarkingPoint b, bool sameEdge, List<Stroke> strokes)
+        public static bool IsCrosswalk(LineStyle style) => style >= LineStyle.Zebra;
+
+        /// <summary>The look of a new crosswalk when no default template says otherwise, as in the original.</summary>
+        public static LineLook DefaultCrosswalk => new LineLook
         {
-            if (style == LineStyle.Zebra)
+            Style = LineStyle.Zebra, Color = new UnityEngine.Color32(255, 255, 255, 230), Width = 2f, Dash = 0.4f, Gap = 0.6f, Offset = kCrosswalkOffset, LineWidth = 0.15f,
+        };
+
+        /// <summary>Rows of a ChessBoard crosswalk: its depth in whole squares.</summary>
+        private static int ChessRows(LineLook look) => math.max(1, (int)math.round(look.Width / math.max(look.Dash, 0.1f)));
+
+        /// <summary>How deep a crosswalk reaches into the intersection, from its offset.</summary>
+        public static float CrosswalkDepth(LineLook look)
+        {
+            switch (look.Style)
             {
-                if (sameEdge) { AddZebra(width, dash, gap, a, b, strokes); return; }
-                style = LineStyle.Solid;
+                case LineStyle.DoubleZebra: return look.Width * 2f + look.LineWidth;
+                case LineStyle.ChessBoard: return ChessRows(look) * math.max(look.Dash, 0.1f);
+                default: return look.Width;
             }
-            AddStyled(style, width, dash, gap, GetCurve(a, b, sameEdge), strokes);
         }
 
-        /// <summary>Strokes of the part of a line between two curve parameters; Zebra is drawn as Solid.</summary>
+        /// <summary>The middle line of a crosswalk, across the road end: what selects it and draws its selection.</summary>
+        public static Bezier4x3 CrosswalkAxis(LineLook look, MarkingPoint a, MarkingPoint b)
+        {
+            float3 step = math.normalizesafe(a.Direction + b.Direction) * (look.Offset + CrosswalkDepth(look) * 0.5f);
+            return Straight(a.Position + step, b.Position + step);
+        }
+
+        public static void GetStrokes(LineLook look, MarkingPoint a, MarkingPoint b, bool sameEdge, List<Stroke> strokes)
+        {
+            if (IsCrosswalk(look.Style))
+            {
+                if (sameEdge) { AddCrosswalk(look, a, b, strokes); return; }
+                look.Style = LineStyle.Solid;
+            }
+            AddStyled(look.Style, look.Width, look.Dash, look.Gap, GetCurve(a, b, sameEdge), strokes);
+        }
+
+        /// <summary>Strokes of the part of a line between two curve parameters; a crosswalk style is drawn as Solid.</summary>
         public static void GetPartStrokes(LineLook look, Bezier4x3 axis, float2 range, List<Stroke> strokes)
         {
             if (look.Hidden) return;
@@ -123,21 +160,86 @@ namespace IMT.Markings
             }
         }
 
-        /// <summary>Stripes along the road direction, centred between the two points (whole stripes only).</summary>
-        private static void AddZebra(float depth, float stripe, float space, MarkingPoint a, MarkingPoint b, List<Stroke> strokes)
+        /// <summary>
+        /// A crosswalk across the road end from a to b: its pieces lie between Offset and Offset + depth from the road end, along
+        /// the road direction (the mean of the two point directions).
+        /// </summary>
+        private static void AddCrosswalk(LineLook look, MarkingPoint a, MarkingPoint b, List<Stroke> strokes)
         {
             float length = math.distance(a.Position, b.Position);
-            float period = stripe + space;
-            if (stripe < 0.05f || period < 0.1f || length < stripe) return;
-            int count = (int)((length + space) / period);
-            float3 along = (b.Position - a.Position) / length;
-            float3 direction = math.normalizesafe(a.Direction + b.Direction);
-            float start = (length - (count * period - space)) * 0.5f + stripe * 0.5f;
-            for (int i = 0; i < count; i++)
+            if (length < 0.1f) return;
+            var frame = new Frame { A = a.Position, Along = (b.Position - a.Position) / length, Length = length, Direction = math.normalizesafe(a.Direction + b.Direction) };
+            // A band's width is measured square to it: shrink it so the band reaches its depth along a slanted road.
+            frame.Sin = math.max(0.2f, math.abs(frame.Along.x * frame.Direction.z - frame.Along.z * frame.Direction.x));
+            float from = look.Offset, depth = look.Width, line = math.min(look.LineWidth, depth * 0.5f);
+            switch (look.Style)
             {
-                float3 foot = a.Position + along * (start + i * period) + direction * kCrosswalkOffset;
-                strokes.Add(new Stroke { Curve = Straight(foot, foot + direction * depth), Width = stripe });
+                case LineStyle.Zebra:
+                    AddStripes(frame, from, depth, look.Dash, look.Gap, strokes);
+                    break;
+                case LineStyle.DoubleZebra:
+                    AddStripes(frame, from, depth, look.Dash, look.Gap, strokes);
+                    AddStripes(frame, from + depth + look.LineWidth, depth, look.Dash, look.Gap, strokes);
+                    break;
+                case LineStyle.CrosswalkSolid:
+                    AddBand(frame, from, depth, 0f, 0f, strokes);
+                    break;
+                case LineStyle.ParallelSolid:
+                    AddBand(frame, from, line, 0f, 0f, strokes);
+                    AddBand(frame, from + depth - line, line, 0f, 0f, strokes);
+                    break;
+                case LineStyle.ParallelDashed:
+                    AddBand(frame, from, line, look.Dash, look.Gap, strokes);
+                    AddBand(frame, from + depth - line, line, look.Dash, look.Gap, strokes);
+                    break;
+                case LineStyle.Ladder:
+                    AddBand(frame, from, line, 0f, 0f, strokes);
+                    AddBand(frame, from + depth - line, line, 0f, 0f, strokes);
+                    AddStripes(frame, from + line, depth - 2f * line, look.Dash, look.Gap, strokes);
+                    break;
+                case LineStyle.ChessBoard:
+                    float side = math.max(look.Dash, 0.1f);
+                    for (int row = 0; row < ChessRows(look); row++) AddSquares(frame, from + row * side, side, row, strokes);
+                    break;
             }
+        }
+
+        private struct Frame
+        {
+            public float3 A, Along, Direction;
+            public float Length, Sin;
+        }
+
+        /// <summary>A band across the whole road end, between from and from + depth along the road (dashed when dash > 0).</summary>
+        private static void AddBand(Frame f, float from, float depth, float dash, float gap, List<Stroke> strokes)
+        {
+            if (depth < 0.01f) return;
+            float3 step = f.Direction * (from + depth * 0.5f);
+            strokes.Add(new Stroke { Curve = Straight(f.A + step, f.A + f.Along * f.Length + step), Width = depth * f.Sin, Dash = dash, Gap = gap });
+        }
+
+        /// <summary>Stripes along the road direction from `from` to `from + depth`, centred between the two points (whole stripes only).</summary>
+        private static void AddStripes(Frame f, float from, float depth, float stripe, float space, List<Stroke> strokes)
+        {
+            float period = stripe + space;
+            if (depth < 0.01f || stripe < 0.05f || period < 0.1f || f.Length < stripe) return;
+            int count = (int)((f.Length + space) / period);
+            float start = (f.Length - (count * period - space)) * 0.5f + stripe * 0.5f;
+            for (int i = 0; i < count; i++) AddStripe(f, start + i * period, from, depth, stripe, strokes);
+        }
+
+        /// <summary>One ChessBoard row: whole squares centred between the two points, every other one painted, odd rows shifted by one.</summary>
+        private static void AddSquares(Frame f, float from, float side, int row, List<Stroke> strokes)
+        {
+            int count = (int)(f.Length / side);
+            float start = (f.Length - count * side) * 0.5f + side * 0.5f;
+            for (int i = row & 1; i < count; i += 2) AddStripe(f, start + i * side, from, side, side, strokes);
+        }
+
+        private static void AddStripe(Frame f, float at, float from, float depth, float width, List<Stroke> strokes)
+        {
+            float3 foot = f.A + f.Along * at + f.Direction * from;
+            strokes.Add(new Stroke { Curve = Straight(foot, foot + f.Direction * depth), Width = width });
         }
     }
 }

@@ -38,22 +38,22 @@ internal static class Program
         var b = new MarkingPoint { Position = new float3(0f, 0f, 20f), Direction = new float3(0f, 0f, -1f) };
         var strokes = new List<Stroke>();
 
-        MarkingStrokes.GetStrokes(LineStyle.Dashed, 0.15f, 1.5f, 1.5f, a, b, false, strokes);
+        MarkingStrokes.GetStrokes(new LineLook { Style = LineStyle.Dashed, Width = 0.15f, Dash = 1.5f, Gap = 1.5f }, a, b, false, strokes);
         Check(strokes.Count == 1 && Near(strokes[0].Dash, 1.5f) && Near(strokes[0].Curve.b.x, 0f) && Near(strokes[0].Curve.d.z, 20f), "facing points give one straight dashed stroke");
 
         strokes.Clear();
-        MarkingStrokes.GetStrokes(LineStyle.DoubleSolid, 0.15f, 0f, 0f, a, b, false, strokes);
+        MarkingStrokes.GetStrokes(new LineLook { Style = LineStyle.DoubleSolid, Width = 0.15f }, a, b, false, strokes);
         Check(strokes.Count == 2 && Near(math.abs(strokes[0].Curve.a.x - strokes[1].Curve.a.x), 0.3f) && Near(strokes[0].Curve.a.x, -strokes[1].Curve.a.x), "double line is two strokes one width either side");
 
         strokes.Clear();
-        MarkingStrokes.GetStrokes(LineStyle.SolidAndDashed, 0.15f, 1.5f, 1.5f, a, b, false, strokes);
+        MarkingStrokes.GetStrokes(new LineLook { Style = LineStyle.SolidAndDashed, Width = 0.15f, Dash = 1.5f, Gap = 1.5f }, a, b, false, strokes);
         Check(strokes.Count == 2 && strokes[0].Dash == 0f && strokes[1].Dash > 0f, "solid and dashed");
 
         // Crosswalk across a 10 m road end: stripes 0.4 + 0.6, 2 m deep, pointing into the intersection.
         var c = new MarkingPoint { Position = new float3(0f, 0f, 0f), Direction = new float3(0f, 0f, 1f) };
         var d = new MarkingPoint { Position = new float3(10f, 0f, 0f), Direction = new float3(0f, 0f, 1f) };
         strokes.Clear();
-        MarkingStrokes.GetStrokes(LineStyle.Zebra, 2f, 0.4f, 0.6f, c, d, true, strokes);
+        MarkingStrokes.GetStrokes(MarkingStrokes.DefaultCrosswalk, c, d, true, strokes);
         Check(strokes.Count == 10, "zebra stripe count, got " + strokes.Count);
         if (strokes.Count == 10)
         {
@@ -64,8 +64,40 @@ internal static class Program
 
         // A crosswalk between two different roads makes no sense: it falls back to a solid line.
         strokes.Clear();
-        MarkingStrokes.GetStrokes(LineStyle.Zebra, 2f, 0.4f, 0.6f, a, b, false, strokes);
+        MarkingStrokes.GetStrokes(MarkingStrokes.DefaultCrosswalk, a, b, false, strokes);
         Check(strokes.Count == 1 && strokes[0].Dash == 0f, "zebra across roads falls back to solid");
+
+        // The other crosswalk styles on the same 10 m road end (default look: 2 m deep, 0.3 m off the road, 0.15 m side lines).
+        LineLook cross = MarkingStrokes.DefaultCrosswalk;
+        cross.Style = LineStyle.DoubleZebra;
+        strokes.Clear();
+        MarkingStrokes.GetStrokes(cross, c, d, true, strokes);
+        Check(strokes.Count == 20 && Near(strokes[10].Curve.a.z, 0.3f + 2f + 0.15f) && Near(MarkingStrokes.CrosswalkDepth(cross), 4.15f), "double zebra: two bands of 10, the second past the first and the space");
+
+        cross.Style = LineStyle.CrosswalkSolid;
+        strokes.Clear();
+        MarkingStrokes.GetStrokes(cross, c, d, true, strokes);
+        Check(strokes.Count == 1 && Near(strokes[0].Width, 2f) && Near(strokes[0].Curve.a.z, 1.3f) && Near(strokes[0].Curve.d.x, 10f), "solid crosswalk: one band across, centred on its depth");
+
+        cross.Style = LineStyle.ParallelDashed;
+        strokes.Clear();
+        MarkingStrokes.GetStrokes(cross, c, d, true, strokes);
+        Check(strokes.Count == 2 && Near(strokes[0].Width, 0.15f) && strokes[0].Dash > 0f && Near(strokes[0].Curve.a.z, 0.375f) && Near(strokes[1].Curve.a.z, 2.225f), "parallel dashed lines at both edges");
+
+        cross.Style = LineStyle.Ladder;
+        strokes.Clear();
+        MarkingStrokes.GetStrokes(cross, c, d, true, strokes);
+        Check(strokes.Count == 12 && Near(strokes[2].Curve.a.z, 0.45f) && Near(strokes[2].Curve.d.z - strokes[2].Curve.a.z, 1.7f), "ladder: two rails and 10 rungs between them");
+
+        cross.Style = LineStyle.ChessBoard;
+        cross.Dash = 1f;
+        strokes.Clear();
+        MarkingStrokes.GetStrokes(cross, c, d, true, strokes);
+        Check(strokes.Count == 10 && Near(strokes[0].Curve.a.x, 0.5f) && Near(strokes[5].Curve.a.x, 1.5f) && Near(strokes[5].Curve.a.z, 1.3f), "chessboard: 2 rows of 5 squares, the second shifted");
+
+        // Selection axis: across the road end, in the middle of the crosswalk's depth.
+        var crossAxis = MarkingStrokes.CrosswalkAxis(MarkingStrokes.DefaultCrosswalk, c, d);
+        Check(Near(crossAxis.a.z, 1.3f) && Near(crossAxis.d.x, 10f), "crosswalk axis");
 
         // Ribbons: area = painted length x width, counted twice because both windings are emitted.
         var vertices = new List<float3>();

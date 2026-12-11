@@ -11,7 +11,7 @@ This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cit
 ## Features
 
 - Lines between any two lane borders of an intersection: solid, dashed, double solid, double dashed, solid and dashed.
-- Zebra crosswalks across a road end.
+- Crosswalks across a road end: zebra, double zebra, solid, parallel solid or dashed lines, ladder, chessboard, with their depth, stripes and offset from the road.
 - Colour, width, dash and gap for each line, and for each segment of a line between two crossings, which can also be hidden.
 - Road points can be dragged along their road end, and their lines follow.
 - Quick colours and style templates, shared by every city.
@@ -26,7 +26,7 @@ Press Ctrl+L or the button at the top left to open the tool, then click an inter
 
 - Click two road points with no line between them, set the line up in the panel and press "Create line".
 - Click two markers on an existing line to select the segments between them. A click on a segment selects it alone, a double click selects its whole line. The panel edits the selection, and "Delete line" removes the line when all of it is selected.
-- Hold Shift to show the crosswalk points. Two points of the same road end create or delete a crosswalk.
+- Hold Shift to show the crosswalk points. Two points of the same road end create or delete a crosswalk. Click a crosswalk to edit it in the panel.
 - Drag a road point to slide it along its road end. It snaps back near its lane border.
 - The Colors and Styles tabs edit the quick colours and the style templates, stored in `ModsSettings/IMT/presets.json`.
 
