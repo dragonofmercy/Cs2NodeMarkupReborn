@@ -33,6 +33,7 @@ namespace IMT.Systems
         private ValueBinding<bool> m_PartHidden;
         private ValueBinding<bool> m_NewLine;
         private ValueBinding<bool> m_WholeLine;
+        private ValueBinding<bool> m_StopLine;
         private ValueBinding<bool> m_CrosswalkMode;
         private ValueBinding<string> m_Presets;
         private ValueBinding<int> m_ColorInput;
@@ -60,6 +61,7 @@ namespace IMT.Systems
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
             AddBinding(m_NewLine = new ValueBinding<bool>(kGroup, "newLine", false));
             AddBinding(m_WholeLine = new ValueBinding<bool>(kGroup, "wholeLine", false));
+            AddBinding(m_StopLine = new ValueBinding<bool>(kGroup, "stopLine", false));
             AddBinding(m_CrosswalkMode = new ValueBinding<bool>(kGroup, "crosswalkMode", false));
 
             // Quick colours and style templates, shared by every save: the panel owns the JSON, this side only stores it.
@@ -100,6 +102,7 @@ namespace IMT.Systems
             m_PartHidden.Update(part && m_Tool.SelectionHasHidden);
             m_NewLine.Update(m_Tool.HasNewLine);
             m_WholeLine.Update(m_Tool.SelectionIsWholeLine);
+            m_StopLine.Update(m_Tool.IsStopLine);
             m_Style.Update(part ? (int)look.Style : (int)m_Tool.Style);
             m_Color.Update(ToHex(part ? look.Color : m_Tool.Color));
             m_Width.Update(part ? look.Width : m_Tool.Width);

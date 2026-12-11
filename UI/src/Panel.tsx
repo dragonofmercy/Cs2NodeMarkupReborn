@@ -183,13 +183,15 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const partHidden = useValue(b.partHidden$);
     const newLine = useValue(b.newLine$);
     const wholeLine = useValue(b.wholeLine$);
+    const stop = useValue(b.stopLine$);
     if (!nodeSelected) return null;
+    const templates = b.templatesFor(presets.templates, stop);
     return (
         <>
             {(partSelected || newLine) && (
                 <div className={s.section}>
-                    {presets.templates.length > 0 && <Row label="Template"><TemplatePicker templates={presets.templates} /></Row>}
-                    <Row label="Style"><StyleDropdown style={style} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v); if (t) b.applyTemplate(t); else b.setStyle(v); }} /></Row>
+                    {templates.length > 0 && <Row label="Template"><TemplatePicker key={stop ? "stop" : "line"} templates={templates} /></Row>}
+                    <Row label="Style"><StyleDropdown style={style} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, stop); if (t) b.applyTemplate(t); else b.setStyle(v); }} /></Row>
                     <Row label="Color"><Swatches color={color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <Row label="Width"><Stepper value={width} step={0.05} onChange={b.setWidth} /></Row>
                     {isDashed(style) && <Row label="Dash length"><Stepper value={dash} step={0.25} onChange={b.setDash} /></Row>}
@@ -260,28 +262,35 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     const width = useValue(b.width$);
     const dash = useValue(b.dash$);
     const gap = useValue(b.gap$);
+    const stop = useValue(b.stopLine$);
     const templates = presets.templates;
     const setTemplates = (next: b.Template[]) => save({ ...presets, templates: next });
     const selected = Math.min(current, templates.length - 1);
     const t = selected >= 0 ? templates[selected] : undefined;
     const edit = (change: Partial<b.Template>) => {
         const next = { ...templates[selected], ...change };
-        // One default per style: this one takes over from any other default of its style.
-        setTemplates(templates.map((x, i) => i === selected ? next : next.isDefault && x.style === next.style ? { ...x, isDefault: false } : x));
+        // One default per style and group: this one takes over from any other default of its style.
+        setTemplates(templates.map((x, i) => i === selected ? next : next.isDefault && x.style === next.style && !!x.stop === !!next.stop ? { ...x, isDefault: false } : x));
     };
     const add = () => {
         // A new template starts from the look shown in the Marking tab.
-        setTemplates([...templates, { name: "Style " + (templates.length + 1), style, color, width, dash, gap }]);
+        setTemplates([...templates, { name: "Style " + (templates.length + 1), style, color, width, dash, gap, stop }]);
         setCurrent(templates.length);
     };
     const remove = (index: number) => setTemplates(templates.filter((_, i) => i !== index));
     return (
         <div className={s.master}>
-            <NameList names={templates.map((x) => x.isDefault ? x.name + " (default)" : x.name)} selected={selected} onSelect={setCurrent} addLabel="+ Add style" onAdd={add} />
+            <NameList names={templates.map((x) => (x.stop ? "Stop: " : "") + x.name + (x.isDefault ? " (default)" : ""))} selected={selected} onSelect={setCurrent} addLabel="+ Add style" onAdd={add} />
             <div className={s.detail}>
                 {t && (
                     <>
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
+                        <Row label="Type">
+                            <div className={s.toggle}>
+                                <Button variant="flat" className={cx(s.toggleOption, !t.stop && s.toggleOptionActive)} onSelect={() => edit({ stop: false })}>Line</Button>
+                                <Button variant="flat" className={cx(s.toggleOption, t.stop && s.toggleOptionActive)} onSelect={() => edit({ stop: true })}>Stop line</Button>
+                            </div>
+                        </Row>
                         <Row label="Style"><StyleDropdown style={t.style} onStyle={(v) => edit({ style: v })} /></Row>
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
                         <Row label="Width"><Stepper value={t.width} step={0.05} onChange={(v) => edit({ width: Math.max(0.05, v) })} /></Row>

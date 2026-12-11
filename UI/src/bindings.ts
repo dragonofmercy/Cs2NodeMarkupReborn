@@ -17,6 +17,7 @@ export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
 export const newLine$ = bindValue<boolean>(GROUP, "newLine", false);
 export const wholeLine$ = bindValue<boolean>(GROUP, "wholeLine", false);
+export const stopLine$ = bindValue<boolean>(GROUP, "stopLine", false); // selection or new line across one road end
 export const colorInput$ = bindValue<number>(GROUP, "colorInput", 0); // ColorInputMode: 0 hex + opacity, 1 RGBA
 export const presets$ = bindValue<string>(GROUP, "presets", ""); // JSON of Presets, "" before the first save
 
@@ -45,10 +46,14 @@ export interface Template {
     dash: number;
     gap: number;
     isDefault?: boolean; // picking this style in the Marking tab applies the whole template
+    stop?: boolean; // for stop lines (across one road end) rather than lines between roads
 }
 
-/** The template marked as the default of a style, if any. */
-export const defaultTemplate = (templates: Template[], style: number) => templates.find((t) => t.isDefault && t.style === style);
+/** The templates of one group: stop lines or the other lines. */
+export const templatesFor = (templates: Template[], stop: boolean) => templates.filter((t) => !!t.stop === stop);
+
+/** The template marked as the default of a style in a group, if any. */
+export const defaultTemplate = (templates: Template[], style: number, stop: boolean) => templates.find((t) => t.isDefault && t.style === style && !!t.stop === stop);
 
 export interface NamedColor {
     name: string;
