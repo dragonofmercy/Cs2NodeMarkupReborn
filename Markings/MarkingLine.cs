@@ -11,8 +11,8 @@ namespace IMT.Markings
     [InternalBufferCapacity(0)]
     public struct MarkingLine : IBufferElementData, ISerializable
     {
-        // 2: m_Offset and m_LineWidth (crosswalk styles).
-        private const byte kVersion = 2;
+        // 2: m_Offset and m_LineWidth (crosswalk styles). 3: m_Invert.
+        private const byte kVersion = 3;
 
         public Entity m_EdgeA;
         public Entity m_EdgeB;
@@ -25,8 +25,9 @@ namespace IMT.Markings
         public float m_Gap;
         public float m_Offset;
         public float m_LineWidth;
+        public bool m_Invert;
 
-        public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = false, Offset = m_Offset, LineWidth = m_LineWidth };
+        public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = false, Offset = m_Offset, LineWidth = m_LineWidth, Invert = m_Invert };
 
         /// <summary>Takes every field of a look but Hidden (a whole line is never hidden, its segments are).</summary>
         public void SetLook(LineLook look)
@@ -38,6 +39,7 @@ namespace IMT.Markings
             m_Gap = look.Gap;
             m_Offset = look.Offset;
             m_LineWidth = look.LineWidth;
+            m_Invert = look.Invert;
         }
 
         public bool Connects(Entity edgeA, int indexA, Entity edgeB, int indexB)
@@ -60,6 +62,7 @@ namespace IMT.Markings
             writer.Write(m_Gap);
             writer.Write(m_Offset);
             writer.Write(m_LineWidth);
+            writer.Write(m_Invert);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
@@ -85,6 +88,7 @@ namespace IMT.Markings
                 m_Offset = MarkingStrokes.DefaultCrosswalk.Offset;
                 m_LineWidth = MarkingStrokes.DefaultCrosswalk.LineWidth;
             }
+            if (version >= 3) reader.Read(out m_Invert);
         }
     }
 }

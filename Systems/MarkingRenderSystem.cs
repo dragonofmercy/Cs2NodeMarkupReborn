@@ -276,7 +276,7 @@ namespace IMT.Systems
                     hash = hash * 31 + (uint)(line.m_IndexA | (line.m_IndexB << 8) | ((int)line.m_Style << 16));
                     hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
                     hash = hash * 31 + math.hash(new float3(line.m_Width, line.m_Dash, line.m_Gap));
-                    hash = hash * 31 + math.hash(new float2(line.m_Offset, line.m_LineWidth));
+                    hash = hash * 31 + math.hash(new float3(line.m_Offset, line.m_LineWidth, line.m_Invert ? 1f : 0f));
                 }
                 for (int i = 0; hasSegments && i < segments.Length; i++)
                 {
@@ -284,7 +284,7 @@ namespace IMT.Systems
                     Color32 c = s.m_Color;
                     hash = hash * 31 + (uint)s.m_EdgeA.Index;
                     hash = hash * 31 + (uint)s.m_EdgeB.Index;
-                    hash = hash * 31 + (uint)(s.m_IndexA | (s.m_IndexB << 8) | ((int)s.m_Style << 16) | (s.m_Hidden ? 1 << 24 : 0));
+                    hash = hash * 31 + (uint)(s.m_IndexA | (s.m_IndexB << 8) | ((int)s.m_Style << 16) | (s.m_Hidden ? 1 << 24 : 0) | (s.m_Invert ? 1 << 25 : 0));
                     hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
                     hash = hash * 31 + math.hash(new float3(s.m_Width, s.m_Dash, s.m_Gap));
                     hash = hash * 31 + math.hash(new float2(s.m_From, s.m_To));
@@ -447,7 +447,7 @@ namespace IMT.Systems
         private void DrawPreview(OverlayRenderSystem.Buffer buffer, NodePoint a, NodePoint b)
         {
             m_Strokes.Clear();
-            var look = new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap };
+            var look = new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap, Invert = m_Tool.Invert };
             MarkingStrokes.GetStrokes(look, a.Point, b.Point, a.Edge == b.Edge, m_Strokes);
             Color color = m_Tool.Color;
             color.a *= 0.6f;

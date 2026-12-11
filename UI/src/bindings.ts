@@ -15,6 +15,7 @@ export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
 export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: from the road end
 export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crosswalks: side lines, space between bands of a double zebra
 export const crosswalk$ = bindValue<boolean>(GROUP, "crosswalk", false); // the selection is a crosswalk
+export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side
 export const crosswalkMode$ = bindValue<boolean>(GROUP, "crosswalkMode", false);
 export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
@@ -34,6 +35,7 @@ export const setDash = (value: number) => trigger(GROUP, "setDash", value);
 export const setGap = (value: number) => trigger(GROUP, "setGap", value);
 export const setOffset = (value: number) => trigger(GROUP, "setOffset", value);
 export const setLineWidth = (value: number) => trigger(GROUP, "setLineWidth", value);
+export const setInvert = (invert: boolean) => trigger(GROUP, "setInvert", invert);
 /** Gives the tool the look of new crosswalks (undefined: the mod's own), parsed by MarkingUISystem.SetNewCrosswalk. */
 export const setNewCrosswalk = (t?: Template) =>
     trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? 0.3, t.line ?? 0.15].join("|") : "");
@@ -46,6 +48,7 @@ export const savePresets = (json: string) => trigger(GROUP, "savePresets", json)
 export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Solid + dashed",
     "Zebra", "Double zebra", "Solid", "Parallel solid lines", "Parallel dashed lines", "Ladder", "Chessboard"];
 export const ZEBRA = 5;
+export const SOLID_DASHED = 4;
 export const isCrosswalk = (style: number) => style >= ZEBRA;
 
 export type Field = "width" | "dash" | "gap" | "offset" | "line";
@@ -79,6 +82,7 @@ export interface Template {
     gap: number;
     offset?: number; // crosswalks; templates saved before crosswalk styles have none
     line?: number;
+    invert?: boolean; // Solid + dashed
     isDefault?: boolean; // picking this style in the Marking tab applies the whole template
     stop?: boolean; // for stop lines (across one road end) rather than lines between roads; crosswalks are told by their style
 }
@@ -140,6 +144,7 @@ export const applyTemplate = (t: Template) => {
     setWidth(t.width);
     setDash(t.dash);
     setGap(t.gap);
+    setInvert(!!t.invert);
     // Line templates may carry these too: they would only split a line's segments for nothing.
     if (isCrosswalk(t.style) && t.offset !== undefined) setOffset(t.offset);
     if (isCrosswalk(t.style) && t.line !== undefined) setLineWidth(t.line);

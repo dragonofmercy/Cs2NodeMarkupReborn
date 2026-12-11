@@ -48,6 +48,10 @@ internal static class Program
         strokes.Clear();
         MarkingStrokes.GetStrokes(new LineLook { Style = LineStyle.SolidAndDashed, Width = 0.15f, Dash = 1.5f, Gap = 1.5f }, a, b, false, strokes);
         Check(strokes.Count == 2 && strokes[0].Dash == 0f && strokes[1].Dash > 0f, "solid and dashed");
+        float solidSide = strokes[0].Curve.a.x;
+        strokes.Clear();
+        MarkingStrokes.GetStrokes(new LineLook { Style = LineStyle.SolidAndDashed, Width = 0.15f, Dash = 1.5f, Gap = 1.5f, Invert = true }, a, b, false, strokes);
+        Check(strokes.Count == 2 && strokes[0].Dash == 0f && Near(strokes[0].Curve.a.x, -solidSide) && solidSide != 0f, "inverted solid and dashed swaps the sides");
 
         // Crosswalk across a 10 m road end: stripes 0.4 + 0.6, 2 m deep, pointing into the intersection.
         var c = new MarkingPoint { Position = new float3(0f, 0f, 0f), Direction = new float3(0f, 0f, 1f) };

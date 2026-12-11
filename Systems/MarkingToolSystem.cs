@@ -60,6 +60,7 @@ namespace IMT.Systems
         public float Gap = 1.5f;
         public float Offset = MarkingStrokes.kCrosswalkOffset;
         public float LineWidth = 0.15f;
+        public bool Invert;
         /// <summary>Look of the next crosswalk (preview and creation): the default crosswalk template, set by the panel.</summary>
         public LineLook NewCrosswalk = MarkingStrokes.DefaultCrosswalk;
 
@@ -591,7 +592,7 @@ namespace IMT.Systems
                 return false;
             }
 
-            var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index, m_Style = Style, m_Color = Color, m_Width = Width, m_Dash = Dash, m_Gap = Gap };
+            var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index, m_Style = Style, m_Color = Color, m_Width = Width, m_Dash = Dash, m_Gap = Gap, m_Invert = Invert };
             if (crosswalk) line.SetLook(NewCrosswalk);
             lines.Add(line);
             return true;

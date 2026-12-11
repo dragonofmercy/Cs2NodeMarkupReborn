@@ -220,6 +220,16 @@ const StyleFields = ({ style, values, onChange }: { style: number; values: Recor
     </>
 );
 
+/** Solid + dashed only: which side the dashed line is on. */
+const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean; onInvert: (invert: boolean) => void }) => style !== b.SOLID_DASHED ? null : (
+    <Row label="Invert">
+        <div className={s.toggle}>
+            <Button variant="flat" className={cx(s.toggleOption, !invert && s.toggleOptionActive)} onSelect={() => onInvert(false)}>No</Button>
+            <Button variant="flat" className={cx(s.toggleOption, invert && s.toggleOptionActive)} onSelect={() => onInvert(true)}>Yes</Button>
+        </div>
+    </Row>
+);
+
 const SETTERS: Record<b.Field, (value: number) => void> = { width: b.setWidth, dash: b.setDash, gap: b.setGap, offset: b.setOffset, line: b.setLineWidth };
 
 /** The look shown in the Marking tab (selection, or the next line), as the bindings give it. */
@@ -231,6 +241,7 @@ const useLook = () => ({
     gap: useValue(b.gap$),
     offset: useValue(b.offset$),
     line: useValue(b.lineWidth$),
+    invert: useValue(b.invert$),
 });
 
 type Tab = "marking" | "colors" | "styles";
@@ -255,6 +266,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <Row label="Style"><StyleDropdown style={look.style} crosswalk={crosswalk} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t); else b.setStyle(v); }} /></Row>
                     <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
+                    <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
                     {partSelected && !crosswalk && (
                         <Row label="Visibility">
                             <div className={s.toggle}>
@@ -373,6 +385,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Style"><StyleDropdown style={t.style} crosswalk={b.isCrosswalk(t.style)} onStyle={(v) => edit({ style: v })} /></Row>
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
                         <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? 0.3, line: t.line ?? 0.15 }} onChange={(field, v) => edit({ [field]: v })} />
+                        <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
                         <Row label="Default">
                             <div className={s.toggle}>
                                 <Button variant="flat" className={cx(s.toggleOption, t.isDefault && s.toggleOptionActive)} onSelect={() => edit({ isDefault: true })}>Yes</Button>

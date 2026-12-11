@@ -10,7 +10,8 @@ namespace IMT.Markings
     [InternalBufferCapacity(0)]
     public struct MarkingSegment : IBufferElementData, ISerializable
     {
-        private const byte kVersion = 1;
+        // 2: m_Invert.
+        private const byte kVersion = 2;
 
         public Entity m_EdgeA;
         public Entity m_EdgeB;
@@ -24,6 +25,7 @@ namespace IMT.Markings
         public float m_Dash;
         public float m_Gap;
         public bool m_Hidden;
+        public bool m_Invert;
 
         public bool IsOn(MarkingLine line)
         {
@@ -34,7 +36,7 @@ namespace IMT.Markings
         {
             From = m_From,
             To = m_To,
-            Look = new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = m_Hidden },
+            Look = new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = m_Hidden, Invert = m_Invert },
         };
 
         public static MarkingSegment Create(MarkingLine line, LookRange range)
@@ -53,6 +55,7 @@ namespace IMT.Markings
                 m_Dash = range.Look.Dash,
                 m_Gap = range.Look.Gap,
                 m_Hidden = range.Look.Hidden,
+                m_Invert = range.Look.Invert,
             };
         }
 
@@ -71,13 +74,14 @@ namespace IMT.Markings
             writer.Write(m_Dash);
             writer.Write(m_Gap);
             writer.Write(m_Hidden);
+            writer.Write(m_Invert);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
         {
             reader.Read(out byte version);
-            // Unknown bytes cannot be skipped, so an unexpected version is still read as version 1.
-            if (version != kVersion) Mod.log.Warn($"MarkingSegment: unexpected save version {version}, reading it as version {kVersion}.");
+            // Unknown bytes cannot be skipped, so a newer version is still read as this one.
+            if (version > kVersion) Mod.log.Warn($"MarkingSegment: unexpected save version {version}, reading it as version {kVersion}.");
             reader.Read(out m_EdgeA);
             reader.Read(out m_EdgeB);
             reader.Read(out m_IndexA);
@@ -91,6 +95,7 @@ namespace IMT.Markings
             reader.Read(out m_Dash);
             reader.Read(out m_Gap);
             reader.Read(out m_Hidden);
+            if (version >= 2) reader.Read(out m_Invert);
         }
     }
 }

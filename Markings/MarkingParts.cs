@@ -16,6 +16,8 @@ namespace IMT.Markings
         // Crosswalks only (lines and their segments leave them at 0).
         public float Offset;
         public float LineWidth;
+        /// <summary>SolidAndDashed: the dashed line on the other side.</summary>
+        public bool Invert;
     }
 
     /// <summary>A look over [From, To] of a line axis (A to B direction).</summary>

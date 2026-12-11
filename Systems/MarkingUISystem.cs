@@ -32,6 +32,7 @@ namespace IMT.Systems
         private ValueBinding<float> m_Offset;
         private ValueBinding<float> m_LineWidth;
         private ValueBinding<bool> m_Crosswalk;
+        private ValueBinding<bool> m_Invert;
         private ValueBinding<bool> m_PartSelected;
         private ValueBinding<bool> m_PartHidden;
         private ValueBinding<bool> m_NewLine;
@@ -62,6 +63,7 @@ namespace IMT.Systems
             AddBinding(m_Offset = new ValueBinding<float>(kGroup, "offset", m_Tool.Offset));
             AddBinding(m_LineWidth = new ValueBinding<float>(kGroup, "lineWidth", m_Tool.LineWidth));
             AddBinding(m_Crosswalk = new ValueBinding<bool>(kGroup, "crosswalk", false));
+            AddBinding(m_Invert = new ValueBinding<bool>(kGroup, "invert", false));
 
             AddBinding(m_PartSelected = new ValueBinding<bool>(kGroup, "partSelected", false));
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
@@ -87,6 +89,7 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setOffset", SetOffset));
             AddBinding(new TriggerBinding<double>(kGroup, "setLineWidth", SetLineWidth));
             AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", SetNewCrosswalk));
+            AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => { if (!EditPart(l => { l.Invert = invert; return l; })) m_Tool.Invert = invert; }));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
             AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine(m_Tool.Style))));
             AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => Guard(() => m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }))));
@@ -120,6 +123,7 @@ namespace IMT.Systems
             m_Offset.Update(part ? look.Offset : m_Tool.Offset);
             m_LineWidth.Update(part ? look.LineWidth : m_Tool.LineWidth);
             m_Crosswalk.Update(m_Tool.SelectionIsCrosswalk);
+            m_Invert.Update(part ? look.Invert : m_Tool.Invert);
         }
 
         // UI triggers run outside the tool's try/catch: log a few errors, never throw into the UI.
