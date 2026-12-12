@@ -97,8 +97,11 @@ namespace IMT.Systems
         /// <summary>The selection is a crosswalk (always whole): it takes crosswalk styles only.</summary>
         public bool SelectionIsCrosswalk => HasSelection && Parts[m_SelLookPart].Crosswalk;
 
-        /// <summary>The ends of the pending or selected whole line can be shifted sideways (not a crosswalk).</summary>
-        public bool CanShift => HasNewLine || (SelectionIsWholeLine && !SelectionIsCrosswalk);
+        /// <summary>
+        /// The ends of the pending or selected whole line can be shifted sideways (not a crosswalk). LineCount: the panel also asks
+        /// while a city loads, when the node of the last selection is already destroyed.
+        /// </summary>
+        public bool CanShift => HasNewLine || (SelectionIsWholeLine && !SelectionIsCrosswalk && m_SelLine < LineCount);
         /// <summary>Sideways shift of the line's start (x) and end (y): the selected line's, else the pending line's.</summary>
         public float2 Shifts
         {
