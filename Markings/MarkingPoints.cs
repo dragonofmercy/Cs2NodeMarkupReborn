@@ -197,12 +197,18 @@ namespace IMT.Markings
 
         public static bool TryFind(List<NodePoint> points, Entity edge, int index, out MarkingPoint point)
         {
-            foreach (NodePoint p in points)
+            int found = IndexOf(points, edge, index);
+            point = found >= 0 ? points[found].Point : default;
+            return found >= 0;
+        }
+
+        public static int IndexOf(List<NodePoint> points, Entity edge, int index)
+        {
+            for (int i = 0; i < points.Count; i++)
             {
-                if (p.Edge == edge && p.Index == index) { point = p.Point; return true; }
+                if (points[i].Edge == edge && points[i].Index == index) return i;
             }
-            point = default;
-            return false;
+            return -1;
         }
 
         /// <summary>The node a road hit belongs to: the node itself, or the closer end of the edge.</summary>

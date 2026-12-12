@@ -112,71 +112,65 @@ namespace IMT.Systems
                 MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
                 return new float2(line.m_ShiftA, line.m_ShiftB);
             }
+            private set
+            {
+                if (!CanShift) return;
+                if (!HasSelection)
+                {
+                    m_NewShifts = value;
+                    return;
+                }
+                DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
+                MarkingLine line = lines[m_SelLine];
+                line.m_ShiftA = value.x;
+                line.m_ShiftB = value.y;
+                lines[m_SelLine] = line;
+            }
         }
+
         /// <summary>The same as the panel shows them: start (x) and end (y), positive towards the sidewalk for a stop line.</summary>
         public float2 Shifts
         {
             get
             {
-                GetStart(out bool startIsB, out float sign);
-                return (startIsB ? EndShifts.yx : EndShifts) * sign;
-            }
-        }
-        /// <summary>Index in Points of the line's start, -1 when it cannot be shifted.</summary>
-        public int StartPoint
-        {
-            get
-            {
-                if (!CanShift) return -1;
-                GetStart(out bool startIsB, out _);
-                return startIsB ? ShiftPoints.y : ShiftPoints.x;
+                GetStart(out _, out bool startIsB, out float sign);
+                float2 shifts = EndShifts;
+                return (startIsB ? shifts.yx : shifts) * sign;
             }
         }
 
-        /// <summary>Indices in Points of the A (x) and B (y) ends of the line that can be shifted.</summary>
-        private int2 ShiftPoints
+        public void SetShift(bool end, float value)
         {
-            get
-            {
-                if (!HasSelection) return new int2(NewLineA, NewLineB);
-                MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
-                return new int2(FindPoint(line.m_EdgeA, line.m_IndexA), FindPoint(line.m_EdgeB, line.m_IndexB));
-            }
+            GetStart(out _, out bool startIsB, out float sign);
+            float2 shifts = EndShifts;
+            if (end != startIsB) shifts.y = value * sign;
+            else shifts.x = value * sign;
+            EndShifts = shifts;
         }
 
         /// <summary>
         /// A line starts at its A end, the first point picked, and its offsets go right. A stop line starts at its sidewalk end
         /// whatever the order, and its offsets go towards that sidewalk: a template gives the same line on both sides of a road.
         /// </summary>
-        private void GetStart(out bool startIsB, out float sign)
+        /// <param name="start">Index in Points of the line's start, -1 when no line can be shifted.</param>
+        public void GetStart(out int start, out bool startIsB, out float sign)
         {
+            start = -1;
             startIsB = false;
             sign = 1f;
-            if (!CanShift || !IsStopLine) return;
-            int2 ends = ShiftPoints;
-            if (math.any(ends < 0) || math.any(ends >= Points.Count)) return;
-            NodePoint a = Points[ends.x], b = Points[ends.y];
-            startIsB = MarkingStrokes.StopLineStartsAtB(a.Point, b.Point, a.SideDistance, b.SideDistance);
-            if (MarkingStrokes.IsLeftOf(a.Point, b.Point) != startIsB) sign = -1f;
-        }
-
-        public void SetShift(bool end, float value)
-        {
             if (!CanShift) return;
-            GetStart(out bool startIsB, out float sign);
-            bool b = end != startIsB;
-            value *= sign;
-            if (!HasSelection)
+            int a = NewLineA, b = NewLineB;
+            if (HasSelection)
             {
-                if (b) m_NewShifts.y = value;
-                else m_NewShifts.x = value;
-                return;
+                a = MarkingPoints.IndexOf(Points, m_SelEdgeA, m_SelIndexA);
+                b = MarkingPoints.IndexOf(Points, m_SelEdgeB, m_SelIndexB);
             }
-            DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
-            MarkingLine line = lines[m_SelLine];
-            if (b) line.m_ShiftB = value;
-            else line.m_ShiftA = value;
-            lines[m_SelLine] = line;
+            start = a;
+            if (!IsStopLine || a < 0 || b < 0 || a >= Points.Count || b >= Points.Count) return;
+            NodePoint pa = Points[a], pb = Points[b];
+            startIsB = MarkingStrokes.StopLineStartsAtB(pa.Point, pb.Point, pa.SideDistance, pb.SideDistance);
+            if (startIsB) start = b;
+            if (MarkingStrokes.IsLeftOf(pa.Point, pb.Point) != startIsB) sign = -1f;
         }
 
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
@@ -429,20 +423,11 @@ namespace IMT.Systems
                 if (!part.Selectable || part.Crosswalk) continue;
                 MarkingLine line = lines[part.Line];
                 // Line ends join their road point by identity (a shifted end is not at the point); interior ends and crossings by position.
-                if (part.Range.x == 0f) MarkingAnchors.AddHit(Anchors[FindPoint(line.m_EdgeA, line.m_IndexA)], part.Line, 0f);
+                if (part.Range.x == 0f) MarkingAnchors.AddHit(Anchors[MarkingPoints.IndexOf(Points, line.m_EdgeA, line.m_IndexA)], part.Line, 0f);
                 else MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.x), part.Line, part.Range.x);
-                if (part.Range.y == 1f) MarkingAnchors.AddHit(Anchors[FindPoint(line.m_EdgeB, line.m_IndexB)], part.Line, 1f);
+                if (part.Range.y == 1f) MarkingAnchors.AddHit(Anchors[MarkingPoints.IndexOf(Points, line.m_EdgeB, line.m_IndexB)], part.Line, 1f);
                 else MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.y), part.Line, part.Range.y);
             }
-        }
-
-        private int FindPoint(Entity edge, int index)
-        {
-            for (int i = 0; i < Points.Count; i++)
-            {
-                if (Points[i].Edge == edge && Points[i].Index == index) return i;
-            }
-            return -1;
         }
 
         private void ResolveSelection()
@@ -520,7 +505,7 @@ namespace IMT.Systems
         private bool UpdateDrag(Mouse mouse, bool hasHit, float3 position)
         {
             // Road points lead Anchors in Points order: a point index is its anchor index.
-            int point = Points.FindIndex(p => p.Edge == m_PressEdge && p.Index == m_PressIndex);
+            int point = MarkingPoints.IndexOf(Points, m_PressEdge, m_PressIndex);
             if (mouse == null || !mouse.leftButton.isPressed || point < 0)
             {
                 m_PressAnchor = -1;

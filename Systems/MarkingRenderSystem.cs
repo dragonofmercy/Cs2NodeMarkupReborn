@@ -422,7 +422,7 @@ namespace IMT.Systems
 
                 // Edge markers as the drawing points, crossings smaller; the rounded ends of the selection band circle its two markers.
                 List<Anchor> anchors = m_Tool.Anchors;
-                int start = m_Tool.StartPoint;
+                m_Tool.GetStart(out int start, out _, out _);
                 for (int i = 0; i < anchors.Count; i++)
                 {
                     Color color = i == start ? s_PointStart : i == m_Tool.FirstAnchor || i == m_Tool.NewLineA || i == m_Tool.NewLineB ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
