@@ -43,6 +43,7 @@ namespace IMT.Systems
         private static readonly Color s_Point = new Color(1f, 1f, 1f, 0.9f);
         private static readonly Color s_PointHover = new Color(1f, 0.85f, 0.2f, 1f);
         private static readonly Color s_PointFirst = new Color(0.3f, 1f, 0.4f, 1f);
+        private static readonly Color s_PointStart = new Color(1f, 0.5f, 0.15f, 1f);
         /// <summary>Selection highlight: a light blue border around a darkened band, as in NodeMarkup.</summary>
         private static readonly Color s_SelectionBorder = new Color(0.6f, 0.85f, 1f, 1f);
         private static readonly Color s_SelectionFill = new Color(0f, 0f, 0f, 0f); // outline only: a fill would tint the selected line
@@ -421,9 +422,10 @@ namespace IMT.Systems
 
                 // Edge markers as the drawing points, crossings smaller; the rounded ends of the selection band circle its two markers.
                 List<Anchor> anchors = m_Tool.Anchors;
+                int start = m_Tool.StartPoint;
                 for (int i = 0; i < anchors.Count; i++)
                 {
-                    Color color = i == m_Tool.FirstAnchor || i == m_Tool.NewLineA || i == m_Tool.NewLineB ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
+                    Color color = i == start ? s_PointStart : i == m_Tool.FirstAnchor || i == m_Tool.NewLineA || i == m_Tool.NewLineB ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
                     buffer.DrawCircle(color, new Color(color.r, color.g, color.b, 0.25f), 0.12f, kAbsolute, new float2(0f, 1f), anchors[i].Position, i < points.Count ? 0.9f : 0.6f);
                 }
                 if (m_Tool.HasNewLine) DrawPreview(buffer, points[m_Tool.NewLineA], points[m_Tool.NewLineB]);
@@ -456,7 +458,8 @@ namespace IMT.Systems
         {
             m_Strokes.Clear();
             var look = new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap, Invert = m_Tool.Invert };
-            MarkingStrokes.GetStrokes(look, a.Point, b.Point, a.Edge == b.Edge, m_Strokes);
+            float2 shifts = m_Tool.Shifts;
+            MarkingStrokes.GetStrokes(look, MarkingStrokes.Shift(a.Point, shifts.x), MarkingStrokes.Shift(b.Point, shifts.y), a.Edge == b.Edge, m_Strokes);
             Color color = m_Tool.Color;
             color.a *= 0.6f;
             DrawStrokes(buffer, color, m_Tool.Surface);

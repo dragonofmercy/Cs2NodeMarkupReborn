@@ -97,6 +97,47 @@ namespace IMT.Systems
         /// <summary>The selection is a crosswalk (always whole): it takes crosswalk styles only.</summary>
         public bool SelectionIsCrosswalk => HasSelection && Parts[m_SelLookPart].Crosswalk;
 
+        /// <summary>The ends of the pending or selected whole line can be shifted sideways (not a crosswalk).</summary>
+        public bool CanShift => HasNewLine || (SelectionIsWholeLine && !SelectionIsCrosswalk);
+        /// <summary>Sideways shift of the line's start (x) and end (y): the selected line's, else the pending line's.</summary>
+        public float2 Shifts
+        {
+            get
+            {
+                if (!CanShift) return float2.zero;
+                if (!HasSelection) return m_NewShifts;
+                MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
+                return new float2(line.m_ShiftA, line.m_ShiftB);
+            }
+        }
+        /// <summary>Index in Points of the line's start (the pending line's A, the selected line's A end), -1 when it cannot be shifted.</summary>
+        public int StartPoint
+        {
+            get
+            {
+                if (!CanShift) return -1;
+                if (!HasSelection) return NewLineA;
+                MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
+                return FindPoint(line.m_EdgeA, line.m_IndexA);
+            }
+        }
+
+        public void SetShift(bool end, float value)
+        {
+            if (!CanShift) return;
+            if (!HasSelection)
+            {
+                if (end) m_NewShifts.y = value;
+                else m_NewShifts.x = value;
+                return;
+            }
+            DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
+            MarkingLine line = lines[m_SelLine];
+            if (end) line.m_ShiftB = value;
+            else line.m_ShiftA = value;
+            lines[m_SelLine] = line;
+        }
+
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
         // Valid only when HasSelection.
         public float2 SelectionRange => m_SelRange;
@@ -109,6 +150,8 @@ namespace IMT.Systems
         private bool m_SelCrosswalk;
         private float2 m_SelRange;
         private int m_SelLine = -1;
+        // Shifts of the pending new line, taken by ToggleLine.
+        private float2 m_NewShifts;
         private int m_SelLookPart = -1;
         private int m_LastClickLine = -1;
         private float m_LastClickTime;
@@ -504,6 +547,7 @@ namespace IMT.Systems
                         ClearSelection();
                         NewLineA = FirstAnchor;
                         NewLineB = HoveredAnchor;
+                        m_NewShifts = float2.zero;
                         FirstAnchor = -1;
                     }
                     else FirstAnchor = HoveredAnchor;
@@ -610,6 +654,11 @@ namespace IMT.Systems
 
             var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index, m_Style = Style, m_Color = Color, m_Width = Width, m_Dash = Dash, m_Gap = Gap, m_Invert = Invert };
             if (crosswalk) line.SetLook(NewCrosswalk);
+            else
+            {
+                line.m_ShiftA = m_NewShifts.x;
+                line.m_ShiftB = m_NewShifts.y;
+            }
             lines.Add(line);
             return true;
         }

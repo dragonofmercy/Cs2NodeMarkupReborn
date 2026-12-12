@@ -258,6 +258,8 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const newLine = useValue(b.newLine$);
     const wholeLine = useValue(b.wholeLine$);
     const stop = useValue(b.stopLine$);
+    const startShift = useValue(b.startShift$);
+    const endShift = useValue(b.endShift$);
     const crosswalk = b.isCrosswalk(look.style);
     if (!nodeSelected) return null;
     const group: b.Group = crosswalk ? "crosswalk" : stop ? "stop" : "line";
@@ -271,6 +273,12 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
+                    {(newLine || (partSelected && wholeLine && !crosswalk)) && (
+                        <>
+                            <Row label="Start offset"><Stepper value={startShift} step={0.05} onChange={(v) => b.setStartShift(Math.max(-10, Math.min(10, v)))} /></Row>
+                            <Row label="End offset"><Stepper value={endShift} step={0.05} onChange={(v) => b.setEndShift(Math.max(-10, Math.min(10, v)))} /></Row>
+                        </>
+                    )}
                     {partSelected && !crosswalk && (
                         <Row label="Visibility">
                             <Switch value={!partHidden} labels={["Visible", "Hidden"]} onChange={(visible) => b.setPartHidden(!visible)} />
@@ -430,8 +438,8 @@ export const MarkingPanel = () => {
                 : crosswalkMode
                     ? "Select a point to create or delete a crosswalk."
                     : newLine
-                        ? "Set the new line up, then Create line. Right click cancels."
-                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Right click steps back.";
+                        ? "Set the new line up, then Create line. Right click cancels. Offsets move an end sideways: the orange marker is the start."
+                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Right click steps back. Offsets move an end sideways: the orange marker is the start.";
     const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
     const header = (
         <div className={s.header}>

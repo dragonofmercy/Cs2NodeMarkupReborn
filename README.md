@@ -11,6 +11,7 @@ This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cit
 ## Features
 
 - Lines between any two lane borders of an intersection: solid, dashed, double solid, double dashed, solid and dashed (either side).
+- Each end of a line can be moved sideways from its road point, to start on either side of a double line.
 - Crosswalks across a road end: zebra, double zebra, solid, parallel solid or dashed lines, ladder, chessboard, with their depth, stripes and offset from the road. Lines starting or ending in a crosswalk stop at its border.
 - Colour, width, dash and gap for each line, and for each segment of a line between two crossings, which can also be hidden.
 - Road points can be dragged along their road end, and their lines follow.

@@ -16,6 +16,8 @@ export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: f
 export const offsetAfter$ = bindValue<number>(GROUP, "offsetAfter", 0.3); // crosswalks: space left before the lines leaving them
 export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crosswalks: side lines, space between bands of a double zebra
 export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side
+export const startShift$ = bindValue<number>(GROUP, "startShift", 0); // sideways offset of the line's ends, metres
+export const endShift$ = bindValue<number>(GROUP, "endShift", 0);
 export const crosswalkMode$ = bindValue<boolean>(GROUP, "crosswalkMode", false);
 export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
@@ -40,6 +42,8 @@ export const setInvert = (invert: boolean) => trigger(GROUP, "setInvert", invert
 /** Gives the tool the look of new crosswalks (undefined: the mod's own), parsed by MarkingUISystem.SetNewCrosswalk. */
 export const setNewCrosswalk = (t?: Template) =>
     trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? CROSSWALK.offset, t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after].join("|") : "");
+export const setStartShift = (value: number) => trigger(GROUP, "setStartShift", value);
+export const setEndShift = (value: number) => trigger(GROUP, "setEndShift", value);
 export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
