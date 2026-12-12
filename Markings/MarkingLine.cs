@@ -11,8 +11,8 @@ namespace IMT.Markings
     [InternalBufferCapacity(0)]
     public struct MarkingLine : IBufferElementData, ISerializable
     {
-        // 2: m_Offset and m_LineWidth (crosswalk styles). 3: m_Invert. 4: m_OffsetAfter.
-        private const byte kVersion = 4;
+        // 2: m_Offset and m_LineWidth (crosswalk styles). 3: m_Invert. 4: m_OffsetAfter. 5: m_ShiftA and m_ShiftB (sideways shift of each end).
+        private const byte kVersion = 5;
 
         public Entity m_EdgeA;
         public Entity m_EdgeB;
@@ -27,6 +27,9 @@ namespace IMT.Markings
         public float m_LineWidth;
         public bool m_Invert;
         public float m_OffsetAfter;
+        // Placement, not look: the sideways shift of each end from its road point, in metres.
+        public float m_ShiftA;
+        public float m_ShiftB;
 
         public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = false, Offset = m_Offset, LineWidth = m_LineWidth, Invert = m_Invert, OffsetAfter = m_OffsetAfter };
 
@@ -66,6 +69,8 @@ namespace IMT.Markings
             writer.Write(m_LineWidth);
             writer.Write(m_Invert);
             writer.Write(m_OffsetAfter);
+            writer.Write(m_ShiftA);
+            writer.Write(m_ShiftB);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
@@ -94,6 +99,12 @@ namespace IMT.Markings
             if (version >= 3) reader.Read(out m_Invert);
             if (version >= 4) reader.Read(out m_OffsetAfter);
             else m_OffsetAfter = MarkingStrokes.DefaultCrosswalk.OffsetAfter;
+            if (version >= 5)
+            {
+                reader.Read(out m_ShiftA);
+                reader.Read(out m_ShiftB);
+            }
+            else m_ShiftA = m_ShiftB = 0f;
         }
     }
 }

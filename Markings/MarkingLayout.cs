@@ -58,7 +58,10 @@ namespace IMT.Markings
                     && MarkingPoints.TryFind(points, line.m_EdgeB, line.m_IndexB, out pb[i]);
                 if (!ok[i]) continue;
                 crosswalk[i] = MarkingStrokes.IsCrosswalk(line.m_Style) && line.m_EdgeA == line.m_EdgeB;
-                if (!crosswalk[i]) axes[i] = MarkingStrokes.GetCurve(pa[i], pb[i], line.m_EdgeA == line.m_EdgeB);
+                if (crosswalk[i]) continue;
+                pa[i] = MarkingStrokes.Shift(pa[i], line.m_ShiftA);
+                pb[i] = MarkingStrokes.Shift(pb[i], line.m_ShiftB);
+                axes[i] = MarkingStrokes.GetCurve(pa[i], pb[i], line.m_EdgeA == line.m_EdgeB);
             }
 
             // The ground of each crosswalk, by road end: lines starting or ending there are trimmed to it.

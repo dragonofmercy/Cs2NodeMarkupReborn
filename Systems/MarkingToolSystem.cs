@@ -334,16 +334,31 @@ namespace IMT.Systems
             else if (secondaryApplyAction.WasPressedThisFrame() || (overWorld && mouse != null && mouse.rightButton.wasPressedThisFrame)) OnBack();
         }
 
-        // Edge points first (in Points order), then the part ends: ends 0 and 1 merge onto the edge points, interior ends become crossings.
+        // Edge points first (in Points order), then the part ends: line ends join their edge point, interior ends become crossings.
         private void BuildAnchors()
         {
             foreach (NodePoint point in Points) MarkingAnchors.AddPoint(Anchors, point.Point.Position);
+            if (Parts.Count == 0) return;
+            DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
             foreach (LinePart part in Parts)
             {
                 if (!part.Selectable || part.Crosswalk) continue;
-                MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.x), part.Line, part.Range.x);
-                MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.y), part.Line, part.Range.y);
+                MarkingLine line = lines[part.Line];
+                // Line ends join their road point by identity (a shifted end is not at the point); interior ends and crossings by position.
+                if (part.Range.x == 0f) MarkingAnchors.AddHit(Anchors[FindPoint(line.m_EdgeA, line.m_IndexA)], part.Line, 0f);
+                else MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.x), part.Line, part.Range.x);
+                if (part.Range.y == 1f) MarkingAnchors.AddHit(Anchors[FindPoint(line.m_EdgeB, line.m_IndexB)], part.Line, 1f);
+                else MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.y), part.Line, part.Range.y);
             }
+        }
+
+        private int FindPoint(Entity edge, int index)
+        {
+            for (int i = 0; i < Points.Count; i++)
+            {
+                if (Points[i].Edge == edge && Points[i].Index == index) return i;
+            }
+            return -1;
         }
 
         private void ResolveSelection()

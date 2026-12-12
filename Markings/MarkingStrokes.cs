@@ -83,6 +83,13 @@ namespace IMT.Markings
             return new Bezier4x3(curve.a + start, curve.b + start, curve.c + end, curve.d + end);
         }
 
+        /// <summary>The point moved sideways by distance, to the right when looking at the intersection from the road.</summary>
+        public static MarkingPoint Shift(MarkingPoint point, float distance)
+        {
+            point.Position += Normal(point.Direction) * distance;
+            return point;
+        }
+
         private static float3 Normal(float3 tangent)
         {
             float2 n = math.normalizesafe(tangent.xz);

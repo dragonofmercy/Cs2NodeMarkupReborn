@@ -217,6 +217,27 @@ internal static class Program
         Check(!MarkingAnchors.TryGetRange(anchors[0], lone[0], out _, out _), "markers: no common line selects nothing");
         Check(MarkingAnchors.Find(anchors, new float2(0.5f, 10f), 1.5f) == 2 && MarkingAnchors.Find(anchors, new float2(30f, 30f), 1.5f) == -1, "markers: find nearest within radius");
 
+        // Shift: to the right when looking at the intersection from the road, so facing roads shift opposite ways.
+        MarkingPoint shiftedA = MarkingStrokes.Shift(a, 0.15f), shiftedB = MarkingStrokes.Shift(b, 0.15f);
+        Check(Near(shiftedA.Position.x, 0.15f) && Near(shiftedA.Position.z, 0f) && Near(shiftedA.Direction.z, 1f), "shift goes right of the road");
+        Check(Near(shiftedB.Position.x, -0.15f) && Near(MarkingStrokes.Shift(a, -0.15f).Position.x, -0.15f), "shift follows the point's own direction and sign");
+
+        // Two lines leaving one point on either side of it do not cross where they start.
+        var leftTarget = new MarkingPoint { Position = new float3(-3f, 0f, 20f), Direction = b.Direction };
+        var rightTarget = new MarkingPoint { Position = new float3(3f, 0f, 20f), Direction = b.Direction };
+        var shiftCrossings = new List<float>();
+        MarkingParts.AddCrossings(MarkingStrokes.GetCurve(MarkingStrokes.Shift(a, -0.15f), leftTarget, false), MarkingStrokes.GetCurve(MarkingStrokes.Shift(a, 0.15f), rightTarget, false), shiftCrossings);
+        Check(shiftCrossings.Count == 0, "lines shifted apart do not cross");
+
+        // A shifted end belongs to its road point whatever the distance, once per line.
+        var ends = new List<Anchor>();
+        MarkingAnchors.AddPoint(ends, new float3(0f, 0f, 0f));
+        MarkingAnchors.AddPoint(ends, new float3(0f, 0f, 20f));
+        MarkingAnchors.AddHit(ends[0], 4, 0f);
+        MarkingAnchors.AddHit(ends[0], 4, 0f);
+        MarkingAnchors.AddHit(ends[1], 4, 1f);
+        Check(ends[0].Hits.Count == 1 && MarkingAnchors.TryGetRange(ends[0], ends[1], out int shiftLine, out float2 shiftRange) && shiftLine == 4 && Near(shiftRange.x, 0f) && Near(shiftRange.y, 1f), "markers: shifted ends keep their road points");
+
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;
     }

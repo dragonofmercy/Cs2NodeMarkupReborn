@@ -32,6 +32,11 @@ namespace IMT.Markings
                 anchor = new Anchor { Position = position };
                 anchors.Add(anchor);
             }
+            AddHit(anchor, line, t);
+        }
+
+        public static void AddHit(Anchor anchor, int line, float t)
+        {
             foreach (var hit in anchor.Hits)
             {
                 if (hit.Line == line) return;
