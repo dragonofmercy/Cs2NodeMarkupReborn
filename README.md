@@ -15,7 +15,7 @@ This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cit
 - Crosswalks across a road end: zebra, double zebra, solid, parallel solid or dashed lines, ladder, chessboard, with their depth, stripes and offset from the road. Lines starting or ending in a crosswalk stop at its border.
 - Colour, width, dash and gap for each line, and for each segment of a line between two crossings, which can also be hidden.
 - Road points can be dragged along their road end, and their lines follow.
-- Quick colours and style templates, shared by every city.
+- Quick colours and style templates, shared by every city. Stop line templates also hold the offsets of both ends.
 - The game's own markings of an intersection (lane lines, crosswalks, stop and yield lines of the roads reaching it) can be hidden so they do not show under yours.
 - Markings are decals, projected on the road with the game's decal shader like its own markings, under vehicles.
 

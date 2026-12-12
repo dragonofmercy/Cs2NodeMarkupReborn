@@ -222,6 +222,15 @@ internal static class Program
         Check(Near(shiftedA.Position.x, 0.15f) && Near(shiftedA.Position.z, 0f) && Near(shiftedA.Direction.z, 1f), "shift goes right of the road");
         Check(Near(shiftedB.Position.x, -0.15f) && Near(MarkingStrokes.Shift(a, -0.15f).Position.x, -0.15f), "shift follows the point's own direction and sign");
 
+        // Left and right are seen from the road, whichever way it faces.
+        var aRight = new MarkingPoint { Position = new float3(3f, 0f, 0f), Direction = a.Direction };
+        var bRight = new MarkingPoint { Position = new float3(-3f, 0f, 20f), Direction = b.Direction };
+        Check(MarkingStrokes.IsLeftOf(a, aRight) && !MarkingStrokes.IsLeftOf(aRight, a) && MarkingStrokes.IsLeftOf(b, bRight) && !MarkingStrokes.IsLeftOf(bRight, b), "left of a road end, seen from the road");
+
+        // A stop line starts at the end nearest to a side of the road, whichever was picked first; at the left one when it spans the road.
+        Check(MarkingStrokes.StopLineStartsAtB(a, aRight, 6f, 2f) && !MarkingStrokes.StopLineStartsAtB(aRight, a, 2f, 6f), "stop line starts on the sidewalk side");
+        Check(!MarkingStrokes.StopLineStartsAtB(a, aRight, 2f, 2f) && MarkingStrokes.StopLineStartsAtB(aRight, a, 2f, 2f), "stop line across the whole road starts on the left");
+
         // Two lines leaving one point on either side of it do not cross where they start.
         var leftTarget = new MarkingPoint { Position = new float3(-3f, 0f, 20f), Direction = b.Direction };
         var rightTarget = new MarkingPoint { Position = new float3(3f, 0f, 20f), Direction = b.Direction };

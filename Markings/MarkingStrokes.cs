@@ -90,6 +90,18 @@ namespace IMT.Markings
             return point;
         }
 
+        /// <summary>a is on the left of b when looking at the intersection from a's road.</summary>
+        public static bool IsLeftOf(MarkingPoint a, MarkingPoint b) => math.dot(b.Position - a.Position, Normal(a.Direction)) > 0f;
+
+        /// <summary>
+        /// A stop line starts at b: the end nearest to a side of the road (sideA, sideB: their distances to it), the left one when
+        /// the line runs from side to side.
+        /// </summary>
+        public static bool StopLineStartsAtB(MarkingPoint a, MarkingPoint b, float sideA, float sideB)
+        {
+            return math.abs(sideA - sideB) > 0.1f ? sideB < sideA : IsLeftOf(b, a);
+        }
+
         private static float3 Normal(float3 tangent)
         {
             float2 n = math.normalizesafe(tangent.xz);

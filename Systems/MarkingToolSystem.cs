@@ -102,8 +102,8 @@ namespace IMT.Systems
         /// while a city loads, when the node of the last selection is already destroyed.
         /// </summary>
         public bool CanShift => HasNewLine || (SelectionIsWholeLine && !SelectionIsCrosswalk && m_SelLine < LineCount);
-        /// <summary>Sideways shift of the line's start (x) and end (y): the selected line's, else the pending line's.</summary>
-        public float2 Shifts
+        /// <summary>Sideways shift of the A (x) and B (y) ends of the selected line, else of the pending line.</summary>
+        public float2 EndShifts
         {
             get
             {
@@ -113,30 +113,68 @@ namespace IMT.Systems
                 return new float2(line.m_ShiftA, line.m_ShiftB);
             }
         }
-        /// <summary>Index in Points of the line's start (the pending line's A, the selected line's A end), -1 when it cannot be shifted.</summary>
+        /// <summary>The same as the panel shows them: start (x) and end (y), positive towards the sidewalk for a stop line.</summary>
+        public float2 Shifts
+        {
+            get
+            {
+                GetStart(out bool startIsB, out float sign);
+                return (startIsB ? EndShifts.yx : EndShifts) * sign;
+            }
+        }
+        /// <summary>Index in Points of the line's start, -1 when it cannot be shifted.</summary>
         public int StartPoint
         {
             get
             {
                 if (!CanShift) return -1;
-                if (!HasSelection) return NewLineA;
-                MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
-                return FindPoint(line.m_EdgeA, line.m_IndexA);
+                GetStart(out bool startIsB, out _);
+                return startIsB ? ShiftPoints.y : ShiftPoints.x;
             }
+        }
+
+        /// <summary>Indices in Points of the A (x) and B (y) ends of the line that can be shifted.</summary>
+        private int2 ShiftPoints
+        {
+            get
+            {
+                if (!HasSelection) return new int2(NewLineA, NewLineB);
+                MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
+                return new int2(FindPoint(line.m_EdgeA, line.m_IndexA), FindPoint(line.m_EdgeB, line.m_IndexB));
+            }
+        }
+
+        /// <summary>
+        /// A line starts at its A end, the first point picked, and its offsets go right. A stop line starts at its sidewalk end
+        /// whatever the order, and its offsets go towards that sidewalk: a template gives the same line on both sides of a road.
+        /// </summary>
+        private void GetStart(out bool startIsB, out float sign)
+        {
+            startIsB = false;
+            sign = 1f;
+            if (!CanShift || !IsStopLine) return;
+            int2 ends = ShiftPoints;
+            if (math.any(ends < 0) || math.any(ends >= Points.Count)) return;
+            NodePoint a = Points[ends.x], b = Points[ends.y];
+            startIsB = MarkingStrokes.StopLineStartsAtB(a.Point, b.Point, a.SideDistance, b.SideDistance);
+            if (MarkingStrokes.IsLeftOf(a.Point, b.Point) != startIsB) sign = -1f;
         }
 
         public void SetShift(bool end, float value)
         {
             if (!CanShift) return;
+            GetStart(out bool startIsB, out float sign);
+            bool b = end != startIsB;
+            value *= sign;
             if (!HasSelection)
             {
-                if (end) m_NewShifts.y = value;
+                if (b) m_NewShifts.y = value;
                 else m_NewShifts.x = value;
                 return;
             }
             DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
             MarkingLine line = lines[m_SelLine];
-            if (end) line.m_ShiftB = value;
+            if (b) line.m_ShiftB = value;
             else line.m_ShiftA = value;
             lines[m_SelLine] = line;
         }

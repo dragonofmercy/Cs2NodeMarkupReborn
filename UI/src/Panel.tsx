@@ -233,6 +233,17 @@ const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean
     <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 
+/** Sideways offsets of a line's two ends. */
+const ShiftRows = ({ start, end, onStart, onEnd }: { start: number; end: number; onStart: (value: number) => void; onEnd: (value: number) => void }) => {
+    const clamp = (value: number) => Math.max(-10, Math.min(10, value));
+    return (
+        <>
+            <Row label="Start offset"><Stepper value={start} step={0.05} onChange={(v) => onStart(clamp(v))} /></Row>
+            <Row label="End offset"><Stepper value={end} step={0.05} onChange={(v) => onEnd(clamp(v))} /></Row>
+        </>
+    );
+};
+
 const SETTERS: Record<b.Field, (value: number) => void> = { width: b.setWidth, dash: b.setDash, gap: b.setGap, offset: b.setOffset, line: b.setLineWidth, after: b.setOffsetAfter };
 
 /** The look shown in the Marking tab (selection, or the next line), as the bindings give it. */
@@ -246,6 +257,8 @@ const useLook = () => ({
     after: useValue(b.offsetAfter$),
     line: useValue(b.lineWidth$),
     invert: useValue(b.invert$),
+    startShift: useValue(b.startShift$),
+    endShift: useValue(b.endShift$),
 });
 
 type Tab = "marking" | "colors" | "styles";
@@ -258,8 +271,6 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const newLine = useValue(b.newLine$);
     const wholeLine = useValue(b.wholeLine$);
     const stop = useValue(b.stopLine$);
-    const startShift = useValue(b.startShift$);
-    const endShift = useValue(b.endShift$);
     const crosswalk = b.isCrosswalk(look.style);
     if (!nodeSelected) return null;
     const group: b.Group = crosswalk ? "crosswalk" : stop ? "stop" : "line";
@@ -274,10 +285,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
                     {(newLine || (partSelected && wholeLine && !crosswalk)) && (
-                        <>
-                            <Row label="Start offset"><Stepper value={startShift} step={0.05} onChange={(v) => b.setStartShift(Math.max(-10, Math.min(10, v)))} /></Row>
-                            <Row label="End offset"><Stepper value={endShift} step={0.05} onChange={(v) => b.setEndShift(Math.max(-10, Math.min(10, v)))} /></Row>
-                        </>
+                        <ShiftRows start={look.startShift} end={look.endShift} onStart={b.setStartShift} onEnd={b.setEndShift} />
                     )}
                     {partSelected && !crosswalk && (
                         <Row label="Visibility">
@@ -373,7 +381,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     };
     const add = () => {
         // A new template starts from the look shown in the Marking tab.
-        setTemplates([...templates, { name: "Style " + (templates.length + 1), ...look, stop }]);
+        setTemplates([...templates, { name: "Style " + (templates.length + 1), ...look, stop, startShift: stop ? look.startShift : 0, endShift: stop ? look.endShift : 0 }]);
         setCurrent(templates.length);
     };
     const remove = (index: number) => setTemplates(templates.filter((_, i) => i !== index));
@@ -395,6 +403,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
                         <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? b.CROSSWALK.offset, line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
+                        {b.groupOf(t) === "stop" && <ShiftRows start={t.startShift ?? 0} end={t.endShift ?? 0} onStart={(startShift) => edit({ startShift })} onEnd={(endShift) => edit({ endShift })} />}
                         <Row label="Default">
                             <Switch value={!!t.isDefault} labels={["Yes", "No"]} onChange={(isDefault) => edit({ isDefault })} />
                         </Row>
@@ -432,7 +441,7 @@ export const MarkingPanel = () => {
     const hint = tab === "colors"
         ? "The quick colors of the Marking tab. Add color starts from white. Saved for every city."
         : tab === "styles"
-            ? "Saved styles are applied from the Template list of the Marking tab. Add style starts from the current look. A default style is applied whole when its style is picked in the Marking tab. Saved for every city."
+            ? "Saved styles are applied from the Template list of the Marking tab. Add style starts from the current look. A default style is applied whole when its style is picked in the Marking tab. A stop line starts on the sidewalk side, and its offsets go towards the sidewalk. Saved for every city."
             : !nodeSelected
                 ? "Click an intersection to mark it."
                 : crosswalkMode

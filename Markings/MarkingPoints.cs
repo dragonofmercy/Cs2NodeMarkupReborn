@@ -18,6 +18,9 @@ namespace IMT.Markings
         public float Offset;
         /// <summary>Offsets that keep the point between the road end's sides.</summary>
         public float2 Limits;
+
+        /// <summary>Distance to the nearest side of the road, on its sidewalk.</summary>
+        public float SideDistance => math.min(Offset - Limits.x, Limits.y - Offset);
     }
 
     /// <summary>Reads the marking points of an intersection from the game's road geometry.</summary>

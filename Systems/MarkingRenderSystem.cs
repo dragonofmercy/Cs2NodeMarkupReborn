@@ -458,7 +458,7 @@ namespace IMT.Systems
         {
             m_Strokes.Clear();
             var look = new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap, Invert = m_Tool.Invert };
-            float2 shifts = m_Tool.Shifts;
+            float2 shifts = m_Tool.EndShifts;
             MarkingStrokes.GetStrokes(look, MarkingStrokes.Shift(a.Point, shifts.x), MarkingStrokes.Shift(b.Point, shifts.y), a.Edge == b.Edge, m_Strokes);
             Color color = m_Tool.Color;
             color.a *= 0.6f;
