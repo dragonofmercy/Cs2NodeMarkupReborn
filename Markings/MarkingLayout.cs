@@ -120,6 +120,8 @@ namespace IMT.Markings
                     LineLook look = line.Look;
                     int found = MarkingParts.Find(ranges, (span.x + span.y) * 0.5f);
                     if (found >= 0) look = ranges[found].Look;
+                    // A line in one piece again (its crossings are gone) has its own cuts only, those the panel edits.
+                    if (spans.Count == 1) look.CutA = look.CutB = 0f;
                     if (look.CutA > 0f || look.CutB > 0f)
                     {
                         float2 reach = MarkingParts.Reach(spans, ranges, s), cut = MarkingParts.Cut(axes[i], reach, look.CutA, look.CutB);
