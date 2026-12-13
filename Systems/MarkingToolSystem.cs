@@ -409,10 +409,11 @@ namespace IMT.Systems
             bool crosswalk = !filler && hasKeys && keyboard.shiftKey.isPressed;
             if (crosswalk != CrosswalkMode || filler != FillerMode)
             {
-                if (filler && !FillerMode) ClearSelection();
+                // Alt alone (Alt+Tab) keeps the selection and the pending line: the first corner drops them.
+                if (crosswalk != CrosswalkMode) NewLineA = NewLineB = -1;
                 CrosswalkMode = crosswalk;
                 FillerMode = filler;
-                FirstPoint = FirstAnchor = NewLineA = NewLineB = m_PressAnchor = -1;
+                FirstPoint = FirstAnchor = m_PressAnchor = -1;
                 IsDragging = false;
             }
             if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
@@ -435,8 +436,10 @@ namespace IMT.Systems
                     HoveredAnchor = FindMarker(position);
                     if (!FillerMode && HoveredAnchor < 0 && FirstAnchor < 0)
                     {
-                        HoveredPart = FindPart(position);
-                        if (HoveredPart < 0) HoveredFiller = FillerShapes.FindLastIndex(shape => MarkingContour.Contains(shape.Polygon, position));
+                        // Lines win, but from closer inside a filler: those around a narrow one would leave nothing of it to click.
+                        int inside = FillerShapes.FindLastIndex(shape => MarkingContour.Contains(shape.Polygon, position));
+                        HoveredPart = FindPart(position, inside >= 0 ? 0.3f : 1f);
+                        if (HoveredPart < 0) HoveredFiller = inside;
                     }
                 }
                 else
@@ -534,8 +537,8 @@ namespace IMT.Systems
             return found;
         }
 
-        /// <summary>The selectable part (hidden ones included) whose axis is closest to the cursor, within max(1 m, its width); -1 if none.</summary>
-        private int FindPart(float2 position)
+        /// <summary>The selectable part (hidden ones included) whose axis is closest to the cursor, within max(halo, its width); -1 if none.</summary>
+        private int FindPart(float2 position, float halo)
         {
             int found = -1;
             float best = float.MaxValue;
@@ -545,7 +548,7 @@ namespace IMT.Systems
                 if (!part.Selectable) continue;
                 float distance = MathUtils.Distance(MathUtils.Cut(part.Axis, part.Range).xz, position, out _);
                 float reach = part.Crosswalk ? MarkingStrokes.CrosswalkDepth(part.Look) * 0.5f : part.Look.Width;
-                if (distance <= math.max(1f, reach) && distance < best)
+                if (distance <= math.max(halo, reach) && distance < best)
                 {
                     best = distance;
                     found = i;
@@ -621,7 +624,11 @@ namespace IMT.Systems
             {
                 if (HoveredAnchor >= 0)
                 {
-                    if (Contour.Count == 0) ClearSelection();
+                    if (Contour.Count == 0)
+                    {
+                        ClearSelection();
+                        NewLineA = NewLineB = -1;
+                    }
                     // The first corner is only a candidate when it closes the area.
                     if (Contour.Count > 0 && HoveredAnchor == Contour[0]) CreateFiller();
                     else Contour.Add(HoveredAnchor);

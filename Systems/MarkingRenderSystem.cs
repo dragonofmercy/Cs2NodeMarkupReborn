@@ -427,7 +427,7 @@ namespace IMT.Systems
                     MarkingFiller f = fillers[i];
                     Color32 c = f.m_Color;
                     hash = hash * 31 + (uint)((int)f.m_Style | (f.m_Invert ? 1 << 8 : 0) | (f.m_VertexCount << 9));
-                    hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16) | (c.a << 24));
+                    hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
                     hash = hash * 31 + math.hash(new float4(f.m_Width, f.m_Gap, f.m_Offset, f.m_Angle));
                 }
                 for (int i = 0; hasVertices && i < vertices.Length; i++)
@@ -566,7 +566,8 @@ namespace IMT.Systems
 
             List<NodePoint> points = m_Tool.Points;
             MarkingSurface surface = m_Tool.Surface;
-            if (m_Tool.FillerMode)
+            // Before the first corner any marker can be clicked, and the selection or the pending line is still there: drawn as usual.
+            if (m_Tool.Contour.Count > 0)
             {
                 DrawContour(buffer);
                 return;
