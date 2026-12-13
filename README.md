@@ -31,7 +31,7 @@ Press Ctrl+L or the button at the top left to open the tool, then click an inter
 - Click two markers on an existing line to select the segments between them. A click on a segment selects it alone, a double click selects its whole line. The panel edits the selection, and "Delete line" removes the line when all of it is selected.
 - "Side offset" moves the two ends of a whole line sideways, and "End trim" draws a line or a segment shorter at each end. The first value is for the start, shown by the orange marker, the second for the other end.
 - Hold Shift to show the crosswalk points. Two points of the same road end create or delete a crosswalk. Click a crosswalk to edit it in the panel.
-- Hold Alt to fill an area: click its corners (road points and line crossings) one after the other, then the first one again. Right click removes the last corner. Click inside a filler to edit it in the panel. "Base side" picks the side its pattern is measured from, shown in orange: chevrons run from it to the middle of the area.
+- Hold Alt to fill an area: click its corners (road points and line crossings) one after the other, then the first one again. Right click removes the last corner. Click inside a filler to edit it in the panel. "Rails" picks the two sides chevrons run between, shown in green and red, and "Base side" the side the angle of stripes and grids is measured from, shown in orange.
 - Drag a road point to slide it along its road end. It snaps back near its lane border.
 - The Colors and Styles tabs edit the quick colours and the style templates, stored in `ModsSettings/IMT/presets.json`.
 

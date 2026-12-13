@@ -238,11 +238,11 @@ const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean
     <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 
-/** The side a filler's pattern is measured from (orange on the road): its own, so not in templates. */
-const BaseSideRow = () => {
+/** What a filler's pattern is measured from, its own so not in templates: one side (orange on the road), or for chevrons the two they run between (green and red). */
+const BaseSideRow = ({ style }: { style: number }) => {
     const side = useValue(b.baseSide$);
     return (
-        <Row label="Base side">
+        <Row label={style === b.FILLER_CHEVRON ? "Rails" : "Base side"}>
             <div className={s.numberInput}>
                 <Button variant="flat" className={s.buttonAddon} onSelect={() => b.stepBaseSide(-1)}>{"<"}</Button>
                 <div className={s.numberInputValue}>{side}</div>
@@ -309,7 +309,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <Row label="Style"><StyleDropdown style={look.style} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t, segment); else b.setStyle(v); }} /></Row>
                     <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
-                    {group === "filler" && look.style !== b.FILLER_SOLID && <BaseSideRow />}
+                    {group === "filler" && look.style !== b.FILLER_SOLID && <BaseSideRow style={look.style} />}
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
                     {(newLine || line) && (
                         <OffsetRows values={look} segment={segment} onChange={b.setEndOffset} />

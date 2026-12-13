@@ -47,6 +47,8 @@ namespace IMT.Systems
         private static readonly Color s_PointHover = new Color(1f, 0.85f, 0.2f, 1f);
         private static readonly Color s_PointFirst = new Color(0.3f, 1f, 0.4f, 1f);
         private static readonly Color s_PointStart = new Color(1f, 0.5f, 0.15f, 1f);
+        private static readonly Color s_RailLeft = new Color(0.3f, 1f, 0.4f, 1f);
+        private static readonly Color s_RailRight = new Color(1f, 0.25f, 0.25f, 1f);
         /// <summary>Selection highlight: a light blue border around a darkened band, as in NodeMarkup.</summary>
         private static readonly Color s_SelectionBorder = new Color(0.6f, 0.85f, 1f, 1f);
         private static readonly Color s_SelectionFill = new Color(0f, 0f, 0f, 0f); // outline only: a fill would tint the selected line
@@ -572,10 +574,16 @@ namespace IMT.Systems
                 FillerShape shape = m_Tool.FillerShapes[i];
                 if (i != m_Tool.HoveredFiller && shape.Index != m_Tool.SelectedFiller) continue;
                 Color color = i == m_Tool.HoveredFiller ? s_PointHover : s_SelectionBorder;
-                for (int k = 0; k < shape.Curves.Count; k++)
+                int count = shape.Curves.Count;
+                for (int k = 0; k < count; k++)
                 {
-                    // The side the pattern of the selected filler is measured from, as the start of a line.
-                    Color drawn = k == shape.BaseSide && shape.Index == m_Tool.SelectedFiller && shape.Look.Style != LineStyle.FillerSolid ? s_PointStart : color;
+                    Color drawn = color;
+                    if (shape.Index == m_Tool.SelectedFiller)
+                    {
+                        // Chevrons run between two rails, as in NodeMarkup: the sides next to the base. The other patterns show the base itself.
+                        if (shape.Look.Style == LineStyle.FillerChevron) drawn = k == (shape.BaseSide + 1) % count ? s_RailLeft : k == (shape.BaseSide + count - 1) % count ? s_RailRight : color;
+                        else if (shape.Look.Style != LineStyle.FillerSolid && k == shape.BaseSide) drawn = s_PointStart;
+                    }
                     buffer.DrawCurve(drawn, drawn, 0f, kAbsolute, surface.Lift(shape.Curves[k]), 0.2f);
                 }
             }
