@@ -15,7 +15,7 @@ namespace IMT.Markings
         private struct Edge
         {
             public float2 Start, Along;
-            public float InverseLengthSquared, Slope;
+            public float EndY, InverseLengthSquared, Slope;
         }
 
         /// <summary>The line along one side of a crosswalk: dot(p, Normal) - Distance is positive outside.</summary>
@@ -44,11 +44,11 @@ namespace IMT.Markings
             m_Edges = new Edge[polygon.Count];
             for (int i = 0; i < m_Edges.Length; i++)
             {
-                float2 start = polygon[i] - m_Origin, along = polygon[(i + 1) % polygon.Count] - m_Origin - start;
+                float2 start = polygon[i] - m_Origin, end = polygon[(i + 1) % polygon.Count] - m_Origin, along = end - start;
                 float lengthSquared = math.lengthsq(along);
                 m_Edges[i] = new Edge
                 {
-                    Start = start, Along = along,
+                    Start = start, Along = along, EndY = end.y,
                     InverseLengthSquared = lengthSquared > 0f ? 1f / lengthSquared : 0f,
                     Slope = along.y != 0f ? along.x / along.y : 0f,
                 };
@@ -149,8 +149,9 @@ namespace IMT.Markings
             {
                 Edge edge = m_Edges[i];
                 float x = p.x - edge.Start.x, y = p.y - edge.Start.y;
-                // Even-odd, as MarkingContour.Contains.
-                if (y < 0f != y < edge.Along.y && x < y * edge.Slope) inside = !inside;
+                // Even-odd, as MarkingContour.Contains. Against the corners themselves, not y and Along.y: rounded differences can
+                // let a point slip between two sides.
+                if (p.y < edge.Start.y != p.y < edge.EndY && x < y * edge.Slope) inside = !inside;
                 float t = math.saturate((x * edge.Along.x + y * edge.Along.y) * edge.InverseLengthSquared);
                 x -= edge.Along.x * t;
                 y -= edge.Along.y * t;

@@ -429,6 +429,18 @@ internal static class Program
         }
         Check(slantedExact, "raster matches the distance along slanted borders");
 
+        // A row of texels a rounding below the corner (-10, -12): the two sides meeting there must agree on which one it crosses.
+        var rounded = new List<float2> { new float2(-10f, -12f), new float2(2f, -11f), new float2(3f, -6.5f), new float2(1f, -1f), new float2(-9f, -2f), new float2(-11f, -6f) };
+        var fine = new byte[128 * 128];
+        var fineMin = new float2(-4f, -4f) * 3.2f;
+        new FillerMask(fill, rounded, MarkingStrokes.Straight(new float3(-10f, 0f, -12f), new float3(2f, 0f, -11f)), noHoles).Rasterize(fineMin, 3.2f, 128, fine);
+        int wrong = 0;
+        for (int i = 0; i < fine.Length; i++)
+        {
+            if (fine[i] > 127 != MarkingContour.Contains(rounded, fineMin + (new float2(i % 128, i / 128) + 0.5f) * 0.025f)) wrong++;
+        }
+        Check(wrong < 10, "no square painted beside a corner, wrong texels " + wrong);
+
         // No NaN: an outline whose halves cancel out, a base side of no length, a flat crosswalk, sides that fold back on themselves.
         var flatHole = new List<Quad> { new Quad { A = new float2(0f, 5f), B = new float2(10f, 5f), C = new float2(10f, 5f), D = new float2(0f, 5f) } };
         var point = MarkingStrokes.Straight(new float3(5f, 0f, 5f), new float3(5f, 0f, 5f));
