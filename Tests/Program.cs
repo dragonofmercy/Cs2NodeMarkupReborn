@@ -272,7 +272,7 @@ internal static class Program
         // Changing style: shark teeth take their own sizes, leaving them restores the usual ones, any other change keeps the sizes.
         var custom = new LineLook { Style = LineStyle.Solid, Width = 0.3f, Dash = 2f, Gap = 3f };
         LineLook toothed = MarkingStrokes.WithStyle(custom, LineStyle.SharkTeeth, false), kept = MarkingStrokes.WithStyle(custom, LineStyle.Dashed, false);
-        Check(toothed.Style == LineStyle.SharkTeeth && Near(toothed.Width, 0.6f) && Near(toothed.Dash, 0.5f) && Near(toothed.Gap, 0.5f), "to shark teeth: their own sizes");
+        Check(toothed.Style == LineStyle.SharkTeeth && Near(toothed.Width, 0.5f) && Near(toothed.Dash, 0.5f) && Near(toothed.Gap, 0.3f), "to shark teeth: their own sizes");
         Check(kept.Style == LineStyle.Dashed && Near(kept.Width, 0.3f) && Near(kept.Dash, 2f) && Near(kept.Gap, 3f), "between other styles: sizes kept");
         LineLook line = MarkingStrokes.WithStyle(toothed, LineStyle.Solid, false), stop = MarkingStrokes.WithStyle(toothed, LineStyle.Solid, true);
         Check(Near(line.Width, 0.2f) && Near(stop.Width, 0.4f) && Near(line.Dash, 1.5f) && Near(line.Gap, 1.5f), "from shark teeth: usual sizes");

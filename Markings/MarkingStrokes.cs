@@ -126,8 +126,9 @@ namespace IMT.Markings
             bool from = look.Style == LineStyle.SharkTeeth, to = style == LineStyle.SharkTeeth;
             look.Style = style;
             if (from == to) return look;
-            look.Width = to ? 0.6f : stopLine ? 0.4f : 0.2f;
-            look.Dash = look.Gap = to ? 0.5f : 1.5f;
+            look.Width = to ? 0.5f : stopLine ? 0.4f : 0.2f;
+            look.Dash = to ? 0.5f : 1.5f;
+            look.Gap = to ? 0.3f : 1.5f;
             return look;
         }
 

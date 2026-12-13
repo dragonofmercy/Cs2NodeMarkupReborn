@@ -92,7 +92,7 @@ export const fieldsFor = (style: number): [Field, string, number][] => {
 
 /** The sizes a template takes when its style changes, as MarkingStrokes.WithStyle does for lines. */
 export const sizesFor = (style: number, previous: number, stop: boolean): Partial<Template> =>
-    style === SHARK_TEETH && previous !== SHARK_TEETH ? { width: 0.6, dash: 0.5, gap: 0.5 }
+    style === SHARK_TEETH && previous !== SHARK_TEETH ? { width: 0.5, dash: 0.5, gap: 0.3 }
         : previous === SHARK_TEETH && style !== SHARK_TEETH ? { width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5 }
         : {};
 
