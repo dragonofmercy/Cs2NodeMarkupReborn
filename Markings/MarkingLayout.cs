@@ -235,6 +235,8 @@ namespace IMT.Markings
                 if (s_Contour.Count < 3 || s_Contour.Count < end - start) continue;
                 var shape = new FillerShape { Index = i, Look = fillers[i].Look };
                 if (!MarkingContour.TryGetCurves(s_Contour, s_FillerAxes, true, shape.Curves, out shape.BaseSide)) continue;
+                int chosen = fillers[i].m_BaseSide;
+                if (chosen > 0 && chosen <= shape.Curves.Count) shape.BaseSide = chosen - 1;
                 MarkingContour.GetPolygon(shape.Curves, shape.Polygon);
                 shapes.Add(shape);
             }

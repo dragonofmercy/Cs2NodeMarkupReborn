@@ -238,6 +238,20 @@ const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean
     <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 
+/** The side a filler's pattern is measured from (orange on the road): its own, so not in templates. */
+const BaseSideRow = () => {
+    const side = useValue(b.baseSide$);
+    return (
+        <Row label="Base side">
+            <div className={s.numberInput}>
+                <Button variant="flat" className={s.buttonAddon} onSelect={() => b.stepBaseSide(-1)}>{"<"}</Button>
+                <div className={s.numberInputValue}>{side}</div>
+                <Button variant="flat" className={s.buttonAddon} onSelect={() => b.stepBaseSide(1)}>{">"}</Button>
+            </div>
+        </Row>
+    );
+};
+
 /** Offsets of a line's two ends, start then end: across the line (not for segments), then along it (the line is drawn shorter, its points stay). */
 const OffsetRows = ({ values, segment, onChange }: { values: Partial<Record<b.EndOffset, number>>; segment?: boolean; onChange: (key: b.EndOffset, value: number) => void }) => {
     const stepper = (key: b.EndOffset) => {
@@ -295,6 +309,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <Row label="Style"><StyleDropdown style={look.style} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t, segment); else b.setStyle(v); }} /></Row>
                     <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
+                    {group === "filler" && look.style !== b.FILLER_SOLID && <BaseSideRow />}
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
                     {(newLine || line) && (
                         <OffsetRows values={look} segment={segment} onChange={b.setEndOffset} />

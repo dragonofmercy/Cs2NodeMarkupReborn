@@ -22,6 +22,7 @@ export const endShift$ = bindValue<number>(GROUP, "endShift", 0);
 export const startCut$ = bindValue<number>(GROUP, "startCut", 0); // length left undrawn at the line's ends, metres
 export const endCut$ = bindValue<number>(GROUP, "endCut", 0);
 export const crosswalkMode$ = bindValue<boolean>(GROUP, "crosswalkMode", false);
+export const baseSide$ = bindValue<string>(GROUP, "baseSide", ""); // selected filler: the side its pattern is measured from, as "2 / 4"
 export const fillerMode$ = bindValue<boolean>(GROUP, "fillerMode", false);
 export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false); // a filler too
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
@@ -44,6 +45,8 @@ export const setLineWidth = (value: number) => trigger(GROUP, "setLineWidth", va
 export const setOffsetAfter = (value: number) => trigger(GROUP, "setOffsetAfter", value);
 export const setInvert = (invert: boolean) => trigger(GROUP, "setInvert", invert);
 export const setAngle = (value: number) => trigger(GROUP, "setAngle", value);
+/** The next side of the selected filler, or the one before (-1). */
+export const stepBaseSide = (step: 1 | -1) => trigger(GROUP, "stepBaseSide", step);
 /** A template as MarkingUISystem.ParseNewLook reads it, "" for the mod's own look. */
 const newLookFields = (t?: Template) =>
     t ? [t.style, t.color, t.width, t.dash, t.gap, offsetOf(t), t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after, angleOf(t), t.invert ? 1 : 0].join("|") : "";

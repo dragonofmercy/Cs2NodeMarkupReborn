@@ -726,6 +726,23 @@ namespace IMT.Systems
             SelectedFiller = fillers.Length - 1;
         }
 
+        /// <summary>Shape of the selected filler, null when there is none (or not yet: shapes are built each frame).</summary>
+        public FillerShape SelectedShape => HasFiller ? FillerShapes.Find(shape => shape.Index == SelectedFiller) : null;
+
+        /// <summary>Measures the pattern of the selected filler from its next side, or the one before (step -1).</summary>
+        public void StepBaseSide(int step)
+        {
+            FillerShape shape = SelectedShape;
+            if (shape == null) return;
+            int count = shape.Curves.Count;
+            // In the shape too: the next click of the frame starts from it.
+            shape.BaseSide = ((shape.BaseSide + step) % count + count) % count;
+            DynamicBuffer<MarkingFiller> fillers = EntityManager.GetBuffer<MarkingFiller>(SelectedNode);
+            MarkingFiller filler = fillers[SelectedFiller];
+            filler.m_BaseSide = shape.BaseSide + 1;
+            fillers[SelectedFiller] = filler;
+        }
+
         /// <summary>Draws the pending new line with NewLook and selects it whole.</summary>
         public void CreateNewLine()
         {

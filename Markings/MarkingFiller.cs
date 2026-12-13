@@ -8,7 +8,8 @@ namespace IMT.Markings
     [InternalBufferCapacity(0)]
     public struct MarkingFiller : IBufferElementData, ISerializable
     {
-        private const byte kVersion = 1;
+        // 2: m_BaseSide.
+        private const byte kVersion = 2;
 
         public LineStyle m_Style;
         public Color32 m_Color;
@@ -18,6 +19,8 @@ namespace IMT.Markings
         public float m_Angle;
         public bool m_Invert;
         public int m_VertexCount;
+        /// <summary>The side the pattern is measured from, counted from 1 in corner order; 0 lets the contour pick it.</summary>
+        public int m_BaseSide;
 
         public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Gap = m_Gap, Offset = m_Offset, Angle = m_Angle, Invert = m_Invert };
 
@@ -44,12 +47,12 @@ namespace IMT.Markings
             writer.Write(m_Angle);
             writer.Write(m_Invert);
             writer.Write(m_VertexCount);
+            writer.Write(m_BaseSide);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
         {
             reader.Read(out byte version);
-            if (version != kVersion) Mod.log.Warn($"MarkingFiller: unexpected save version {version}, reading it as version {kVersion}.");
             reader.Read(out byte style);
             m_Style = (LineStyle)style;
             reader.Read(out m_Color);
@@ -59,6 +62,8 @@ namespace IMT.Markings
             reader.Read(out m_Angle);
             reader.Read(out m_Invert);
             reader.Read(out m_VertexCount);
+            if (version >= 2) reader.Read(out m_BaseSide);
+            else m_BaseSide = 0;
         }
     }
 

@@ -421,6 +421,7 @@ namespace IMT.Systems
                     MarkingFiller f = fillers[i];
                     Color32 c = f.m_Color;
                     hash = hash * 31 + (uint)((int)f.m_Style | (f.m_Invert ? 1 << 8 : 0) | (f.m_VertexCount << 9));
+                    hash = hash * 31 + (uint)f.m_BaseSide;
                     hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
                     hash = hash * 31 + math.hash(new float4(f.m_Width, f.m_Gap, f.m_Offset, f.m_Angle));
                 }
@@ -571,7 +572,12 @@ namespace IMT.Systems
                 FillerShape shape = m_Tool.FillerShapes[i];
                 if (i != m_Tool.HoveredFiller && shape.Index != m_Tool.SelectedFiller) continue;
                 Color color = i == m_Tool.HoveredFiller ? s_PointHover : s_SelectionBorder;
-                foreach (Bezier4x3 side in shape.Curves) buffer.DrawCurve(color, color, 0f, kAbsolute, surface.Lift(side), 0.2f);
+                for (int k = 0; k < shape.Curves.Count; k++)
+                {
+                    // The side the pattern of the selected filler is measured from, as the start of a line.
+                    Color drawn = k == shape.BaseSide && shape.Index == m_Tool.SelectedFiller && shape.Look.Style != LineStyle.FillerSolid ? s_PointStart : color;
+                    buffer.DrawCurve(drawn, drawn, 0f, kAbsolute, surface.Lift(shape.Curves[k]), 0.2f);
+                }
             }
             if (!m_Tool.CrosswalkMode)
             {

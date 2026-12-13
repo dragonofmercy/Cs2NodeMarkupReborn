@@ -33,6 +33,7 @@ namespace IMT.Systems
         private ValueBinding<float> m_LineWidth;
         private ValueBinding<float> m_OffsetAfter;
         private ValueBinding<float> m_Angle;
+        private ValueBinding<string> m_BaseSide;
         private ValueBinding<bool> m_Invert;
         private ValueBinding<float> m_StartShift;
         private ValueBinding<float> m_EndShift;
@@ -72,6 +73,7 @@ namespace IMT.Systems
             AddBinding(m_LineWidth = new ValueBinding<float>(kGroup, "lineWidth", crosswalk.LineWidth));
             AddBinding(m_OffsetAfter = new ValueBinding<float>(kGroup, "offsetAfter", crosswalk.OffsetAfter));
             AddBinding(m_Angle = new ValueBinding<float>(kGroup, "angle", 0f));
+            AddBinding(m_BaseSide = new ValueBinding<string>(kGroup, "baseSide", ""));
             AddBinding(m_Invert = new ValueBinding<bool>(kGroup, "invert", false));
             AddBinding(m_StartShift = new ValueBinding<float>(kGroup, "startShift", 0f));
             AddBinding(m_EndShift = new ValueBinding<float>(kGroup, "endShift", 0f));
@@ -104,6 +106,7 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setLineWidth", SetLineWidth));
             AddBinding(new TriggerBinding<double>(kGroup, "setOffsetAfter", SetOffsetAfter));
             AddBinding(new TriggerBinding<double>(kGroup, "setAngle", SetAngle));
+            AddBinding(new TriggerBinding<double>(kGroup, "stepBaseSide", step => Guard(() => m_Tool.StepBaseSide((int)step))));
             AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", fields => m_Tool.NewCrosswalk = ParseNewLook(fields, MarkingStrokes.DefaultCrosswalk, MarkingStrokes.IsCrosswalk)));
             AddBinding(new TriggerBinding<string>(kGroup, "setNewFiller", fields => m_Tool.NewFiller = ParseNewLook(fields, MarkingStrokes.DefaultFiller(LineStyle.FillerStripe), MarkingStrokes.IsFiller)));
             AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => EditLook(l => { l.Invert = invert; return l; })));
@@ -145,6 +148,8 @@ namespace IMT.Systems
             m_LineWidth.Update(crosswalk.LineWidth);
             m_OffsetAfter.Update(crosswalk.OffsetAfter);
             m_Angle.Update(look.Angle);
+            FillerShape shape = m_Tool.SelectedShape;
+            m_BaseSide.Update(shape != null ? shape.BaseSide + 1 + " / " + shape.Curves.Count : "");
             m_Invert.Update(look.Invert);
             float4 offsets = m_Tool.Offsets;
             m_StartShift.Update(offsets.x);
