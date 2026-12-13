@@ -788,9 +788,11 @@ namespace IMT.Systems
         {
             DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
             MarkingLine removed = lines[index];
+            // A crosswalk has no segments nor crossings, but may join the same two points as a stop line that has.
+            bool crosswalk = MarkingStrokes.IsCrosswalk(removed.m_Style) && removed.m_EdgeA == removed.m_EdgeB;
             lines.RemoveAt(index);
             if (lines.Length == 0) EntityManager.RemoveComponent<MarkingLine>(SelectedNode);
-            if (EntityManager.HasBuffer<MarkingSegment>(SelectedNode))
+            if (!crosswalk && EntityManager.HasBuffer<MarkingSegment>(SelectedNode))
             {
                 DynamicBuffer<MarkingSegment> segments = EntityManager.GetBuffer<MarkingSegment>(SelectedNode);
                 for (int s = segments.Length - 1; s >= 0; s--)
@@ -799,8 +801,7 @@ namespace IMT.Systems
                 }
                 if (segments.Length == 0) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
             }
-            // A crosswalk has no crossings, but may join the same two points as a stop line that has.
-            if (!MarkingStrokes.IsCrosswalk(removed.m_Style) || removed.m_EdgeA != removed.m_EdgeB) RemoveFillers((_, corner) => corner.IsCrossingOf(removed));
+            if (!crosswalk) RemoveFillers((_, corner) => corner.IsCrossingOf(removed));
             ClearSelection();
         }
 
