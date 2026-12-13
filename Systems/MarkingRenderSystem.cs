@@ -304,7 +304,8 @@ namespace IMT.Systems
                 max = math.max(max, corner);
             }
             float height = 0f;
-            foreach (Bezier4x3 side in shape.Curves) height += (side.a.y + side.d.y) * 0.5f / shape.Curves.Count;
+            // On the surface: the curves run at kerb level, and samples off the road keep this height.
+            foreach (Bezier4x3 side in shape.Curves) height += (m_Surface.Snap(side.a).y + m_Surface.Snap(side.d).y) * 0.5f / shape.Curves.Count;
             int2 count = (int2)math.ceil((max - min) / kTileSize);
             for (int i = 0; i < count.x * count.y; i++)
             {
