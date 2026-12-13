@@ -52,13 +52,8 @@ namespace IMT.Systems
         public override PrefabBase GetPrefab() => null;
         public override bool TrySetPrefab(PrefabBase prefab) => false;
 
-        // Style of the next line (edited from the panel).
-        public LineStyle Style = LineStyle.Dashed;
-        public Color32 Color = new Color32(255, 255, 255, 230);
-        public float Width = 0.15f;
-        public float Dash = 1.5f;
-        public float Gap = 1.5f;
-        public bool Invert;
+        /// <summary>Look of the next line, edited from the panel.</summary>
+        public LineLook NewLook = new LineLook { Style = LineStyle.Dashed, Color = new Color32(255, 255, 255, 230), Width = 0.15f, Dash = 1.5f, Gap = 1.5f };
         /// <summary>Look of the next crosswalk (preview and creation): the default crosswalk template, set by the panel.</summary>
         public LineLook NewCrosswalk = MarkingStrokes.DefaultCrosswalk;
 
@@ -88,7 +83,9 @@ namespace IMT.Systems
         /// <summary>Indices into Parts of the selected parts, re-resolved every frame.</summary>
         public readonly List<int> SelectedParts = new List<int>();
         public bool HasSelection => SelectedParts.Count > 0;
-        public bool SelectionIsWholeLine => HasSelection && Parts[SelectedParts[0]].Range.x <= 1e-3f && Parts[SelectedParts[SelectedParts.Count - 1]].Range.y >= 1f - 1e-3f;
+        // SelectedParts is in axis order.
+        private int LastSelected => SelectedParts[SelectedParts.Count - 1];
+        public bool SelectionIsWholeLine => HasSelection && Parts[SelectedParts[0]].Range.x <= 1e-3f && Parts[LastSelected].Range.y >= 1f - 1e-3f;
         /// <summary>The selection or the pending new line joins two points of one road end: a stop line (its own templates).</summary>
         public bool IsStopLine => HasSelection ? m_SelEdgeA == m_SelEdgeB
             : HasNewLine && NewLineA < Points.Count && NewLineB < Points.Count && Points[NewLineA].Edge == Points[NewLineB].Edge;
@@ -114,7 +111,7 @@ namespace IMT.Systems
             {
                 if (!CanTrim) return float4.zero;
                 if (!HasSelection) return m_NewOffsets;
-                if (!CanOffset) return new float4(0f, 0f, Parts[SelectedParts[0]].Look.CutA, Parts[SelectedParts[SelectedParts.Count - 1]].Look.CutB);
+                if (!CanOffset) return new float4(0f, 0f, Parts[SelectedParts[0]].Look.CutA, Parts[LastSelected].Look.CutB);
                 return EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Offsets;
             }
             private set
@@ -127,7 +124,7 @@ namespace IMT.Systems
                 }
                 if (!CanOffset)
                 {
-                    int first = SelectedParts[0], last = SelectedParts[SelectedParts.Count - 1];
+                    int first = SelectedParts[0], last = LastSelected;
                     EditParts((index, look) =>
                     {
                         if (index == first) look.CutA = value.z;
@@ -190,7 +187,7 @@ namespace IMT.Systems
                 if (MarkingStrokes.IsLeftOf(pa.Point, pb.Point) != startIsB) sign = -1f;
             }
             if (CanOffset) return;
-            float t = startIsB ? Parts[SelectedParts[SelectedParts.Count - 1]].Range.y : Parts[SelectedParts[0]].Range.x;
+            float t = startIsB ? Parts[LastSelected].Range.y : Parts[SelectedParts[0]].Range.x;
             start = Anchors.FindIndex(anchor => anchor.Hits.Exists(hit => hit.Line == m_SelLine && hit.T == t));
         }
 
@@ -264,40 +261,26 @@ namespace IMT.Systems
             EditParts((_, look) => change(look));
         }
 
-        /// <summary>Applies a change to the look of each selected part (given with its index in Parts), in Parts too: the next edit of the frame reads it.</summary>
+        /// <summary>
+        /// Applies a change to the look of each selected part (given with its index in Parts), in Parts too: the next edit of the frame
+        /// reads it. The line's MarkingSegment entries are rewritten from its parts, all of them: a crossing may have moved since they were saved.
+        /// </summary>
         private void EditParts(Func<int, LineLook, LineLook> change)
         {
-            EditSelectedRanges(ranges =>
-            {
-                for (int index = 0; index < Parts.Count; index++)
-                {
-                    LinePart part = Parts[index];
-                    if (part.Line != m_SelLine) continue;
-                    // Trimmed neighbours are saved again on their present ends: painting over a crossing that moved would drop their trims.
-                    if (SelectedParts.Contains(index)) part.Look = change(index, part.Look);
-                    else if (part.Look.CutA <= 0f && part.Look.CutB <= 0f) continue;
-                    MarkingParts.Set(ranges, part.Range.x, part.Range.y, part.Look);
-                    Parts[index] = part;
-                }
-            });
-        }
-
-        /// <summary>Applies an edit to the selected line's look ranges and rewrites its MarkingSegment entries.</summary>
-        private void EditSelectedRanges(Action<List<LookRange>> edit)
-        {
             MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
-            bool hasSegments = EntityManager.HasBuffer<MarkingSegment>(SelectedNode);
-            DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(SelectedNode) : EntityManager.AddBuffer<MarkingSegment>(SelectedNode);
-            var ranges = new List<LookRange>();
+            DynamicBuffer<MarkingSegment> segments = EntityManager.HasBuffer<MarkingSegment>(SelectedNode) ? EntityManager.GetBuffer<MarkingSegment>(SelectedNode) : EntityManager.AddBuffer<MarkingSegment>(SelectedNode);
             for (int i = segments.Length - 1; i >= 0; i--)
             {
-                if (!segments[i].IsOn(line)) continue;
-                ranges.Add(segments[i].Range);
-                segments.RemoveAt(i);
+                if (segments[i].IsOn(line)) segments.RemoveAt(i);
             }
-            edit(ranges);
-            foreach (LookRange range in ranges) segments.Add(MarkingSegment.Create(line, range));
-            if (segments.Length == 0) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
+            for (int index = 0; index < Parts.Count; index++)
+            {
+                LinePart part = Parts[index];
+                if (part.Line != m_SelLine) continue;
+                if (SelectedParts.Contains(index)) part.Look = change(index, part.Look);
+                Parts[index] = part;
+                segments.Add(MarkingSegment.Create(line, new LookRange { From = part.Range.x, To = part.Range.y, Look = part.Look }));
+            }
         }
 
         private void ClearSelection()
@@ -644,13 +627,12 @@ namespace IMT.Systems
             else Toggle();
         }
 
-        /// <summary>Draws the pending new line with this style (the other settings are those of the next line) and selects it whole.</summary>
-        public void CreateNewLine(LineStyle style)
+        /// <summary>Draws the pending new line with NewLook and selects it whole.</summary>
+        public void CreateNewLine()
         {
             if (!HasNewLine) return;
             NodePoint a = Points[NewLineA], b = Points[NewLineB];
             NewLineA = NewLineB = -1;
-            Style = style;
             ToggleLine(a, b, false);
             SelectLastLine();
         }
@@ -708,9 +690,9 @@ namespace IMT.Systems
                 return false;
             }
 
-            var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index, m_Style = Style, m_Color = Color, m_Width = Width, m_Dash = Dash, m_Gap = Gap, m_Invert = Invert };
-            if (crosswalk) line.SetLook(NewCrosswalk);
-            else line.Offsets = m_NewOffsets;
+            var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index };
+            line.SetLook(crosswalk ? NewCrosswalk : NewLook);
+            if (!crosswalk) line.Offsets = m_NewOffsets;
             lines.Add(line);
             return true;
         }

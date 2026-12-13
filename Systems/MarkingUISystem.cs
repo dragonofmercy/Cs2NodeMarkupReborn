@@ -59,11 +59,11 @@ namespace IMT.Systems
             AddBinding(m_NodeSelected = new ValueBinding<bool>(kGroup, "nodeSelected", false));
             AddBinding(m_LineCount = new ValueBinding<int>(kGroup, "lineCount", 0));
             AddBinding(m_HideGame = new ValueBinding<bool>(kGroup, "hideGame", false));
-            AddBinding(m_Style = new ValueBinding<int>(kGroup, "style", (int)m_Tool.Style));
-            AddBinding(m_Color = new ValueBinding<string>(kGroup, "color", ToHex(m_Tool.Color)));
-            AddBinding(m_Width = new ValueBinding<float>(kGroup, "width", m_Tool.Width));
-            AddBinding(m_Dash = new ValueBinding<float>(kGroup, "dash", m_Tool.Dash));
-            AddBinding(m_Gap = new ValueBinding<float>(kGroup, "gap", m_Tool.Gap));
+            AddBinding(m_Style = new ValueBinding<int>(kGroup, "style", (int)m_Tool.NewLook.Style));
+            AddBinding(m_Color = new ValueBinding<string>(kGroup, "color", ToHex(m_Tool.NewLook.Color)));
+            AddBinding(m_Width = new ValueBinding<float>(kGroup, "width", m_Tool.NewLook.Width));
+            AddBinding(m_Dash = new ValueBinding<float>(kGroup, "dash", m_Tool.NewLook.Dash));
+            AddBinding(m_Gap = new ValueBinding<float>(kGroup, "gap", m_Tool.NewLook.Gap));
             // Crosswalk settings: only a selected crosswalk has them.
             LineLook crosswalk = MarkingStrokes.DefaultCrosswalk;
             AddBinding(m_Offset = new ValueBinding<float>(kGroup, "offset", crosswalk.Offset));
@@ -100,11 +100,11 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setLineWidth", SetLineWidth));
             AddBinding(new TriggerBinding<double>(kGroup, "setOffsetAfter", SetOffsetAfter));
             AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", SetNewCrosswalk));
-            AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => { if (!EditPart(l => { l.Invert = invert; return l; })) m_Tool.Invert = invert; }));
+            AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => EditLook(l => { l.Invert = invert; return l; })));
             // Index in MarkingToolSystem.Offsets: the two shifts, then the two cuts.
             AddBinding(new TriggerBinding<double, double>(kGroup, "setEndOffset", (index, value) => Guard(() => m_Tool.SetOffset((int)index, index < 2 ? math.clamp((float)value, -10f, 10f) : math.clamp((float)value, 0f, 100f)))));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
-            AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine(m_Tool.Style))));
+            AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine())));
             AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => Guard(() => m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }))));
         }
 
@@ -122,22 +122,22 @@ namespace IMT.Systems
             m_CrosswalkMode.Update(m_Tool.CrosswalkMode);
             m_ColorInput.Update(Mod.Setting != null ? (int)Mod.Setting.ColorInput : 0);
             bool part = m_Tool.HasSelection;
-            LineLook look = part ? m_Tool.SelectedLook : default;
+            LineLook look = part ? m_Tool.SelectedLook : m_Tool.NewLook;
             m_PartSelected.Update(part);
             m_PartHidden.Update(part && m_Tool.SelectionHasHidden);
             m_NewLine.Update(m_Tool.HasNewLine);
             m_WholeLine.Update(m_Tool.SelectionIsWholeLine);
             m_StopLine.Update(m_Tool.IsStopLine);
-            m_Style.Update(part ? (int)look.Style : (int)m_Tool.Style);
-            m_Color.Update(ToHex(part ? look.Color : m_Tool.Color));
-            m_Width.Update(part ? look.Width : m_Tool.Width);
-            m_Dash.Update(part ? look.Dash : m_Tool.Dash);
-            m_Gap.Update(part ? look.Gap : m_Tool.Gap);
+            m_Style.Update((int)look.Style);
+            m_Color.Update(ToHex(look.Color));
+            m_Width.Update(look.Width);
+            m_Dash.Update(look.Dash);
+            m_Gap.Update(look.Gap);
             LineLook crosswalk = part ? look : MarkingStrokes.DefaultCrosswalk;
             m_Offset.Update(crosswalk.Offset);
             m_LineWidth.Update(crosswalk.LineWidth);
             m_OffsetAfter.Update(crosswalk.OffsetAfter);
-            m_Invert.Update(part ? look.Invert : m_Tool.Invert);
+            m_Invert.Update(look.Invert);
             float4 offsets = m_Tool.Offsets;
             m_StartShift.Update(offsets.x);
             m_EndShift.Update(offsets.y);
@@ -155,29 +155,21 @@ namespace IMT.Systems
             }
         }
 
-        // Applies a change to the look of every selected part; returns false when nothing is selected.
-        private bool EditPart(Func<LineLook, LineLook> change)
+        /// <summary>Applies a change to the look of every selected part, else to the next line's.</summary>
+        private void EditLook(Func<LineLook, LineLook> change)
         {
-            if (!m_Tool.HasSelection) return false;
-            Guard(() => m_Tool.EditSelection(change));
-            return true;
+            if (m_Tool.HasSelection) Guard(() => m_Tool.EditSelection(change));
+            else m_Tool.NewLook = change(m_Tool.NewLook);
         }
 
         private void SetStyle(double value)
         {
             // Crosswalks come from the Shift points, not from a style: a crosswalk keeps crosswalk styles, a line line styles.
-            int line = (int)value == (int)LineStyle.SharkTeeth ? (int)value : math.clamp((int)value, 0, (int)LineStyle.Zebra - 1);
-            var style = m_Tool.SelectionIsCrosswalk
-                ? (LineStyle)math.clamp((int)value, (int)LineStyle.Zebra, (int)LineStyle.ChessBoard)
-                : (LineStyle)line;
-            // Picking a style paints the whole selection, hidden parts included.
+            var style = (LineStyle)(int)value;
+            if (!Enum.IsDefined(typeof(LineStyle), style) || MarkingStrokes.IsCrosswalk(style) != m_Tool.SelectionIsCrosswalk) return;
             bool stopLine = m_Tool.IsStopLine;
-            if (EditPart(l => { l = MarkingStrokes.WithStyle(l, style, stopLine); l.Hidden = false; return l; })) return;
-            LineLook next = MarkingStrokes.WithStyle(new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap }, style, stopLine);
-            m_Tool.Style = next.Style;
-            m_Tool.Width = next.Width;
-            m_Tool.Dash = next.Dash;
-            m_Tool.Gap = next.Gap;
+            // Picking a style paints the whole selection, hidden parts included.
+            EditLook(l => { l = MarkingStrokes.WithStyle(l, style, stopLine); l.Hidden = false; return l; });
         }
 
         private void SetColor(string hex)
@@ -186,31 +178,31 @@ namespace IMT.Systems
             if (hex == null || !ColorUtility.TryParseHtmlString(hex, out Color color)) return;
             bool withAlpha = hex.Length == 9;
             Color32 Rgba(byte alpha) => new Color32((byte)math.round(color.r * 255f), (byte)math.round(color.g * 255f), (byte)math.round(color.b * 255f), withAlpha ? (byte)math.round(color.a * 255f) : alpha);
-            if (!EditPart(l => { l.Color = Rgba(l.Color.a); return l; })) m_Tool.Color = Rgba(m_Tool.Color.a);
+            EditLook(l => { l.Color = Rgba(l.Color.a); return l; });
         }
 
         private void SetWidth(double value)
         {
             float width = math.clamp((float)value, 0.05f, 10f);
-            if (!EditPart(l => { l.Width = width; return l; })) m_Tool.Width = width;
+            EditLook(l => { l.Width = width; return l; });
         }
 
         private void SetDash(double value)
         {
             float dash = math.clamp((float)value, 0.1f, 20f);
-            if (!EditPart(l => { l.Dash = dash; return l; })) m_Tool.Dash = dash;
+            EditLook(l => { l.Dash = dash; return l; });
         }
 
         private void SetGap(double value)
         {
             float gap = math.clamp((float)value, 0.1f, 20f);
-            if (!EditPart(l => { l.Gap = gap; return l; })) m_Tool.Gap = gap;
+            EditLook(l => { l.Gap = gap; return l; });
         }
 
         // Crosswalk settings edit the selected crosswalk only.
-        private void SetOffset(double value) => EditPart(l => { l.Offset = math.clamp((float)value, 0f, 10f); return l; });
-        private void SetOffsetAfter(double value) => EditPart(l => { l.OffsetAfter = math.clamp((float)value, 0f, 10f); return l; });
-        private void SetLineWidth(double value) => EditPart(l => { l.LineWidth = math.clamp((float)value, 0.05f, 10f); return l; });
+        private void SetOffset(double value) => Guard(() => m_Tool.EditSelection(l => { l.Offset = math.clamp((float)value, 0f, 10f); return l; }));
+        private void SetOffsetAfter(double value) => Guard(() => m_Tool.EditSelection(l => { l.OffsetAfter = math.clamp((float)value, 0f, 10f); return l; }));
+        private void SetLineWidth(double value) => Guard(() => m_Tool.EditSelection(l => { l.LineWidth = math.clamp((float)value, 0.05f, 10f); return l; }));
 
         /// <summary>
         /// The default crosswalk template as "style|#RRGGBBAA|width|dash|gap|offset|line|after" (bindings.ts setNewCrosswalk), "" for none:

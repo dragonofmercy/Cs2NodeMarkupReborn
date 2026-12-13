@@ -175,17 +175,6 @@ internal static class Program
         MarkingParts.GetParts(new List<float>(), parts);
         Check(parts.Count == 1 && Near(parts[0].x, 0f) && Near(parts[0].y, 1f), "no crossing gives one part");
 
-        var lookA = new LineLook { Width = 1f };
-        var lookB = new LineLook { Width = 2f };
-        var lookC = new LineLook { Width = 3f };
-        var ranges = new List<LookRange> { new LookRange { From = 0f, To = 1f, Look = lookA } };
-        MarkingParts.Set(ranges, 0.3f, 0.7f, lookB);
-        Check(ranges.Count == 3 && Near(ranges[MarkingParts.Find(ranges, 0.5f)].Look.Width, 2f) && Near(ranges[MarkingParts.Find(ranges, 0.1f)].Look.Width, 1f) && Near(ranges[MarkingParts.Find(ranges, 0.9f)].Look.Width, 1f), "set splits a wider range");
-        MarkingParts.Set(ranges, 0.3f, 0.7f, lookC);
-        Check(ranges.Count == 3 && Near(ranges[MarkingParts.Find(ranges, 0.5f)].Look.Width, 3f), "set replaces an exact range");
-        MarkingParts.Clear(ranges, 0.3f, 0.7f);
-        Check(ranges.Count == 2 && MarkingParts.Find(ranges, 0.5f) == -1 && MarkingParts.Find(ranges, 0.1f) >= 0 && MarkingParts.Find(ranges, 0.9f) >= 0, "clear trims");
-
         var partStrokes = new List<Stroke>();
         var partLook = new LineLook { Style = LineStyle.DoubleSolid, Width = 0.15f };
         MarkingStrokes.GetPartStrokes(partLook, MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 20f)), new float2(0.25f, 0.75f), partStrokes);
@@ -254,11 +243,6 @@ internal static class Program
         var cutRanges = new List<LookRange> { new LookRange { From = 0.2f, To = 0.7f, Look = new LineLook { CutA = 1f, CutB = 2f } } };
         float2 reach1 = MarkingParts.Reach(cutSpans, cutRanges, 1), reach2 = MarkingParts.Reach(cutSpans, cutRanges, 2);
         Check(Near(reach1.x, 0.2f) && Near(reach1.y, 0.7f) && Near(reach2.x, 0.2f) && Near(reach2.y, 0.7f), "parts sharing a saved look reach over all of them");
-
-        // Painting the middle of a trimmed range leaves the trims on its outer ends only.
-        MarkingParts.Set(cutRanges, 0.4f, 0.5f, new LineLook());
-        LookRange cutLeft = cutRanges[MarkingParts.Find(cutRanges, 0.3f)], cutRight = cutRanges[MarkingParts.Find(cutRanges, 0.6f)];
-        Check(cutRanges.Count == 3 && cutLeft.Look.CutA == 1f && cutLeft.Look.CutB == 0f && cutRight.Look.CutA == 0f && cutRight.Look.CutB == 2f, "split range keeps its trims outside");
 
         // A shifted end belongs to its road point whatever the distance, once per line.
         var ends = new List<Anchor>();

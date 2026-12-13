@@ -181,37 +181,19 @@ namespace IMT.Markings
             return -1;
         }
 
+        /// <summary>The saved look covering the middle of a span, -1 if none.</summary>
+        public static int Find(List<LookRange> ranges, float2 span) => Find(ranges, math.csum(span) * 0.5f);
+
         /// <summary>
         /// The span at index (its middle is on a saved look) with its neighbours on the same look: what was one segment before new
         /// crossings split it.
         /// </summary>
         public static float2 Reach(List<float2> spans, List<LookRange> ranges, int index)
         {
-            int found = Find(ranges, math.csum(spans[index]) * 0.5f), first = index, last = index;
-            while (first > 0 && Find(ranges, math.csum(spans[first - 1]) * 0.5f) == found) first--;
-            while (last < spans.Count - 1 && Find(ranges, math.csum(spans[last + 1]) * 0.5f) == found) last++;
+            int found = Find(ranges, spans[index]), first = index, last = index;
+            while (first > 0 && Find(ranges, spans[first - 1]) == found) first--;
+            while (last < spans.Count - 1 && Find(ranges, spans[last + 1]) == found) last++;
             return new float2(spans[first].x, spans[last].y);
-        }
-
-        public static void Set(List<LookRange> ranges, float from, float to, LineLook look)
-        {
-            Clear(ranges, from, to);
-            ranges.Add(new LookRange { From = from, To = to, Look = look });
-        }
-
-        public static void Clear(List<LookRange> ranges, float from, float to)
-        {
-            for (int i = ranges.Count - 1; i >= 0; i--)
-            {
-                LookRange range = ranges[i];
-                if (range.From >= to || range.To <= from) continue;
-                ranges.RemoveAt(i);
-                // What is left keeps its cut at its outer end only.
-                LineLook left = range.Look, right = range.Look;
-                left.CutB = right.CutA = 0f;
-                if (range.From < from) ranges.Add(new LookRange { From = range.From, To = from, Look = left });
-                if (range.To > to) ranges.Add(new LookRange { From = to, To = range.To, Look = right });
-            }
         }
     }
 }

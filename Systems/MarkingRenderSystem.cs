@@ -511,13 +511,12 @@ namespace IMT.Systems
         private void DrawPreview(OverlayRenderSystem.Buffer buffer, NodePoint a, NodePoint b)
         {
             m_Strokes.Clear();
-            var look = new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap, Invert = m_Tool.Invert };
             float4 offsets = m_Tool.EndOffsets;
             MarkingPoint pa = MarkingStrokes.Shift(a.Point, offsets.x), pb = MarkingStrokes.Shift(b.Point, offsets.y);
             bool stopLine = a.Edge == b.Edge;
             Bezier4x3 axis = MarkingStrokes.GetCurve(pa, pb, stopLine);
-            MarkingLayout.GetStrokes(new LinePart { Look = look, Axis = axis, Range = new float2(0f, 1f), StopLine = stopLine, Trim = MarkingParts.Cut(axis, offsets.z, offsets.w), A = pa, B = pb }, m_Strokes);
-            Color color = m_Tool.Color;
+            MarkingLayout.GetStrokes(new LinePart { Look = m_Tool.NewLook, Axis = axis, Range = new float2(0f, 1f), StopLine = stopLine, Trim = MarkingParts.Cut(axis, offsets.z, offsets.w), A = pa, B = pb }, m_Strokes);
+            Color color = m_Tool.NewLook.Color;
             color.a *= 0.6f;
             DrawStrokes(buffer, color, m_Tool.Surface);
         }
