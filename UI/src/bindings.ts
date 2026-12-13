@@ -165,7 +165,8 @@ export const parsePresets = (json: string): Presets => {
     }
 };
 
-export const applyTemplate = (t: Template) => {
+/** Applies a template to the selection or the new line; a segment takes its trims but not its side offsets. */
+export const applyTemplate = (t: Template, segment = false) => {
     setStyle(t.style);
     setColor(t.color);
     setWidth(t.width);
@@ -173,7 +174,7 @@ export const applyTemplate = (t: Template) => {
     setGap(t.gap);
     setInvert(!!t.invert);
     // Outside stop lines, a template without offsets leaves those set by hand on the line.
-    const keys = Object.keys(END_OFFSETS) as EndOffset[];
+    const keys = (Object.keys(END_OFFSETS) as EndOffset[]).filter((key) => !segment || key === "startCut" || key === "endCut");
     if (groupOf(t) === "stop" || keys.some((key) => t[key])) keys.forEach((key) => setEndOffset(key, t[key] ?? 0));
     // Line templates may carry these too: they would only split a line's segments for nothing.
     if (isCrosswalk(t.style) && t.offset !== undefined) setOffset(t.offset);

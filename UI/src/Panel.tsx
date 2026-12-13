@@ -195,12 +195,12 @@ const StyleDropdown = ({ style, crosswalk, onStyle }: { style: number; crosswalk
 );
 
 /** Pick a saved template (none by default): picking one copies its look to the form and the selection. */
-const TemplatePicker = ({ templates }: { templates: b.Template[] }) => {
+const TemplatePicker = ({ templates, segment }: { templates: b.Template[]; segment: boolean }) => {
     const [current, setCurrent] = React.useState(-1);
     const t = current < templates.length ? templates[current] : undefined;
     const pick = (index: number) => {
         setCurrent(index);
-        if (index >= 0) b.applyTemplate(templates[index]);
+        if (index >= 0) b.applyTemplate(templates[index], segment);
     };
     return (
         <Dropdown theme={dropdownTheme} content={[
@@ -278,6 +278,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const wholeLine = useValue(b.wholeLine$);
     const stop = useValue(b.stopLine$);
     const crosswalk = b.isCrosswalk(look.style);
+    const segment = !newLine && !wholeLine;
     if (!nodeSelected) return null;
     const group: b.Group = crosswalk ? "crosswalk" : stop ? "stop" : "line";
     const templates = b.templatesFor(presets.templates, group);
@@ -285,13 +286,13 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
         <>
             {(partSelected || newLine) && (
                 <div className={s.section}>
-                    {templates.length > 0 && <Row label="Template"><TemplatePicker key={group} templates={templates} /></Row>}
-                    <Row label="Style"><StyleDropdown style={look.style} crosswalk={crosswalk} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t); else b.setStyle(v); }} /></Row>
+                    {templates.length > 0 && <Row label="Template"><TemplatePicker key={group} templates={templates} segment={segment} /></Row>}
+                    <Row label="Style"><StyleDropdown style={look.style} crosswalk={crosswalk} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t, segment); else b.setStyle(v); }} /></Row>
                     <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
                     {(newLine || !crosswalk) && (
-                        <OffsetRows values={look} segment={!newLine && !wholeLine} onChange={b.setEndOffset} />
+                        <OffsetRows values={look} segment={segment} onChange={b.setEndOffset} />
                     )}
                     {partSelected && !crosswalk && (
                         <Row label="Visibility">

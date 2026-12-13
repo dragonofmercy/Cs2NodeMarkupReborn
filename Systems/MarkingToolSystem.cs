@@ -88,7 +88,7 @@ namespace IMT.Systems
         /// <summary>Indices into Parts of the selected parts, re-resolved every frame.</summary>
         public readonly List<int> SelectedParts = new List<int>();
         public bool HasSelection => SelectedParts.Count > 0;
-        public bool SelectionIsWholeLine => HasSelection && m_SelRange.x <= 1e-3f && m_SelRange.y >= 1f - 1e-3f;
+        public bool SelectionIsWholeLine => HasSelection && Parts[SelectedParts[0]].Range.x <= 1e-3f && Parts[SelectedParts[SelectedParts.Count - 1]].Range.y >= 1f - 1e-3f;
         /// <summary>The selection or the pending new line joins two points of one road end: a stop line (its own templates).</summary>
         public bool IsStopLine => HasSelection ? m_SelEdgeA == m_SelEdgeB
             : HasNewLine && NewLineA < Points.Count && NewLineB < Points.Count && Points[NewLineA].Edge == Points[NewLineB].Edge;
@@ -269,10 +269,13 @@ namespace IMT.Systems
         {
             EditSelectedRanges(ranges =>
             {
-                foreach (int index in SelectedParts)
+                for (int index = 0; index < Parts.Count; index++)
                 {
                     LinePart part = Parts[index];
-                    part.Look = change(index, part.Look);
+                    if (part.Line != m_SelLine) continue;
+                    // Trimmed neighbours are saved again on their present ends: painting over a crossing that moved would drop their trims.
+                    if (SelectedParts.Contains(index)) part.Look = change(index, part.Look);
+                    else if (part.Look.CutA <= 0f && part.Look.CutB <= 0f) continue;
                     MarkingParts.Set(ranges, part.Range.x, part.Range.y, part.Look);
                     Parts[index] = part;
                 }
