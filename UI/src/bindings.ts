@@ -92,7 +92,7 @@ export interface Template {
     line?: number;
     after?: number; // crosswalks: line spacing
     invert?: boolean; // Solid + dashed
-    startShift?: number; // stop lines: offset of the sidewalk end and the other one, towards the sidewalk
+    startShift?: number; // lines: sideways offset of both ends, as MarkingToolSystem.Shifts
     endShift?: number;
     isDefault?: boolean; // picking this style in the Marking tab applies the whole template
     stop?: boolean; // for stop lines (across one road end) rather than lines between roads; crosswalks are told by their style
@@ -156,8 +156,8 @@ export const applyTemplate = (t: Template) => {
     setDash(t.dash);
     setGap(t.gap);
     setInvert(!!t.invert);
-    // Other lines are placed by hand: their offsets depend on the intersection.
-    if (groupOf(t) === "stop") {
+    // Outside stop lines, a template without offsets leaves those set by hand on the line.
+    if (groupOf(t) === "stop" || t.startShift || t.endShift) {
         setStartShift(t.startShift ?? 0);
         setEndShift(t.endShift ?? 0);
     }
