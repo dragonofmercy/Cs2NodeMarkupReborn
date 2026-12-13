@@ -441,6 +441,13 @@ internal static class Program
         var stripes = new FillerMask(across, plain, baseCurve, noHoles);
         Check(Near(stripes.Distance(new float2(3f, 5f)), stripes.Distance(new float2(7f, 5f))) && stripes.Distance(new float2(5f, 3f)) * stripes.Distance(new float2(5f, 3.75f)) < 0f, "stripes at 0 degrees run along the base side");
 
+        // Inverted stripes lean the other way, the same as the opposite angle.
+        LineLook leaning = MarkingStrokes.DefaultFiller(LineStyle.FillerStripe), opposite = leaning;
+        leaning.Invert = true;
+        opposite.Angle = -45f;
+        var mirrored = new float2(3.3f, 4.1f);
+        Check(Near(new FillerMask(leaning, plain, baseCurve, noHoles).Distance(mirrored), new FillerMask(opposite, plain, baseCurve, noHoles).Distance(mirrored)), "inverted stripes lean the other way");
+
         // Concave (an L) and self-crossing (a bow tie) outlines.
         var corner = new List<float2> { new float2(0f, 0f), new float2(10f, 0f), new float2(10f, 2f), new float2(2f, 2f), new float2(2f, 10f), new float2(0f, 10f) };
         var bow = new List<float2> { new float2(0f, 0f), new float2(10f, 10f), new float2(10f, 0f), new float2(0f, 10f) };

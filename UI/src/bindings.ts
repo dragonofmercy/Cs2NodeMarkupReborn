@@ -16,7 +16,7 @@ export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: f
 export const offsetAfter$ = bindValue<number>(GROUP, "offsetAfter", 0.3); // crosswalks: space left before the lines leaving them
 export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crosswalks: side lines, space between bands of a double zebra
 export const angle$ = bindValue<number>(GROUP, "angle", 0); // fillers: of the pattern, degrees
-export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side; Shark teeth: points on the other side; Chevron: turned around
+export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side; Shark teeth: points on the other side; Stripe: leaning the other way; Chevron: turned around
 export const startShift$ = bindValue<number>(GROUP, "startShift", 0); // sideways offset of the line's ends, metres
 export const endShift$ = bindValue<number>(GROUP, "endShift", 0);
 export const startCut$ = bindValue<number>(GROUP, "startCut", 0); // length left undrawn at the line's ends, metres
@@ -135,7 +135,7 @@ export interface Template extends Partial<Record<EndOffset, number>> {
     line?: number;
     after?: number; // crosswalks: line spacing
     angle?: number; // fillers
-    invert?: boolean; // Solid + dashed, Shark teeth, Chevron
+    invert?: boolean; // Solid + dashed, Shark teeth, Stripe, Chevron
     isDefault?: boolean; // picking this style in the Marking tab applies the whole template
     stop?: boolean; // for stop lines (across one road end) rather than lines between roads; crosswalks and fillers are told by their style
 }

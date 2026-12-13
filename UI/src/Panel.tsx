@@ -233,8 +233,8 @@ const Switch = ({ value, labels, onChange }: { value: boolean; labels: [string, 
     </div>
 );
 
-/** Solid + dashed, Shark teeth and Chevron only: which side the dashed line or the points are on, which way the chevrons point. */
-const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean; onInvert: (invert: boolean) => void }) => style !== b.SOLID_DASHED && style !== b.SHARK_TEETH && style !== b.FILLER_CHEVRON ? null : (
+/** Solid + dashed, Shark teeth, Stripe and Chevron only: which side the dashed line or the points are on, which way the stripes lean or the chevrons point. */
+const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean; onInvert: (invert: boolean) => void }) => style !== b.SOLID_DASHED && style !== b.SHARK_TEETH && style !== b.FILLER_STRIPE && style !== b.FILLER_CHEVRON ? null : (
     <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 

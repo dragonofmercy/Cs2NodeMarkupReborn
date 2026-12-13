@@ -69,7 +69,8 @@ namespace IMT.Markings
             }
             else
             {
-                math.sincos(math.radians(look.Angle), out float sin, out float cos);
+                // Inverted stripes lean the other way.
+                math.sincos(math.radians(m_Style == LineStyle.FillerStripe && look.Invert ? -look.Angle : look.Angle), out float sin, out float cos);
                 m_Second = side * cos + Left(side) * sin;
                 m_First = Left(m_Second);
             }
