@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Colossal.Mathematics;
 using IMT.Markings;
 using Unity.Mathematics;
 
@@ -15,6 +16,36 @@ internal static class Program
     }
 
     private static bool Near(float a, float b) => math.abs(a - b) < 0.001f;
+
+    /// <summary>The outline 0.5 m around straight sides: its length, and every piece at that distance, outside, along its own side.</summary>
+    private static void CheckOutline(float3[] corners, string what, float length)
+    {
+        var sides = new List<Bezier4x3>();
+        for (int i = 0; i < corners.Length; i++)
+        {
+            float3 from = corners[i], to = corners[(i + 1) % corners.Length];
+            sides.Add(new Bezier4x3(from, math.lerp(from, to, 1f / 3f), math.lerp(from, to, 2f / 3f), to));
+        }
+        var polygon = new List<float2>();
+        MarkingContour.GetPolygon(sides, polygon);
+        var pieces = new List<OutlinePiece>();
+        MarkingContour.GetOutline(sides, 0.5f, pieces);
+        float total = 0f;
+        bool placed = true;
+        foreach (OutlinePiece piece in pieces)
+        {
+            total += math.distance(piece.Line.a, piece.Line.b);
+            foreach (float3 end in new[] { piece.Line.a, piece.Line.b })
+            {
+                float nearest = float.MaxValue;
+                foreach (Bezier4x3 side in sides) nearest = math.min(nearest, MathUtils.Distance(new Line2.Segment(side.a.xz, side.d.xz), end.xz, out _));
+                float own = MathUtils.Distance(new Line2.Segment(sides[piece.Side].a.xz, sides[piece.Side].d.xz), end.xz, out _);
+                placed &= math.abs(nearest - 0.5f) < 0.025f && math.abs(own - 0.5f) < 0.025f && !MarkingContour.Contains(polygon, end.xz);
+            }
+        }
+        Check(placed, "outline beside the sides: " + what);
+        Check(math.abs(total - length) < 0.15f, "outline length " + total + " for " + length + ": " + what);
+    }
 
     private static float Area(List<float3> vertices, List<int> triangles)
     {
@@ -332,6 +363,10 @@ internal static class Program
         MarkingContour.GetPolygon(curves, polygon);
         Check(math.abs(MarkingContour.Area(polygon) - 97.5f) < 0.01f, "area of the square");
         Check(MarkingContour.Contains(polygon, new float2(5f, 5f)) && !MarkingContour.Contains(polygon, new float2(-1f, 5f)), "inside and outside");
+        CheckOutline(new[] { new float3(0f, 0f, 0f), new float3(0f, 0f, 10f), new float3(10f, 0f, 10f), new float3(10f, 0f, 0f) }, "square", 40f + math.PI);
+        CheckOutline(new[] { new float3(10f, 0f, 0f), new float3(10f, 0f, 10f), new float3(0f, 0f, 10f), new float3(0f, 0f, 0f) }, "square the other way", 40f + math.PI);
+        CheckOutline(new[] { new float3(0f, 0f, 0f), new float3(0f, 0f, 10f), new float3(10f, 0f, 10f), new float3(10f, 0f, 5f), new float3(5f, 0f, 5f), new float3(5f, 0f, 0f) }, "corner turned inwards", 40f - 1f + math.PI * 1.25f);
+        CheckOutline(new[] { new float3(0f, 0f, 0f), new float3(20f, 0f, 0.5f), new float3(0f, 0f, 1f) }, "sharp tip", 41.01f + math.PI);
         Check(MarkingContour.Pick(3, -1, i => i < 2) == 1 && MarkingContour.Pick(3, 2, i => i < 2) == 1, "the topmost area under the pointer");
         Check(MarkingContour.Pick(3, 2, i => i != 1) == 0 && MarkingContour.Pick(3, 0, i => i != 1) == 2, "a click again goes one area down, then back to the top");
         Check(MarkingContour.Pick(3, 1, i => i == 1) == 1 && MarkingContour.Pick(3, 1, i => false) == -1, "an area alone stays picked, none outside");

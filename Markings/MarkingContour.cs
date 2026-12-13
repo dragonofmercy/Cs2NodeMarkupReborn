@@ -13,6 +13,13 @@ namespace IMT.Markings
         public MarkingPoint Point;
     }
 
+    /// <summary>A straight piece of the line drawn around a filler, and the side it runs along.</summary>
+    public struct OutlinePiece
+    {
+        public Line3.Segment Line;
+        public int Side;
+    }
+
     /// <summary>Pure outline of a filler: from its vertices to curves, then to a polygon (unit-checked by Tests/).</summary>
     public static class MarkingContour
     {
@@ -123,7 +130,10 @@ namespace IMT.Markings
         }
 
         /// <summary>The area inside the outline, whatever its winding.</summary>
-        public static float Area(List<float2> polygon)
+        public static float Area(List<float2> polygon) => math.abs(SignedArea(polygon));
+
+        /// <summary>Positive when the outline turns from x towards z.</summary>
+        private static float SignedArea(List<float2> polygon)
         {
             float twice = 0f;
             for (int i = 1; i < polygon.Count - 1; i++)
@@ -132,8 +142,112 @@ namespace IMT.Markings
                 float2 a = polygon[i] - polygon[0], b = polygon[i + 1] - polygon[0];
                 twice += a.x * b.y - a.y * b.x;
             }
-            return math.abs(twice) * 0.5f;
+            return twice * 0.5f;
         }
+
+        /// <summary>
+        /// The line running around the area at a distance from its sides, round at the corners. It is cut where it would come closer
+        /// to another side (corners turned inwards). Heights are those of the curves.
+        /// </summary>
+        public static void GetOutline(List<Bezier4x3> curves, float distance, List<OutlinePiece> pieces)
+        {
+            pieces.Clear();
+            s_Loop.Clear();
+            s_LoopPoints.Clear();
+            s_LoopSides.Clear();
+            for (int i = 0; i < curves.Count; i++)
+            {
+                // Short steps even on straight sides: the road under them is not flat.
+                int steps = math.clamp((int)math.ceil(math.distance(curves[i].a, curves[i].b) + math.distance(curves[i].b, curves[i].c) + math.distance(curves[i].c, curves[i].d)), 1, 64);
+                for (int k = 0; k <= steps; k++) AddLoopPoint(MathUtils.Position(curves[i], k / (float)steps), i);
+            }
+            int count = s_Loop.Count;
+            if (count > 1 && math.distance(s_Loop[0], s_Loop[count - 1]) < 0.01f) count--;
+            if (count < 3) return;
+            if (count < s_Loop.Count) s_Loop.RemoveAt(count);
+
+            float sign = SignedArea(s_Loop) < 0f ? -1f : 1f;
+            for (int i = 0; i < count; i++)
+            {
+                int next = (i + 1) % count;
+                float2 before = Outwards(s_Loop[(i + count - 1) % count], s_Loop[i], sign), normal = Outwards(s_Loop[i], s_Loop[next], sign);
+                float turn = math.atan2(before.x * normal.y - before.y * normal.x, math.dot(before, normal));
+                // In a tip that closes to nothing the turn can come out either way.
+                if (turn * sign > kOutlineTurn || math.abs(turn) > 3f)
+                {
+                    turn = math.abs(turn) * sign;
+                    int arcs = (int)math.ceil(math.abs(turn) / 0.4f);
+                    for (int k = 0; k < arcs; k++)
+                    {
+                        AddPiece(Around(i, before, turn * k / arcs, distance), Around(i, before, turn * (k + 1) / arcs, distance), s_LoopSides[(i + count - 1) % count], distance, pieces);
+                    }
+                }
+                AddPiece(Around(i, normal, 0f, distance), Around(next, normal, 0f, distance), s_LoopSides[i], distance, pieces);
+            }
+        }
+
+        /// <summary>A smaller turn, in radians, is a step along a curve and needs no round corner.</summary>
+        private const float kOutlineTurn = 0.2f;
+
+        private static void AddLoopPoint(float3 point, int side)
+        {
+            int last = s_Loop.Count - 1;
+            if (last >= 0 && math.distance(s_Loop[last], point.xz) < 0.01f)
+            {
+                // The piece that leaves this point runs along the new side.
+                s_LoopSides[last] = side;
+                return;
+            }
+            s_Loop.Add(point.xz);
+            s_LoopPoints.Add(point);
+            s_LoopSides.Add(side);
+        }
+
+        private static float2 Outwards(float2 from, float2 to, float sign)
+        {
+            float2 along = math.normalizesafe(to - from);
+            return new float2(along.y, -along.x) * sign;
+        }
+
+        private static float3 Around(int point, float2 normal, float angle, float distance)
+        {
+            math.sincos(angle, out float sin, out float cos);
+            float2 turned = new float2(normal.x * cos - normal.y * sin, normal.x * sin + normal.y * cos) * distance;
+            return s_LoopPoints[point] + new float3(turned.x, 0f, turned.y);
+        }
+
+        private static void AddPiece(float3 a, float3 b, int side, float distance, List<OutlinePiece> pieces)
+        {
+            bool clearA = IsClear(a.xz, distance), clearB = IsClear(b.xz, distance);
+            if (!clearA && !clearB) return;
+            if (clearA != clearB)
+            {
+                float3 kept = clearA ? a : b, cut = clearA ? b : a;
+                for (int i = 0; i < 8; i++)
+                {
+                    float3 middle = (kept + cut) * 0.5f;
+                    if (IsClear(middle.xz, distance)) kept = middle;
+                    else cut = middle;
+                }
+                if (clearA) b = kept;
+                else a = kept;
+            }
+            pieces.Add(new OutlinePiece { Line = new Line3.Segment(a, b), Side = side });
+        }
+
+        private static bool IsClear(float2 p, float distance)
+        {
+            for (int i = 0, j = s_Loop.Count - 1; i < s_Loop.Count; j = i++)
+            {
+                if (MathUtils.Distance(new Line2.Segment(s_Loop[j], s_Loop[i]), p, out _) < distance - 0.02f) return false;
+            }
+            return true;
+        }
+
+        // Main thread only. The area as points, with their heights and the side that leaves each.
+        private static readonly List<float2> s_Loop = new List<float2>();
+        private static readonly List<float3> s_LoopPoints = new List<float3>();
+        private static readonly List<int> s_LoopSides = new List<int>();
 
         /// <summary>Even-odd: a part the outline goes around twice is outside.</summary>
         public static bool Contains(List<float2> polygon, float2 p)

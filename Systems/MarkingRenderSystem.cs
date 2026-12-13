@@ -38,6 +38,9 @@ namespace IMT.Systems
         private const int kTilePixels = 128;
         /// <summary>Opacity of hidden parts while editing (overlay, which honours alpha).</summary>
         private const float kHiddenOpacity = 0.15f;
+        /// <summary>The border of the selection: its width, and how far its middle runs from the paint.</summary>
+        private const float kOutlineWidth = 0.25f;
+        private const float kOutlineDistance = 0.475f;
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
         // Projected overlays are draped over the ground and miss bridge decks: the tool draws at the height of the intersection
         // surface instead, like the game's own node circles (points are lifted onto it, curves through MarkingSurface.Lift).
@@ -81,6 +84,8 @@ namespace IMT.Systems
         private readonly List<LinePart> m_Parts = new List<LinePart>();
         private readonly List<Anchor> m_Anchors = new List<Anchor>();
         private readonly List<FillerShape> m_Shapes = new List<FillerShape>();
+        private readonly List<Bezier4x3> m_Sides = new List<Bezier4x3>();
+        private readonly List<OutlinePiece> m_Outline = new List<OutlinePiece>();
         private readonly List<Quad> m_Holes = new List<Quad>();
         private readonly byte[] m_Alpha = new byte[kTilePixels * kTilePixels];
         private readonly Color32[] m_Pixels = new Color32[kTilePixels * kTilePixels];
@@ -558,7 +563,7 @@ namespace IMT.Systems
         {
             if (m_Tool.HoveredNode != Entity.Null && EntityManager.HasComponent<Node>(m_Tool.HoveredNode))
             {
-                buffer.DrawCircle(s_NodeHover, default, 0.5f, kProjected, new float2(0f, 1f), EntityManager.GetComponentData<Node>(m_Tool.HoveredNode).m_Position, 12f);
+                DrawNodeCircle(buffer, m_Tool.HoveredNode);
             }
 
             List<NodePoint> points = m_Tool.Points;
@@ -575,8 +580,13 @@ namespace IMT.Systems
                 if (i != m_Tool.HoveredFiller && shape.Index != m_Tool.SelectedFiller) continue;
                 Color color = i == m_Tool.HoveredFiller ? s_PointHover : s_SelectionBorder;
                 int count = shape.Curves.Count;
-                for (int k = 0; k < count; k++)
+                // Around the area, as the border of a selected line, at the height of the road.
+                m_Sides.Clear();
+                foreach (Bezier4x3 side in shape.Curves) m_Sides.Add(surface.Lift(side));
+                MarkingContour.GetOutline(m_Sides, kOutlineDistance, m_Outline);
+                foreach (OutlinePiece piece in m_Outline)
                 {
+                    int k = piece.Side;
                     Color drawn = color;
                     if (shape.Index == m_Tool.SelectedFiller)
                     {
@@ -584,7 +594,8 @@ namespace IMT.Systems
                         if (shape.Look.Style == LineStyle.FillerChevron) drawn = k == (shape.BaseSide + 1) % count ? s_RailLeft : k == (shape.BaseSide + count - 1) % count ? s_RailRight : color;
                         else if (shape.Look.Style != LineStyle.FillerSolid && k == shape.BaseSide) drawn = s_PointStart;
                     }
-                    buffer.DrawCurve(drawn, drawn, 0f, kAbsolute, surface.Lift(shape.Curves[k]), 0.2f);
+                    var line = new Line3.Segment(surface.Snap(piece.Line.a), surface.Snap(piece.Line.b));
+                    buffer.DrawLine(drawn, drawn, 0f, kAbsolute, line, kOutlineWidth, new float2(1f, 1f));
                 }
             }
             if (!m_Tool.CrosswalkMode)
@@ -606,7 +617,7 @@ namespace IMT.Systems
                 {
                     LineLook look = m_Tool.SelectedLook;
                     Bezier4x3 band = MathUtils.Cut(parts[m_Tool.SelectedParts[0]].Axis, m_Tool.SelectionRange);
-                    buffer.DrawCurve(s_SelectionBorder, s_SelectionFill, 0.25f, kAbsolute, surface.Lift(band), DrawnWidth(look) + 1.2f, new float2(1f, 1f));
+                    buffer.DrawCurve(s_SelectionBorder, s_SelectionFill, kOutlineWidth, kAbsolute, surface.Lift(band), DrawnWidth(look) + 2f * kOutlineDistance + kOutlineWidth, new float2(1f, 1f));
                 }
                 if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, surface, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
 
@@ -641,6 +652,26 @@ namespace IMT.Systems
                 color.a *= 0.6f;
                 DrawStrokes(buffer, color, surface);
             }
+        }
+
+        /// <summary>The circle of the intersection under the pointer, tilted along the road: a flat or projected one sinks into slopes and bridges.</summary>
+        private void DrawNodeCircle(OverlayRenderSystem.Buffer buffer, Entity node)
+        {
+            const float radius = 5.75f;
+            // Handles of a quarter circle as a Bezier curve.
+            const float handle = radius * 0.5523f;
+            float3 centre = EntityManager.GetComponentData<Node>(node).m_Position;
+            MarkingPoints.GetSurface(EntityManager, node, m_Surface);
+            if (m_Surface.TryFit(centre.xz - radius, radius * 2f, out float height, out float2 slope)) centre.y = height;
+            for (int i = 0; i < 4; i++)
+            {
+                float2 from = i == 0 ? new float2(1f, 0f) : i == 1 ? new float2(0f, 1f) : i == 2 ? new float2(-1f, 0f) : new float2(0f, -1f);
+                var to = new float2(-from.y, from.x);
+                var arc = new Bezier4x3(OnPlane(from * radius), OnPlane(from * radius + to * handle), OnPlane(to * radius + from * handle), OnPlane(to * radius));
+                buffer.DrawCurve(s_NodeHover, s_NodeHover, 0f, kAbsolute, arc, 0.5f);
+            }
+
+            float3 OnPlane(float2 offset) => centre + new float3(offset.x, math.dot(offset, slope), offset.y);
         }
 
         private void DrawMarker(OverlayRenderSystem.Buffer buffer, Color color, int anchor)
