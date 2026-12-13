@@ -20,6 +20,10 @@ import crosswalkParallelSolid from "./styles/crosswalk-parallel-solid.svg";
 import crosswalkParallelDashed from "./styles/crosswalk-parallel-dashed.svg";
 import crosswalkLadder from "./styles/crosswalk-ladder.svg";
 import crosswalkChessboard from "./styles/crosswalk-chessboard.svg";
+import fillerSolid from "./styles/filler-solid.svg";
+import fillerStripe from "./styles/filler-stripe.svg";
+import fillerChevron from "./styles/filler-chevron.svg";
+import fillerGrid from "./styles/filler-grid.svg";
 import s from "./panel.module.scss";
 
 // Game modules outside the modding API, set at registration (see index.tsx); undefined when the game moved them.
@@ -185,9 +189,9 @@ const Item = ({ selected, onSelect, children }: { selected: boolean; onSelect: (
     ? <DropdownItem theme={dropdownTheme} className={s.selectItem} value={children} selected={selected} closeOnSelect={true} onChange={onSelect}>{children}</DropdownItem>
     : <Button variant="flat" className={s.selectItem} selected={selected} onSelect={onSelect}>{children}</Button>;
 
-/** The line styles, or the crosswalk styles. */
-const StyleDropdown = ({ style, crosswalk, onStyle }: { style: number; crosswalk: boolean; onStyle: (style: number) => void }) => (
-    <Dropdown theme={dropdownTheme} content={b.STYLES.map((name, index) => b.isCrosswalk(index) !== crosswalk ? null : (
+/** The styles of the same family as the current one: line, crosswalk or filler. */
+const StyleDropdown = ({ style, onStyle }: { style: number; onStyle: (style: number) => void }) => (
+    <Dropdown theme={dropdownTheme} content={b.STYLES.map((name, index) => b.groupOf({ style: index }) !== b.groupOf({ style }) ? null : (
         <Item key={index} selected={style === index} onSelect={() => onStyle(index)}>{name}</Item>
     ))}>
         <DropdownToggle className={s.select}>{b.STYLES[style] ?? ""}</DropdownToggle>
@@ -229,8 +233,8 @@ const Switch = ({ value, labels, onChange }: { value: boolean; labels: [string, 
     </div>
 );
 
-/** Solid + dashed and Shark teeth only: which side the dashed line or the points are on. */
-const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean; onInvert: (invert: boolean) => void }) => style !== b.SOLID_DASHED && style !== b.SHARK_TEETH ? null : (
+/** Solid + dashed, Shark teeth and Chevron only: which side the dashed line or the points are on, which way the chevrons point. */
+const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean; onInvert: (invert: boolean) => void }) => style !== b.SOLID_DASHED && style !== b.SHARK_TEETH && style !== b.FILLER_CHEVRON ? null : (
     <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 
@@ -248,7 +252,7 @@ const OffsetRows = ({ values, segment, onChange }: { values: Partial<Record<b.En
     );
 };
 
-const SETTERS: Record<b.Field, (value: number) => void> = { width: b.setWidth, dash: b.setDash, gap: b.setGap, offset: b.setOffset, line: b.setLineWidth, after: b.setOffsetAfter };
+const SETTERS: Record<b.Field, (value: number) => void> = { width: b.setWidth, dash: b.setDash, gap: b.setGap, offset: b.setOffset, line: b.setLineWidth, after: b.setOffsetAfter, angle: b.setAngle };
 
 /** The look shown in the Marking tab (selection, or the next line), as the bindings give it. */
 const useLook = () => ({
@@ -260,6 +264,7 @@ const useLook = () => ({
     offset: useValue(b.offset$),
     after: useValue(b.offsetAfter$),
     line: useValue(b.lineWidth$),
+    angle: useValue(b.angle$),
     invert: useValue(b.invert$),
     startShift: useValue(b.startShift$),
     endShift: useValue(b.endShift$),
@@ -277,30 +282,30 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const newLine = useValue(b.newLine$);
     const wholeLine = useValue(b.wholeLine$);
     const stop = useValue(b.stopLine$);
-    const crosswalk = b.isCrosswalk(look.style);
     const segment = !newLine && !wholeLine;
     if (!nodeSelected) return null;
-    const group: b.Group = crosswalk ? "crosswalk" : stop ? "stop" : "line";
+    const group = b.groupOf({ style: look.style, stop });
+    const line = group === "line" || group === "stop";
     const templates = b.templatesFor(presets.templates, group);
     return (
         <>
             {(partSelected || newLine) && (
                 <div className={s.section}>
                     {templates.length > 0 && <Row label="Template"><TemplatePicker key={group} templates={templates} segment={segment} /></Row>}
-                    <Row label="Style"><StyleDropdown style={look.style} crosswalk={crosswalk} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t, segment); else b.setStyle(v); }} /></Row>
+                    <Row label="Style"><StyleDropdown style={look.style} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t, segment); else b.setStyle(v); }} /></Row>
                     <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
-                    {(newLine || !crosswalk) && (
+                    {(newLine || line) && (
                         <OffsetRows values={look} segment={segment} onChange={b.setEndOffset} />
                     )}
-                    {partSelected && !crosswalk && (
+                    {partSelected && line && (
                         <Row label="Visibility">
                             <Switch value={!partHidden} labels={["Visible", "Hidden"]} onChange={(visible) => b.setPartHidden(!visible)} />
                         </Row>
                     )}
                     {newLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.createLine}>Create line</Button></Row>}
-                    {partSelected && wholeLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.deleteLine}>{crosswalk ? "Delete crosswalk" : "Delete line"}</Button></Row>}
+                    {partSelected && wholeLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.deleteLine}>{group === "crosswalk" ? "Delete crosswalk" : group === "filler" ? "Delete filler" : "Delete line"}</Button></Row>}
                 </div>
             )}
         </>
@@ -327,7 +332,8 @@ const NameList = ({ names, icons, starred, selected, onSelect, addLabel, onAdd }
 
 // Same order as b.STYLES.
 const STYLE_ICONS = [styleSolid, styleDashed, styleDoubleSolid, styleDoubleDashed, styleSolidDashed,
-    crosswalkZebra, crosswalkDoubleZebra, crosswalkSolid, crosswalkParallelSolid, crosswalkParallelDashed, crosswalkLadder, crosswalkChessboard, styleSharkTeeth];
+    crosswalkZebra, crosswalkDoubleZebra, crosswalkSolid, crosswalkParallelSolid, crosswalkParallelDashed, crosswalkLadder, crosswalkChessboard, styleSharkTeeth,
+    fillerSolid, fillerStripe, fillerChevron, fillerGrid];
 
 /**
  * A round badge with the style's lines in its colour, like the original's style icons: the SVG (across the road, upright) is a
@@ -379,11 +385,12 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
         // One default per style and group: this one takes over from any other default of its style.
         setTemplates(templates.map((x, i) => i === selected ? next : next.isDefault && x.style === next.style && b.groupOf(x) === b.groupOf(next) ? { ...x, isDefault: false } : x));
     };
-    // Changing group starts from that group's base look: line styles and crosswalk styles do not mix.
+    // Changing group starts from that group's base look: line, crosswalk and filler styles do not mix.
     const setGroup = (t: b.Template, group: b.Group) => {
         if (group === b.groupOf(t)) return;
         if (group === "crosswalk") edit({ ...b.CROSSWALK, stop: false, isDefault: false });
-        else if (b.isCrosswalk(t.style)) edit({ stop: group === "stop", style: group === "stop" ? 0 : 1, width: group === "stop" ? 0.4 : 0.2, dash: 1.5, gap: 1.5, isDefault: false });
+        else if (group === "filler") edit({ style: b.FILLER_STRIPE, ...b.FILLER_SIZES[b.FILLER_STRIPE], offset: 0, stop: false, isDefault: false });
+        else if (b.isCrosswalk(t.style) || b.isFiller(t.style)) edit({ stop: group === "stop", style: group === "stop" ? 0 : 1, width: group === "stop" ? 0.4 : 0.2, dash: 1.5, gap: 1.5, isDefault: false });
         else edit({ stop: group === "stop" });
     };
     const add = () => {
@@ -399,18 +406,18 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                 {t && (
                     <>
                         <Row label="Type">
-                            <div className={s.toggle}>
-                                {([["line", "Line"], ["stop", "Stop line"], ["crosswalk", "Crosswalk"]] as [b.Group, string][]).map(([group, label]) => (
+                            <div className={cx(s.toggle, s.toggleFill)}>
+                                {([["line", "Line"], ["stop", "Stop line"], ["crosswalk", "Crosswalk"], ["filler", "Filler"]] as [b.Group, string][]).map(([group, label]) => (
                                     <Button key={group} variant="flat" className={cx(s.toggleOption, b.groupOf(t) === group && s.toggleOptionActive)} onSelect={() => setGroup(t, group)}>{label}</Button>
                                 ))}
                             </div>
                         </Row>
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
-                        <Row label="Style"><StyleDropdown style={t.style} crosswalk={b.isCrosswalk(t.style)} onStyle={(v) => edit({ style: v, ...b.sizesFor(v, t.style, !!t.stop) })} /></Row>
+                        <Row label="Style"><StyleDropdown style={t.style} onStyle={(v) => edit({ style: v, ...b.sizesFor(v, t.style, !!t.stop) })} /></Row>
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
-                        <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? b.CROSSWALK.offset, line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
+                        <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: b.offsetOf(t), angle: b.angleOf(t), line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
-                        {b.groupOf(t) !== "crosswalk" && <OffsetRows values={t} onChange={(key, v) => edit({ [key]: v })} />}
+                        {!b.isCrosswalk(t.style) && !b.isFiller(t.style) && <OffsetRows values={t} onChange={(key, v) => edit({ [key]: v })} />}
                         <Row label="Default">
                             <Switch value={!!t.isDefault} labels={["Yes", "No"]} onChange={(isDefault) => edit({ isDefault })} />
                         </Row>
@@ -426,6 +433,7 @@ export const MarkingPanel = () => {
     const active = useValue(b.active$);
     const nodeSelected = useValue(b.nodeSelected$);
     const crosswalkMode = useValue(b.crosswalkMode$);
+    const fillerMode = useValue(b.fillerMode$);
     const newLine = useValue(b.newLine$);
     const lineCount = useValue(b.lineCount$);
     const hideGame = useValue(b.hideGame$);
@@ -438,9 +446,10 @@ export const MarkingPanel = () => {
     React.useEffect(() => {
         if (newLine) b.applyTemplate(b.newLineLook(presets.templates, stop));
     }, [newLine, stop]);
-    // New crosswalks, and their preview while Shift is held, take the default crosswalk template: the tool keeps a copy.
+    // New crosswalks (and their preview while Shift is held) and new fillers take their default template: the tool keeps a copy.
     React.useEffect(() => {
-        b.setNewCrosswalk(b.newCrosswalkLook(presets.templates));
+        b.setNewCrosswalk(b.newLook(presets.templates, b.ZEBRA, "crosswalk"));
+        b.setNewFiller(b.newLook(presets.templates, b.FILLER_STRIPE, "filler"));
     }, [raw]);
     if (!active) return null;
 
@@ -453,9 +462,11 @@ export const MarkingPanel = () => {
                 ? "Click an intersection to mark it."
                 : crosswalkMode
                     ? "Select a point to create or delete a crosswalk."
-                    : newLine
-                        ? "Set the new line up, then Create line. Right click cancels. Side offset moves the start (orange marker) then the end sideways, End trim draws the line shorter there."
-                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Right click steps back. Side offset moves the start (orange marker) then the end of a whole line sideways, End trim draws a line or a segment shorter there.";
+                    : fillerMode
+                        ? "Click the corners of the area one after the other, then the first one again to fill it. Right click removes the last corner."
+                        : newLine
+                            ? "Set the new line up, then Create line. Right click cancels. Side offset moves the start (orange marker) then the end sideways, End trim draws the line shorter there."
+                            : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Hold Alt to fill an area, click inside one to edit it. Right click steps back. Side offset moves the start (orange marker) then the end of a whole line sideways, End trim draws a line or a segment shorter there.";
     const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
     const header = (
         <div className={s.header}>

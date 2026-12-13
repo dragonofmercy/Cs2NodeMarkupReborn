@@ -32,6 +32,7 @@ namespace IMT.Systems
         private ValueBinding<float> m_Offset;
         private ValueBinding<float> m_LineWidth;
         private ValueBinding<float> m_OffsetAfter;
+        private ValueBinding<float> m_Angle;
         private ValueBinding<bool> m_Invert;
         private ValueBinding<float> m_StartShift;
         private ValueBinding<float> m_EndShift;
@@ -43,6 +44,7 @@ namespace IMT.Systems
         private ValueBinding<bool> m_WholeLine;
         private ValueBinding<bool> m_StopLine;
         private ValueBinding<bool> m_CrosswalkMode;
+        private ValueBinding<bool> m_FillerMode;
         private ValueBinding<string> m_Presets;
         private ValueBinding<int> m_ColorInput;
         private int m_ErrorCount;
@@ -64,11 +66,12 @@ namespace IMT.Systems
             AddBinding(m_Width = new ValueBinding<float>(kGroup, "width", m_Tool.NewLook.Width));
             AddBinding(m_Dash = new ValueBinding<float>(kGroup, "dash", m_Tool.NewLook.Dash));
             AddBinding(m_Gap = new ValueBinding<float>(kGroup, "gap", m_Tool.NewLook.Gap));
-            // Crosswalk settings: only a selected crosswalk has them.
+            // Crosswalk and filler settings: only a selected one has them.
             LineLook crosswalk = MarkingStrokes.DefaultCrosswalk;
             AddBinding(m_Offset = new ValueBinding<float>(kGroup, "offset", crosswalk.Offset));
             AddBinding(m_LineWidth = new ValueBinding<float>(kGroup, "lineWidth", crosswalk.LineWidth));
             AddBinding(m_OffsetAfter = new ValueBinding<float>(kGroup, "offsetAfter", crosswalk.OffsetAfter));
+            AddBinding(m_Angle = new ValueBinding<float>(kGroup, "angle", 0f));
             AddBinding(m_Invert = new ValueBinding<bool>(kGroup, "invert", false));
             AddBinding(m_StartShift = new ValueBinding<float>(kGroup, "startShift", 0f));
             AddBinding(m_EndShift = new ValueBinding<float>(kGroup, "endShift", 0f));
@@ -81,6 +84,7 @@ namespace IMT.Systems
             AddBinding(m_WholeLine = new ValueBinding<bool>(kGroup, "wholeLine", false));
             AddBinding(m_StopLine = new ValueBinding<bool>(kGroup, "stopLine", false));
             AddBinding(m_CrosswalkMode = new ValueBinding<bool>(kGroup, "crosswalkMode", false));
+            AddBinding(m_FillerMode = new ValueBinding<bool>(kGroup, "fillerMode", false));
 
             // Quick colours and style templates, shared by every save: the panel owns the JSON, this side only stores it.
             AddBinding(m_Presets = new ValueBinding<string>(kGroup, "presets", LoadPresets()));
@@ -99,7 +103,9 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setOffset", SetOffset));
             AddBinding(new TriggerBinding<double>(kGroup, "setLineWidth", SetLineWidth));
             AddBinding(new TriggerBinding<double>(kGroup, "setOffsetAfter", SetOffsetAfter));
-            AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", SetNewCrosswalk));
+            AddBinding(new TriggerBinding<double>(kGroup, "setAngle", SetAngle));
+            AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", fields => m_Tool.NewCrosswalk = ParseNewLook(fields, MarkingStrokes.DefaultCrosswalk, MarkingStrokes.IsCrosswalk)));
+            AddBinding(new TriggerBinding<string>(kGroup, "setNewFiller", fields => m_Tool.NewFiller = ParseNewLook(fields, MarkingStrokes.DefaultFiller(LineStyle.FillerStripe), MarkingStrokes.IsFiller)));
             AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => EditLook(l => { l.Invert = invert; return l; })));
             // Index in MarkingToolSystem.Offsets: the two shifts, then the two cuts.
             AddBinding(new TriggerBinding<double, double>(kGroup, "setEndOffset", (index, value) => Guard(() => m_Tool.SetOffset((int)index, index < 2 ? math.clamp((float)value, -10f, 10f) : math.clamp((float)value, 0f, 100f)))));
@@ -117,16 +123,17 @@ namespace IMT.Systems
             // ValueBinding.Update only notifies the UI when the value changed.
             m_Active.Update(m_Tool.IsActive);
             m_NodeSelected.Update(m_Tool.SelectedNode != Unity.Entities.Entity.Null);
-            m_LineCount.Update(m_Tool.LineCount);
+            m_LineCount.Update(m_Tool.LineCount + m_Tool.FillerCount);
             m_HideGame.Update(m_Tool.HidesGameMarkings);
             m_CrosswalkMode.Update(m_Tool.CrosswalkMode);
+            m_FillerMode.Update(m_Tool.FillerMode);
             m_ColorInput.Update(Mod.Setting != null ? (int)Mod.Setting.ColorInput : 0);
-            bool part = m_Tool.HasSelection;
+            bool part = PartOrFiller;
             LineLook look = part ? m_Tool.SelectedLook : m_Tool.NewLook;
             m_PartSelected.Update(part);
             m_PartHidden.Update(part && m_Tool.SelectionHasHidden);
             m_NewLine.Update(m_Tool.HasNewLine);
-            m_WholeLine.Update(m_Tool.SelectionIsWholeLine);
+            m_WholeLine.Update(m_Tool.SelectionIsWholeLine || m_Tool.HasFiller);
             m_StopLine.Update(m_Tool.IsStopLine);
             m_Style.Update((int)look.Style);
             m_Color.Update(ToHex(look.Color));
@@ -137,6 +144,7 @@ namespace IMT.Systems
             m_Offset.Update(crosswalk.Offset);
             m_LineWidth.Update(crosswalk.LineWidth);
             m_OffsetAfter.Update(crosswalk.OffsetAfter);
+            m_Angle.Update(look.Angle);
             m_Invert.Update(look.Invert);
             float4 offsets = m_Tool.Offsets;
             m_StartShift.Update(offsets.x);
@@ -155,18 +163,20 @@ namespace IMT.Systems
             }
         }
 
-        /// <summary>Applies a change to the look of every selected part, else to the next line's.</summary>
+        private bool PartOrFiller => m_Tool.HasSelection || m_Tool.HasFiller;
+
+        /// <summary>Applies a change to the look of every selected part or of the selected filler, else to the next line's.</summary>
         private void EditLook(Func<LineLook, LineLook> change)
         {
-            if (m_Tool.HasSelection) Guard(() => m_Tool.EditSelection(change));
+            if (PartOrFiller) Guard(() => m_Tool.EditSelection(change));
             else m_Tool.NewLook = change(m_Tool.NewLook);
         }
 
         private void SetStyle(double value)
         {
-            // Crosswalks come from the Shift points, not from a style: a crosswalk keeps crosswalk styles, a line line styles.
+            // Crosswalks and fillers come from the Shift and Alt points, not from a style: each family keeps its own styles.
             var style = (LineStyle)(int)value;
-            if (!Enum.IsDefined(typeof(LineStyle), style) || MarkingStrokes.IsCrosswalk(style) != m_Tool.SelectionIsCrosswalk) return;
+            if (!Enum.IsDefined(typeof(LineStyle), style) || MarkingStrokes.IsCrosswalk(style) != m_Tool.SelectionIsCrosswalk || MarkingStrokes.IsFiller(style) != m_Tool.HasFiller) return;
             bool stopLine = m_Tool.IsStopLine;
             // Picking a style paints the whole selection, hidden parts included.
             EditLook(l => { l = MarkingStrokes.WithStyle(l, style, stopLine); l.Hidden = false; return l; });
@@ -199,33 +209,37 @@ namespace IMT.Systems
             EditLook(l => { l.Gap = gap; return l; });
         }
 
-        // Crosswalk settings edit the selected crosswalk only.
+        // Crosswalk and filler settings edit the selected one only.
         private void SetOffset(double value) => Guard(() => m_Tool.EditSelection(l => { l.Offset = math.clamp((float)value, 0f, 10f); return l; }));
         private void SetOffsetAfter(double value) => Guard(() => m_Tool.EditSelection(l => { l.OffsetAfter = math.clamp((float)value, 0f, 10f); return l; }));
         private void SetLineWidth(double value) => Guard(() => m_Tool.EditSelection(l => { l.LineWidth = math.clamp((float)value, 0.05f, 10f); return l; }));
 
+        private void SetAngle(double value) => Guard(() => m_Tool.EditSelection(l => { l.Angle = ClampAngle(l.Style, (float)value); return l; }));
+
+        // Between the two arms of a chevron, else from the side the pattern is laid on.
+        private static float ClampAngle(LineStyle style, float angle) => style == LineStyle.FillerChevron ? math.clamp(angle, 30f, 150f) : math.clamp(angle, -90f, 90f);
+
         /// <summary>
-        /// The default crosswalk template as "style|#RRGGBBAA|width|dash|gap|offset|line|after" (bindings.ts setNewCrosswalk), "" for none:
-        /// new crosswalks and their preview take its look.
+        /// A default template as "style|#RRGGBBAA|width|dash|gap|offset|line|after|angle|invert" (bindings.ts newLookFields): new crosswalks
+        /// or fillers, and their preview, take its look. "" for none, or a style outside the family, gives the mod's own.
         /// </summary>
-        private void SetNewCrosswalk(string fields)
+        private static LineLook ParseNewLook(string fields, LineLook look, Func<LineStyle, bool> inFamily)
         {
-            LineLook look = MarkingStrokes.DefaultCrosswalk;
             string[] f = (fields ?? "").Split('|');
             float Number(int i, float min, float max, float fallback) =>
                 float.TryParse(f[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? math.clamp(v, min, max) : fallback;
-            if (f.Length == 8 && int.TryParse(f[0], out int style))
-            {
-                look.Style = (LineStyle)math.clamp(style, (int)LineStyle.Zebra, (int)LineStyle.ChessBoard);
-                if (ColorUtility.TryParseHtmlString(f[1], out Color color)) look.Color = color;
-                look.Width = Number(2, 0.05f, 10f, look.Width);
-                look.Dash = Number(3, 0.1f, 20f, look.Dash);
-                look.Gap = Number(4, 0.1f, 20f, look.Gap);
-                look.Offset = Number(5, 0f, 10f, look.Offset);
-                look.LineWidth = Number(6, 0.05f, 10f, look.LineWidth);
-                look.OffsetAfter = Number(7, 0f, 10f, look.OffsetAfter);
-            }
-            m_Tool.NewCrosswalk = look;
+            if (f.Length != 10 || !int.TryParse(f[0], out int style) || !Enum.IsDefined(typeof(LineStyle), (LineStyle)style) || !inFamily((LineStyle)style)) return look;
+            look.Style = (LineStyle)style;
+            if (ColorUtility.TryParseHtmlString(f[1], out Color color)) look.Color = color;
+            look.Width = Number(2, 0.05f, 10f, look.Width);
+            look.Dash = Number(3, 0.1f, 20f, look.Dash);
+            look.Gap = Number(4, 0.1f, 20f, look.Gap);
+            look.Offset = Number(5, 0f, 10f, look.Offset);
+            look.LineWidth = Number(6, 0.05f, 10f, look.LineWidth);
+            look.OffsetAfter = Number(7, 0f, 10f, look.OffsetAfter);
+            look.Angle = ClampAngle(look.Style, Number(8, -90f, 150f, look.Angle));
+            look.Invert = f[9] == "1";
+            return look;
         }
 
         private static string PresetsPath => Path.Combine(Application.persistentDataPath, "ModsSettings", "IMT", "presets.json");

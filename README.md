@@ -14,13 +14,14 @@ This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cit
 - Each end of a line can be moved sideways from its road point, to start on either side of a double line, and a line or any of its segments can be drawn shorter at each end.
 - Crosswalks across a road end: zebra, double zebra, solid, parallel solid or dashed lines, ladder, chessboard, with their depth, stripes and offset from the road. Lines starting or ending in a crosswalk stop at its border.
 - Stop lines across a road end, in the same styles. Shark teeth point at the arriving cars there.
+- Fillers: areas painted solid or with stripes, chevrons or a grid, with their width, spacing, angle and inset from the border. Their sides follow the lines and the road ends, and move with them.
 - Style, colour and sizes for each line, and for each segment of a line between two crossings, which can also be hidden.
 - Road points can be dragged along their road end, and their lines follow.
 - Quick colours and style templates, shared by every city. Line and stop line templates also hold the side offset and the trim of both ends.
 - The game's own markings of an intersection (lane lines, crosswalks, stop and yield lines of the roads reaching it) can be hidden so they do not show under yours.
 - Markings are decals, projected on the road with the game's decal shader like its own markings, under vehicles.
 
-Not there yet compared to NodeMarkup: fillers, copy/paste between intersections, markings along a road segment and slanted shark teeth.
+Not there yet compared to NodeMarkup: raised fillers (grass, pavement...), copy/paste between intersections, markings along a road segment and slanted shark teeth.
 
 ## How to use
 
@@ -30,6 +31,7 @@ Press Ctrl+L or the button at the top left to open the tool, then click an inter
 - Click two markers on an existing line to select the segments between them. A click on a segment selects it alone, a double click selects its whole line. The panel edits the selection, and "Delete line" removes the line when all of it is selected.
 - "Side offset" moves the two ends of a whole line sideways, and "End trim" draws a line or a segment shorter at each end. The first value is for the start, shown by the orange marker, the second for the other end.
 - Hold Shift to show the crosswalk points. Two points of the same road end create or delete a crosswalk. Click a crosswalk to edit it in the panel.
+- Hold Alt to fill an area: click its corners (road points and line crossings) one after the other, then the first one again. Right click removes the last corner. Click inside a filler to edit it in the panel.
 - Drag a road point to slide it along its road end. It snaps back near its lane border.
 - The Colors and Styles tabs edit the quick colours and the style templates, stored in `ModsSettings/IMT/presets.json`.
 

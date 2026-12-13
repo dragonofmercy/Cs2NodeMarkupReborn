@@ -311,6 +311,15 @@ $toggleOn: rgb(46, 102, 181);
     background-color: $toggleOn;
 }
 
+// Four options (type of a template): the whole row, each option as wide as its text needs.
+.toggleFill {
+    flex: 1;
+}
+
+.toggleFill .toggleOption {
+    flex: 1 1 auto;
+}
+
 // ---- Color input: hex + opacity, or R G B A fields (mod setting) ----------------------------
 .colorInput {
     display: flex;

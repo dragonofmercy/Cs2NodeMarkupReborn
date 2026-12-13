@@ -12,19 +12,21 @@ export const color$ = bindValue<string>(GROUP, "color", "#FFFFFFE6"); // #RRGGBB
 export const width$ = bindValue<number>(GROUP, "width", 0.15);
 export const dash$ = bindValue<number>(GROUP, "dash", 1.5);
 export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
-export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: from the road end
+export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: from the road end; fillers: inset
 export const offsetAfter$ = bindValue<number>(GROUP, "offsetAfter", 0.3); // crosswalks: space left before the lines leaving them
 export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crosswalks: side lines, space between bands of a double zebra
-export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side; Shark teeth: points on the other side
+export const angle$ = bindValue<number>(GROUP, "angle", 0); // fillers: of the pattern, degrees
+export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side; Shark teeth: points on the other side; Chevron: turned around
 export const startShift$ = bindValue<number>(GROUP, "startShift", 0); // sideways offset of the line's ends, metres
 export const endShift$ = bindValue<number>(GROUP, "endShift", 0);
 export const startCut$ = bindValue<number>(GROUP, "startCut", 0); // length left undrawn at the line's ends, metres
 export const endCut$ = bindValue<number>(GROUP, "endCut", 0);
 export const crosswalkMode$ = bindValue<boolean>(GROUP, "crosswalkMode", false);
-export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
+export const fillerMode$ = bindValue<boolean>(GROUP, "fillerMode", false);
+export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false); // a filler too
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
 export const newLine$ = bindValue<boolean>(GROUP, "newLine", false);
-export const wholeLine$ = bindValue<boolean>(GROUP, "wholeLine", false);
+export const wholeLine$ = bindValue<boolean>(GROUP, "wholeLine", false); // true for a filler
 export const stopLine$ = bindValue<boolean>(GROUP, "stopLine", false); // selection or new line across one road end
 export const colorInput$ = bindValue<number>(GROUP, "colorInput", 0); // ColorInputMode: 0 hex + opacity, 1 RGBA
 export const presets$ = bindValue<string>(GROUP, "presets", ""); // JSON of Presets, "" before the first save
@@ -41,9 +43,13 @@ export const setOffset = (value: number) => trigger(GROUP, "setOffset", value);
 export const setLineWidth = (value: number) => trigger(GROUP, "setLineWidth", value);
 export const setOffsetAfter = (value: number) => trigger(GROUP, "setOffsetAfter", value);
 export const setInvert = (invert: boolean) => trigger(GROUP, "setInvert", invert);
-/** Gives the tool the look of new crosswalks (undefined: the mod's own), parsed by MarkingUISystem.SetNewCrosswalk. */
-export const setNewCrosswalk = (t?: Template) =>
-    trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? CROSSWALK.offset, t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after].join("|") : "");
+export const setAngle = (value: number) => trigger(GROUP, "setAngle", value);
+/** A template as MarkingUISystem.ParseNewLook reads it, "" for the mod's own look. */
+const newLookFields = (t?: Template) =>
+    t ? [t.style, t.color, t.width, t.dash, t.gap, offsetOf(t), t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after, angleOf(t), t.invert ? 1 : 0].join("|") : "";
+/** Gives the tool the look of new crosswalks, or of new fillers. */
+export const setNewCrosswalk = (t?: Template) => trigger(GROUP, "setNewCrosswalk", newLookFields(t));
+export const setNewFiller = (t?: Template) => trigger(GROUP, "setNewFiller", newLookFields(t));
 /** The offsets of a line's two ends: sideways (shift) and along it (cut), as MarkingToolSystem.Offsets. */
 export type EndOffset = "startShift" | "endShift" | "startCut" | "endCut";
 /** Their index in it, step, and range as MarkingUISystem clamps it. */
@@ -59,18 +65,31 @@ export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
 export const savePresets = (json: string) => trigger(GROUP, "savePresets", json);
 
-// Same order as the LineStyle enum; crosswalks from ZEBRA to the Chessboard (Shark teeth comes after them).
+// Same order as the LineStyle enum; crosswalks from ZEBRA to the Chessboard, then Shark teeth, then the fillers.
 export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Solid + dashed",
-    "Zebra", "Double zebra", "Solid", "Parallel solid lines", "Parallel dashed lines", "Ladder", "Chessboard", "Shark teeth"];
+    "Zebra", "Double zebra", "Solid", "Parallel solid lines", "Parallel dashed lines", "Ladder", "Chessboard", "Shark teeth",
+    "Solid", "Stripe", "Chevron", "Grid"];
 export const ZEBRA = 5;
 export const SOLID_DASHED = 4;
 export const SHARK_TEETH = 12;
+export const FILLER_SOLID = 13;
+export const FILLER_STRIPE = 14;
+export const FILLER_CHEVRON = 15;
 export const isCrosswalk = (style: number) => style >= ZEBRA && style < SHARK_TEETH;
+export const isFiller = (style: number) => style >= FILLER_SOLID;
 
 /** A new crosswalk's look, as MarkingStrokes.DefaultCrosswalk. */
 export const CROSSWALK = { style: ZEBRA, width: 2, dash: 0.4, gap: 0.6, offset: 0.3, line: 0.15, after: 0.3 };
 
-export type Field = "width" | "dash" | "gap" | "offset" | "line" | "after";
+/** The sizes of each filler style, as MarkingStrokes.DefaultFiller. */
+export const FILLER_SIZES: Record<number, { width: number; gap: number; angle: number }> = {
+    13: { width: 0.5, gap: 1, angle: 45 },
+    14: { width: 0.5, gap: 1, angle: 45 },
+    15: { width: 0.5, gap: 1, angle: 90 },
+    16: { width: 0.15, gap: 0.75, angle: 45 },
+};
+
+export type Field = "width" | "dash" | "gap" | "offset" | "line" | "after" | "angle";
 
 /** The settings a style uses, with their label and wheel step, in form order. */
 export const fieldsFor = (style: number): [Field, string, number][] => {
@@ -86,18 +105,21 @@ export const fieldsFor = (style: number): [Field, string, number][] => {
         case 10: return [["width", "Depth", 0.1], sides, ["dash", "Rung width", 0.1], ["gap", "Rung space", 0.1], ...offset];
         case 11: return [["width", "Depth", 0.1], ["dash", "Square side", 0.1], ...offset];
         case 12: return [["dash", "Tooth base", 0.1], ["width", "Tooth height", 0.1], ["gap", "Space length", 0.1]];
+        case 13: return [["offset", "Inset", 0.1]];
+        case 14: case 15: case 16: return [["width", "Width", 0.05], ["gap", "Space width", 0.1], ["angle", "Angle", 5], ["offset", "Inset", 0.1]];
         default: return [["width", "Width", 0.05]];
     }
 };
 
-/** The sizes a template takes when its style changes, as MarkingStrokes.WithStyle does for lines. */
+/** The sizes a template takes when its style changes, as MarkingStrokes.WithStyle does for lines and fillers. */
 export const sizesFor = (style: number, previous: number, stop: boolean): Partial<Template> =>
-    (style === SHARK_TEETH) === (previous === SHARK_TEETH) ? {}
+    isFiller(style) && style !== previous ? FILLER_SIZES[style]
+        : (style === SHARK_TEETH) === (previous === SHARK_TEETH) ? {}
         : style === SHARK_TEETH ? { width: 0.5, dash: 0.5, gap: 0.3 }
         : { width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5 };
 
 /** The lowest value of each setting, as MarkingUISystem clamps it. */
-export const FIELD_MIN: Record<Field, number> = { width: 0.05, dash: 0.1, gap: 0.1, offset: 0, line: 0.05, after: 0 };
+export const FIELD_MIN: Record<Field, number> = { width: 0.05, dash: 0.1, gap: 0.1, offset: 0, line: 0.05, after: 0, angle: -90 };
 
 export interface Template extends Partial<Record<EndOffset, number>> {
     name: string;
@@ -106,17 +128,22 @@ export interface Template extends Partial<Record<EndOffset, number>> {
     width: number;
     dash: number;
     gap: number;
-    offset?: number; // crosswalks; templates saved before crosswalk styles have none
+    offset?: number; // crosswalks, fillers (inset); templates saved before crosswalk styles have none
     line?: number;
     after?: number; // crosswalks: line spacing
-    invert?: boolean; // Solid + dashed, Shark teeth
+    angle?: number; // fillers
+    invert?: boolean; // Solid + dashed, Shark teeth, Chevron
     isDefault?: boolean; // picking this style in the Marking tab applies the whole template
-    stop?: boolean; // for stop lines (across one road end) rather than lines between roads; crosswalks are told by their style
+    stop?: boolean; // for stop lines (across one road end) rather than lines between roads; crosswalks and fillers are told by their style
 }
 
-export type Group = "line" | "stop" | "crosswalk";
+/** A template's offset and angle, or the mod's own when it has none. */
+export const offsetOf = (t: Template) => t.offset ?? (isFiller(t.style) ? 0 : CROSSWALK.offset);
+export const angleOf = (t: Template) => t.angle ?? FILLER_SIZES[t.style]?.angle ?? 0;
 
-export const groupOf = (t: Template): Group => isCrosswalk(t.style) ? "crosswalk" : t.stop ? "stop" : "line";
+export type Group = "line" | "stop" | "crosswalk" | "filler";
+
+export const groupOf = (t: Pick<Template, "style" | "stop">): Group => isCrosswalk(t.style) ? "crosswalk" : isFiller(t.style) ? "filler" : t.stop ? "stop" : "line";
 
 /** The templates of one group. */
 export const templatesFor = (templates: Template[], group: Group) => templates.filter((t) => groupOf(t) === group);
@@ -124,21 +151,16 @@ export const templatesFor = (templates: Template[], group: Group) => templates.f
 /** The template marked as the default of a style in a group, if any. */
 export const defaultTemplate = (templates: Template[], style: number, group: Group) => templates.find((t) => t.isDefault && t.style === style && groupOf(t) === group);
 
-/**
- * The look a new line starts with, as in the original: Dashed (Solid for a stop line) from its default template;
- * else the first default template of its group; else white, 0.20 wide (0.40 for a stop line).
- */
+/** The default template a new marking takes: the one of its base style, else the first of its group; none keeps the mod's own look. */
+export const newLook = (templates: Template[], base: number, group: Group) =>
+    defaultTemplate(templates, base, group) ?? templates.find((t) => t.isDefault && groupOf(t) === group);
+
+/** The look a new line starts with, as in the original: from Dashed (Solid for a stop line); else white, 0.20 wide (0.40 for a stop line). */
 export const newLineLook = (templates: Template[], stop: boolean): Template => {
     const base = stop ? 0 : 1;
-    const group = stop ? "stop" : "line";
-    return defaultTemplate(templates, base, group)
-        ?? templates.find((t) => t.isDefault && groupOf(t) === group)
+    return newLook(templates, base, stop ? "stop" : "line")
         ?? { name: "", style: base, color: "#FFFFFFE6", width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5, stop };
 };
-
-/** The look a new crosswalk takes, as for lines: the Zebra default template, else the first crosswalk default; none keeps the mod's own. */
-export const newCrosswalkLook = (templates: Template[]) =>
-    defaultTemplate(templates, ZEBRA, "crosswalk") ?? templates.find((t) => t.isDefault && groupOf(t) === "crosswalk");
 
 export interface NamedColor {
     name: string;
@@ -180,4 +202,8 @@ export const applyTemplate = (t: Template, segment = false) => {
     if (isCrosswalk(t.style) && t.offset !== undefined) setOffset(t.offset);
     if (isCrosswalk(t.style) && t.line !== undefined) setLineWidth(t.line);
     if (isCrosswalk(t.style) && t.after !== undefined) setOffsetAfter(t.after);
+    if (isFiller(t.style)) {
+        setOffset(offsetOf(t));
+        setAngle(angleOf(t));
+    }
 };
