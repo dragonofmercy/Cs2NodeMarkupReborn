@@ -12,7 +12,8 @@ namespace IMT.Markings
     public struct MarkingLine : IBufferElementData, ISerializable
     {
         // 2: m_Offset and m_LineWidth (crosswalk styles). 3: m_Invert. 4: m_OffsetAfter. 5: m_ShiftA and m_ShiftB (sideways shift of each end).
-        private const byte kVersion = 5;
+        // 6: m_CutA and m_CutB (length left undrawn at each end).
+        private const byte kVersion = 6;
 
         public Entity m_EdgeA;
         public Entity m_EdgeB;
@@ -30,6 +31,9 @@ namespace IMT.Markings
         // Placement, not look: the sideways shift of each end from its road point, in metres.
         public float m_ShiftA;
         public float m_ShiftB;
+        // Placement too: the length left undrawn from each end, in metres. The line keeps its curve and its points.
+        public float m_CutA;
+        public float m_CutB;
 
         public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = false, Offset = m_Offset, LineWidth = m_LineWidth, Invert = m_Invert, OffsetAfter = m_OffsetAfter };
 
@@ -71,6 +75,8 @@ namespace IMT.Markings
             writer.Write(m_OffsetAfter);
             writer.Write(m_ShiftA);
             writer.Write(m_ShiftB);
+            writer.Write(m_CutA);
+            writer.Write(m_CutB);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
@@ -105,6 +111,12 @@ namespace IMT.Markings
                 reader.Read(out m_ShiftB);
             }
             else m_ShiftA = m_ShiftB = 0f;
+            if (version >= 6)
+            {
+                reader.Read(out m_CutA);
+                reader.Read(out m_CutB);
+            }
+            else m_CutA = m_CutB = 0f;
         }
     }
 }

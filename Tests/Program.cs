@@ -238,6 +238,12 @@ internal static class Program
         MarkingParts.AddCrossings(MarkingStrokes.GetCurve(MarkingStrokes.Shift(a, -0.15f), leftTarget, false), MarkingStrokes.GetCurve(MarkingStrokes.Shift(a, 0.15f), rightTarget, false), shiftCrossings);
         Check(shiftCrossings.Count == 0, "lines shifted apart do not cross");
 
+        // Cut: metres left out at each end of a 20 m line; nothing is left when the cuts meet or outgrow the line.
+        var twenty = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 20f));
+        float2 whole = MarkingParts.Cut(twenty, 0f, 0f), cut = MarkingParts.Cut(twenty, 5f, 2f), over = MarkingParts.Cut(twenty, 50f, 0f), crossed = MarkingParts.Cut(twenty, 12f, 12f);
+        Check(whole.x == 0f && whole.y == 1f && Near(cut.x, 0.25f) && Near(cut.y, 0.9f), "cut: metres left out at each end");
+        Check(over.x >= over.y && crossed.x >= crossed.y, "cut: nothing left of a line cut whole");
+
         // A shifted end belongs to its road point whatever the distance, once per line.
         var ends = new List<Anchor>();
         MarkingAnchors.AddPoint(ends, new float3(0f, 0f, 0f));

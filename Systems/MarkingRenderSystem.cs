@@ -284,7 +284,7 @@ namespace IMT.Systems
                     hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
                     hash = hash * 31 + math.hash(new float3(line.m_Width, line.m_Dash, line.m_Gap));
                     hash = hash * 31 + math.hash(new float4(line.m_Offset, line.m_LineWidth, line.m_Invert ? 1f : 0f, line.m_OffsetAfter));
-                    hash = hash * 31 + math.hash(new float2(line.m_ShiftA, line.m_ShiftB));
+                    hash = hash * 31 + math.hash(new float4(line.m_ShiftA, line.m_ShiftB, line.m_CutA, line.m_CutB));
                 }
                 for (int i = 0; hasSegments && i < segments.Length; i++)
                 {
@@ -458,8 +458,11 @@ namespace IMT.Systems
         {
             m_Strokes.Clear();
             var look = new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap, Invert = m_Tool.Invert };
-            float2 shifts = m_Tool.EndShifts;
-            MarkingStrokes.GetStrokes(look, MarkingStrokes.Shift(a.Point, shifts.x), MarkingStrokes.Shift(b.Point, shifts.y), a.Edge == b.Edge, m_Strokes);
+            float4 offsets = m_Tool.EndOffsets;
+            Bezier4x3 axis = MarkingStrokes.GetCurve(MarkingStrokes.Shift(a.Point, offsets.x), MarkingStrokes.Shift(b.Point, offsets.y), a.Edge == b.Edge);
+            float2 range = MarkingParts.Cut(axis, offsets.z, offsets.w);
+            if (range.y - range.x <= 1e-4f) return;
+            MarkingStrokes.GetPartStrokes(look, axis, range, m_Strokes);
             Color color = m_Tool.Color;
             color.a *= 0.6f;
             DrawStrokes(buffer, color, m_Tool.Surface);

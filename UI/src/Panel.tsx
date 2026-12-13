@@ -233,13 +233,14 @@ const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean
     <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 
-/** Sideways offsets of a line's two ends. */
-const ShiftRows = ({ start, end, onStart, onEnd }: { start: number; end: number; onStart: (value: number) => void; onEnd: (value: number) => void }) => {
-    const clamp = (value: number) => Math.max(-10, Math.min(10, value));
+/** Offsets of a line's two ends, start then end: across the line, then along it (the line is drawn shorter, its points stay). */
+const OffsetRows = ({ values, onChange }: { values: Partial<Record<b.EndOffset, number>>; onChange: (end: b.EndOffset, value: number) => void }) => {
+    const stepper = (end: b.EndOffset, step: number, min: number, max: number) =>
+        <Stepper value={values[end] ?? 0} step={step} onChange={(v) => onChange(end, Math.max(min, Math.min(max, v)))} />;
     return (
         <>
-            <Row label="Start offset"><Stepper value={start} step={0.05} onChange={(v) => onStart(clamp(v))} /></Row>
-            <Row label="End offset"><Stepper value={end} step={0.05} onChange={(v) => onEnd(clamp(v))} /></Row>
+            <Row label="Vertical offset">{stepper("startShift", 0.05, -10, 10)}<div className={s.gap} />{stepper("endShift", 0.05, -10, 10)}</Row>
+            <Row label="Horizontal offset">{stepper("startCut", 0.25, 0, 100)}<div className={s.gap} />{stepper("endCut", 0.25, 0, 100)}</Row>
         </>
     );
 };
@@ -259,6 +260,8 @@ const useLook = () => ({
     invert: useValue(b.invert$),
     startShift: useValue(b.startShift$),
     endShift: useValue(b.endShift$),
+    startCut: useValue(b.startCut$),
+    endCut: useValue(b.endCut$),
 });
 
 type Tab = "marking" | "colors" | "styles";
@@ -285,7 +288,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
                     {(newLine || (partSelected && wholeLine && !crosswalk)) && (
-                        <ShiftRows start={look.startShift} end={look.endShift} onStart={b.setStartShift} onEnd={b.setEndShift} />
+                        <OffsetRows values={look} onChange={(end, v) => b.END_OFFSETS[end](v)} />
                     )}
                     {partSelected && !crosswalk && (
                         <Row label="Visibility">
@@ -403,7 +406,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
                         <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? b.CROSSWALK.offset, line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
-                        {b.groupOf(t) !== "crosswalk" && <ShiftRows start={t.startShift ?? 0} end={t.endShift ?? 0} onStart={(startShift) => edit({ startShift })} onEnd={(endShift) => edit({ endShift })} />}
+                        {b.groupOf(t) !== "crosswalk" && <OffsetRows values={t} onChange={(end, v) => edit({ [end]: v })} />}
                         <Row label="Default">
                             <Switch value={!!t.isDefault} labels={["Yes", "No"]} onChange={(isDefault) => edit({ isDefault })} />
                         </Row>
@@ -441,14 +444,14 @@ export const MarkingPanel = () => {
     const hint = tab === "colors"
         ? "The quick colors of the Marking tab. Add color starts from white. Saved for every city."
         : tab === "styles"
-            ? "Saved styles are applied from the Template list of the Marking tab. Add style starts from the current look. A default style is applied whole when its style is picked in the Marking tab. Offsets go to the right seen from the road, from the first point picked; for a stop line, towards the sidewalk, from the sidewalk side. Saved for every city."
+            ? "Saved styles are applied from the Template list of the Marking tab. Add style starts from the current look. A default style is applied whole when its style is picked in the Marking tab. Offsets are for the start then the end: the start is the first point picked, or the sidewalk side of a stop line. Vertical goes to the right seen from the road (towards the sidewalk for a stop line), horizontal draws the line shorter. Saved for every city."
             : !nodeSelected
                 ? "Click an intersection to mark it."
                 : crosswalkMode
                     ? "Select a point to create or delete a crosswalk."
                     : newLine
-                        ? "Set the new line up, then Create line. Right click cancels. Offsets move an end sideways: the orange marker is the start."
-                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Right click steps back. Offsets move an end sideways: the orange marker is the start.";
+                        ? "Set the new line up, then Create line. Right click cancels. Offsets are for the start (orange marker) then the end: vertical moves it sideways, horizontal draws the line shorter."
+                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Right click steps back. Offsets are for the start (orange marker) then the end: vertical moves it sideways, horizontal draws the line shorter.";
     const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
     const header = (
         <div className={s.header}>

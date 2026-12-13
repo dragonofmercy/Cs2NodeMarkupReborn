@@ -18,6 +18,8 @@ export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crossw
 export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side
 export const startShift$ = bindValue<number>(GROUP, "startShift", 0); // sideways offset of the line's ends, metres
 export const endShift$ = bindValue<number>(GROUP, "endShift", 0);
+export const startCut$ = bindValue<number>(GROUP, "startCut", 0); // length left undrawn at the line's ends, metres
+export const endCut$ = bindValue<number>(GROUP, "endCut", 0);
 export const crosswalkMode$ = bindValue<boolean>(GROUP, "crosswalkMode", false);
 export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false);
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
@@ -42,8 +44,14 @@ export const setInvert = (invert: boolean) => trigger(GROUP, "setInvert", invert
 /** Gives the tool the look of new crosswalks (undefined: the mod's own), parsed by MarkingUISystem.SetNewCrosswalk. */
 export const setNewCrosswalk = (t?: Template) =>
     trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? CROSSWALK.offset, t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after].join("|") : "");
-export const setStartShift = (value: number) => trigger(GROUP, "setStartShift", value);
-export const setEndShift = (value: number) => trigger(GROUP, "setEndShift", value);
+/** The offsets of a line's two ends: sideways (shift) and along it (cut), as MarkingToolSystem.Offsets. */
+export type EndOffset = "startShift" | "endShift" | "startCut" | "endCut";
+export const END_OFFSETS: Record<EndOffset, (value: number) => void> = {
+    startShift: (value) => trigger(GROUP, "setStartShift", value),
+    endShift: (value) => trigger(GROUP, "setEndShift", value),
+    startCut: (value) => trigger(GROUP, "setStartCut", value),
+    endCut: (value) => trigger(GROUP, "setEndCut", value),
+};
 export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
@@ -81,7 +89,7 @@ export const fieldsFor = (style: number): [Field, string, number][] => {
 /** The lowest value of each setting, as MarkingUISystem clamps it. */
 export const FIELD_MIN: Record<Field, number> = { width: 0.05, dash: 0.1, gap: 0.1, offset: 0, line: 0.05, after: 0 };
 
-export interface Template {
+export interface Template extends Partial<Record<EndOffset, number>> {
     name: string;
     style: number;
     color: string; // #RRGGBBAA
@@ -92,8 +100,6 @@ export interface Template {
     line?: number;
     after?: number; // crosswalks: line spacing
     invert?: boolean; // Solid + dashed
-    startShift?: number; // lines: sideways offset of both ends, as MarkingToolSystem.Shifts
-    endShift?: number;
     isDefault?: boolean; // picking this style in the Marking tab applies the whole template
     stop?: boolean; // for stop lines (across one road end) rather than lines between roads; crosswalks are told by their style
 }
@@ -157,10 +163,8 @@ export const applyTemplate = (t: Template) => {
     setGap(t.gap);
     setInvert(!!t.invert);
     // Outside stop lines, a template without offsets leaves those set by hand on the line.
-    if (groupOf(t) === "stop" || t.startShift || t.endShift) {
-        setStartShift(t.startShift ?? 0);
-        setEndShift(t.endShift ?? 0);
-    }
+    const ends = Object.keys(END_OFFSETS) as EndOffset[];
+    if (groupOf(t) === "stop" || ends.some((end) => t[end])) ends.forEach((end) => END_OFFSETS[end](t[end] ?? 0));
     // Line templates may carry these too: they would only split a line's segments for nothing.
     if (isCrosswalk(t.style) && t.offset !== undefined) setOffset(t.offset);
     if (isCrosswalk(t.style) && t.line !== undefined) setLineWidth(t.line);

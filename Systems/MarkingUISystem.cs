@@ -35,6 +35,8 @@ namespace IMT.Systems
         private ValueBinding<bool> m_Invert;
         private ValueBinding<float> m_StartShift;
         private ValueBinding<float> m_EndShift;
+        private ValueBinding<float> m_StartCut;
+        private ValueBinding<float> m_EndCut;
         private ValueBinding<bool> m_PartSelected;
         private ValueBinding<bool> m_PartHidden;
         private ValueBinding<bool> m_NewLine;
@@ -70,6 +72,8 @@ namespace IMT.Systems
             AddBinding(m_Invert = new ValueBinding<bool>(kGroup, "invert", false));
             AddBinding(m_StartShift = new ValueBinding<float>(kGroup, "startShift", 0f));
             AddBinding(m_EndShift = new ValueBinding<float>(kGroup, "endShift", 0f));
+            AddBinding(m_StartCut = new ValueBinding<float>(kGroup, "startCut", 0f));
+            AddBinding(m_EndCut = new ValueBinding<float>(kGroup, "endCut", 0f));
 
             AddBinding(m_PartSelected = new ValueBinding<bool>(kGroup, "partSelected", false));
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
@@ -97,8 +101,10 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setOffsetAfter", SetOffsetAfter));
             AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", SetNewCrosswalk));
             AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => { if (!EditPart(l => { l.Invert = invert; return l; })) m_Tool.Invert = invert; }));
-            AddBinding(new TriggerBinding<double>(kGroup, "setStartShift", value => Guard(() => m_Tool.SetShift(false, math.clamp((float)value, -10f, 10f)))));
-            AddBinding(new TriggerBinding<double>(kGroup, "setEndShift", value => Guard(() => m_Tool.SetShift(true, math.clamp((float)value, -10f, 10f)))));
+            AddBinding(new TriggerBinding<double>(kGroup, "setStartShift", value => Guard(() => m_Tool.SetOffset(0, math.clamp((float)value, -10f, 10f)))));
+            AddBinding(new TriggerBinding<double>(kGroup, "setEndShift", value => Guard(() => m_Tool.SetOffset(1, math.clamp((float)value, -10f, 10f)))));
+            AddBinding(new TriggerBinding<double>(kGroup, "setStartCut", value => Guard(() => m_Tool.SetOffset(2, math.clamp((float)value, 0f, 100f)))));
+            AddBinding(new TriggerBinding<double>(kGroup, "setEndCut", value => Guard(() => m_Tool.SetOffset(3, math.clamp((float)value, 0f, 100f)))));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
             AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine(m_Tool.Style))));
             AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => Guard(() => m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }))));
@@ -134,9 +140,11 @@ namespace IMT.Systems
             m_LineWidth.Update(crosswalk.LineWidth);
             m_OffsetAfter.Update(crosswalk.OffsetAfter);
             m_Invert.Update(part ? look.Invert : m_Tool.Invert);
-            float2 shifts = m_Tool.Shifts;
-            m_StartShift.Update(shifts.x);
-            m_EndShift.Update(shifts.y);
+            float4 offsets = m_Tool.Offsets;
+            m_StartShift.Update(offsets.x);
+            m_EndShift.Update(offsets.y);
+            m_StartCut.Update(offsets.z);
+            m_EndCut.Update(offsets.w);
         }
 
         // UI triggers run outside the tool's try/catch: log a few errors, never throw into the UI.

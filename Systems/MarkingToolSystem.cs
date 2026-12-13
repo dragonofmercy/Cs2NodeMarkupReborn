@@ -98,54 +98,63 @@ namespace IMT.Systems
         public bool SelectionIsCrosswalk => HasSelection && Parts[m_SelLookPart].Crosswalk;
 
         /// <summary>
-        /// The ends of the pending or selected whole line can be shifted sideways (not a crosswalk). LineCount: the panel also asks
+        /// The ends of the pending or selected whole line can be shifted sideways and cut (not a crosswalk). LineCount: the panel also asks
         /// while a city loads, when the node of the last selection is already destroyed.
         /// </summary>
         public bool CanShift => HasNewLine || (SelectionIsWholeLine && !SelectionIsCrosswalk && m_SelLine < LineCount);
-        /// <summary>Sideways shift of the A (x) and B (y) ends of the selected line, else of the pending line.</summary>
-        public float2 EndShifts
+        /// <summary>Sideways shifts (x: A end, y: B end) and cuts (z: A, w: B) of the selected line, else of the pending line.</summary>
+        public float4 EndOffsets
         {
             get
             {
-                if (!CanShift) return float2.zero;
-                if (!HasSelection) return m_NewShifts;
+                if (!CanShift) return float4.zero;
+                if (!HasSelection) return m_NewOffsets;
                 MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
-                return new float2(line.m_ShiftA, line.m_ShiftB);
+                return new float4(line.m_ShiftA, line.m_ShiftB, line.m_CutA, line.m_CutB);
             }
             private set
             {
                 if (!CanShift) return;
                 if (!HasSelection)
                 {
-                    m_NewShifts = value;
+                    m_NewOffsets = value;
                     return;
                 }
                 DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
                 MarkingLine line = lines[m_SelLine];
-                line.m_ShiftA = value.x;
-                line.m_ShiftB = value.y;
+                SetOffsets(ref line, value);
                 lines[m_SelLine] = line;
             }
         }
 
-        /// <summary>The same as the panel shows them: start (x) and end (y), positive towards the sidewalk for a stop line.</summary>
-        public float2 Shifts
+        private static void SetOffsets(ref MarkingLine line, float4 offsets)
+        {
+            line.m_ShiftA = offsets.x;
+            line.m_ShiftB = offsets.y;
+            line.m_CutA = offsets.z;
+            line.m_CutB = offsets.w;
+        }
+
+        /// <summary>The same as the panel shows them: shifts of the start (x) and end (y), positive towards the sidewalk for a stop line, then their cuts (z, w).</summary>
+        public float4 Offsets
         {
             get
             {
                 GetStart(out _, out bool startIsB, out float sign);
-                float2 shifts = EndShifts;
-                return (startIsB ? shifts.yx : shifts) * sign;
+                float4 offsets = EndOffsets;
+                if (startIsB) offsets = offsets.yxwz;
+                offsets.xy *= sign;
+                return offsets;
             }
         }
 
-        public void SetShift(bool end, float value)
+        /// <param name="index">Component of <see cref="Offsets"/> to set.</param>
+        public void SetOffset(int index, float value)
         {
             GetStart(out _, out bool startIsB, out float sign);
-            float2 shifts = EndShifts;
-            if (end != startIsB) shifts.y = value * sign;
-            else shifts.x = value * sign;
-            EndShifts = shifts;
+            float4 offsets = EndOffsets;
+            offsets[startIsB ? index ^ 1 : index] = index < 2 ? value * sign : value;
+            EndOffsets = offsets;
         }
 
         /// <summary>
@@ -185,8 +194,8 @@ namespace IMT.Systems
         private bool m_SelCrosswalk;
         private float2 m_SelRange;
         private int m_SelLine = -1;
-        // Shifts of the pending new line, taken by ToggleLine.
-        private float2 m_NewShifts;
+        // EndOffsets of the pending new line, taken by ToggleLine.
+        private float4 m_NewOffsets;
         private int m_SelLookPart = -1;
         private int m_LastClickLine = -1;
         private float m_LastClickTime;
@@ -573,7 +582,7 @@ namespace IMT.Systems
                         ClearSelection();
                         NewLineA = FirstAnchor;
                         NewLineB = HoveredAnchor;
-                        m_NewShifts = float2.zero;
+                        m_NewOffsets = float4.zero;
                         FirstAnchor = -1;
                     }
                     else FirstAnchor = HoveredAnchor;
@@ -680,11 +689,7 @@ namespace IMT.Systems
 
             var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index, m_Style = Style, m_Color = Color, m_Width = Width, m_Dash = Dash, m_Gap = Gap, m_Invert = Invert };
             if (crosswalk) line.SetLook(NewCrosswalk);
-            else
-            {
-                line.m_ShiftA = m_NewShifts.x;
-                line.m_ShiftB = m_NewShifts.y;
-            }
+            else SetOffsets(ref line, m_NewOffsets);
             lines.Add(line);
             return true;
         }

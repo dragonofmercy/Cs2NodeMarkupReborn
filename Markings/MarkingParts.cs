@@ -75,6 +75,15 @@ namespace IMT.Markings
             return outside;
         }
 
+        /// <summary>The drawn range of a line whose first start and last end metres are left out; x >= y when nothing is left.</summary>
+        public static float2 Cut(Bezier4x3 axis, float start, float end)
+        {
+            Bounds1 head = new Bounds1(0f, 1f), tail = new Bounds1(0f, 1f);
+            MathUtils.ClampLength(axis, ref head, start);
+            MathUtils.ClampLengthInverse(axis, ref tail, end);
+            return new float2(head.max, tail.min);
+        }
+
         private static bool Inside(Bezier4x3 axis, float t, List<Quad> crosswalks)
         {
             float2 p = MathUtils.Position(axis, t).xz;

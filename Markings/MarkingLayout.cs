@@ -14,7 +14,7 @@ namespace IMT.Markings
         public bool Selectable;
         /// <summary>A whole crosswalk: Axis is its middle line, it has no crossings and no segments.</summary>
         public bool Crosswalk;
-        /// <summary>Drawn part of the line's axis: lines stop at the crosswalks they start or end in (the whole axis still selects).</summary>
+        /// <summary>Drawn part of the line's axis: lines stop at the crosswalks they start or end in and at their own cuts (the whole axis still selects).</summary>
         public float2 Trim;
         public MarkingPoint A;
         public MarkingPoint B;
@@ -98,13 +98,13 @@ namespace IMT.Markings
                     if (j != i && ok[j] && !crosswalk[j]) MarkingParts.AddCrossings(axes[i], axes[j], crossings);
                 }
                 MarkingParts.GetParts(crossings, spans);
-                float2 trim = new float2(0f, 1f);
+                float2 trim = MarkingParts.Cut(axes[i], line.m_CutA, line.m_CutB);
                 // Stop lines run along their road end: no crosswalk cuts them.
                 if (line.m_EdgeA != line.m_EdgeB && s_Walks.Count > 0)
                 {
                     GetCrosswalks(line.m_EdgeA, s_QuadsA);
                     GetCrosswalks(line.m_EdgeB, s_QuadsB);
-                    trim = new float2(MarkingParts.Trim(axes[i], s_QuadsA, false), MarkingParts.Trim(axes[i], s_QuadsB, true));
+                    trim = new float2(math.max(trim.x, MarkingParts.Trim(axes[i], s_QuadsA, false)), math.min(trim.y, MarkingParts.Trim(axes[i], s_QuadsB, true)));
                 }
                 ranges.Clear();
                 for (int s = 0; hasSegments && s < segments.Length; s++)
