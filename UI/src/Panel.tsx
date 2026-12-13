@@ -239,8 +239,8 @@ const OffsetRows = ({ values, onChange }: { values: Partial<Record<b.EndOffset, 
         <Stepper value={values[end] ?? 0} step={step} onChange={(v) => onChange(end, Math.max(min, Math.min(max, v)))} />;
     return (
         <>
-            <Row label="Vertical offset">{stepper("startShift", 0.05, -10, 10)}<div className={s.gap} />{stepper("endShift", 0.05, -10, 10)}</Row>
-            <Row label="Horizontal offset">{stepper("startCut", 0.25, 0, 100)}<div className={s.gap} />{stepper("endCut", 0.25, 0, 100)}</Row>
+            <Row label="Side offset">{stepper("startShift", 0.05, -10, 10)}<div className={s.gap} />{stepper("endShift", 0.05, -10, 10)}</Row>
+            <Row label="End trim">{stepper("startCut", 0.25, 0, 100)}<div className={s.gap} />{stepper("endCut", 0.25, 0, 100)}</Row>
         </>
     );
 };
@@ -444,14 +444,14 @@ export const MarkingPanel = () => {
     const hint = tab === "colors"
         ? "The quick colors of the Marking tab. Add color starts from white. Saved for every city."
         : tab === "styles"
-            ? "Saved styles are applied from the Template list of the Marking tab. Add style starts from the current look. A default style is applied whole when its style is picked in the Marking tab. Offsets are for the start then the end: the start is the first point picked, or the sidewalk side of a stop line. Vertical goes to the right seen from the road (towards the sidewalk for a stop line), horizontal draws the line shorter. Saved for every city."
+            ? "Saved styles are applied from the Template list of the Marking tab. Add style starts from the current look. A default style is applied whole when its style is picked in the Marking tab. Side offset and End trim are for the start then the end: the start is the first point picked, or the sidewalk side of a stop line. Side offset goes to the right seen from the road (towards the sidewalk for a stop line), End trim draws the line shorter. Saved for every city."
             : !nodeSelected
                 ? "Click an intersection to mark it."
                 : crosswalkMode
                     ? "Select a point to create or delete a crosswalk."
                     : newLine
-                        ? "Set the new line up, then Create line. Right click cancels. Offsets are for the start (orange marker) then the end: vertical moves it sideways, horizontal draws the line shorter."
-                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Right click steps back. Offsets are for the start (orange marker) then the end: vertical moves it sideways, horizontal draws the line shorter.";
+                        ? "Set the new line up, then Create line. Right click cancels. Side offset moves the start (orange marker) then the end sideways, End trim draws the line shorter there."
+                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Right click steps back. Side offset moves the start (orange marker) then the end sideways, End trim draws the line shorter there.";
     const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
     const header = (
         <div className={s.header}>
