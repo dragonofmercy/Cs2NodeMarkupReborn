@@ -67,12 +67,53 @@ namespace IMT.Markings
             return false;
         }
 
-        public static int Find(List<Anchor> anchors, float2 position, float radius)
+        private static bool TryGetHit(Anchor anchor, int line, out float t)
+        {
+            t = 0f;
+            foreach (var hit in anchor.Hits)
+            {
+                if (hit.Line != line) continue;
+                t = hit.T;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The two lines that name a crossing between its neighbours on an outline: those of its two sides, or any other line
+        /// through it when the outline goes straight on (the same one twice when there is none). t is its place on lineA.
+        /// </summary>
+        public static bool TryGetCrossing(Anchor previous, Anchor crossing, Anchor next, out int lineA, out int lineB, out float t)
+        {
+            lineB = -1;
+            t = 0f;
+            if (!TryGetRange(previous, crossing, out lineA, out _) || !TryGetRange(crossing, next, out lineB, out _)) return false;
+            for (int i = 0; lineB == lineA && i < crossing.Hits.Count; i++) lineB = crossing.Hits[i].Line;
+            return TryGetHit(crossing, lineA, out t);
+        }
+
+        /// <summary>The anchor from index first on that both lines go through, the nearest to t on lineA; -1 if none.</summary>
+        public static int FindCrossing(List<Anchor> anchors, int first, int lineA, int lineB, float t)
+        {
+            int best = -1;
+            float bestDistance = float.MaxValue;
+            for (int i = first; i < anchors.Count; i++)
+            {
+                if (!TryGetHit(anchors[i], lineA, out float at) || !TryGetHit(anchors[i], lineB, out _) || math.abs(at - t) >= bestDistance) continue;
+                bestDistance = math.abs(at - t);
+                best = i;
+            }
+            return best;
+        }
+
+        /// <param name="among">The only indices to look at, all when null.</param>
+        public static int Find(List<Anchor> anchors, float2 position, float radius, List<int> among = null)
         {
             int best = -1;
             float bestDistance = radius;
             for (int i = 0; i < anchors.Count; i++)
             {
+                if (among != null && !among.Contains(i)) continue;
                 float d = math.distance(anchors[i].Position.xz, position);
                 if (d <= bestDistance) { bestDistance = d; best = i; }
             }

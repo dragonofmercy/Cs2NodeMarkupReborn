@@ -19,7 +19,7 @@ namespace IMT.Systems
 {
     /// <summary>
     /// Draws every marking near the camera, plus the tool's points and preview (always through the overlay).
-    /// Decal boxes are cached per intersection and rebuilt only when its lines or its roads change.
+    /// Decal boxes are cached per intersection and rebuilt only when its lines, its fillers or its roads change.
     /// </summary>
     public partial class MarkingRenderSystem : GameSystemBase
     {
@@ -33,6 +33,9 @@ namespace IMT.Systems
         private const float kDecalBottom = 0.75f;
         /// <summary>How far a merged decal box may stray from its ribbon: well inside the margin the box keeps around the road.</summary>
         private const float kMaxSag = 0.03f;
+        /// <summary>A filler is painted by square boxes of this size, in metres, each with its own mask.</summary>
+        private const float kTileSize = 3.2f;
+        private const int kTilePixels = 128;
         /// <summary>Opacity of hidden parts while editing (overlay, which honours alpha).</summary>
         private const float kHiddenOpacity = 0.15f;
         private const OverlayRenderSystem.StyleFlags kProjected = OverlayRenderSystem.StyleFlags.Projected;
@@ -64,6 +67,8 @@ namespace IMT.Systems
             public bool Seen;
             /// <summary>Parent of the projection boxes, one renderer per straight piece of each line.</summary>
             public GameObject Root;
+            /// <summary>The filler masks, which nothing else destroys.</summary>
+            public readonly List<Texture2D> Textures = new List<Texture2D>();
         }
 
         private OverlayRenderSystem m_Overlay;
@@ -72,6 +77,11 @@ namespace IMT.Systems
         private readonly List<NodePoint> m_Points = new List<NodePoint>();
         private readonly List<Stroke> m_Strokes = new List<Stroke>();
         private readonly List<LinePart> m_Parts = new List<LinePart>();
+        private readonly List<Anchor> m_Anchors = new List<Anchor>();
+        private readonly List<FillerShape> m_Shapes = new List<FillerShape>();
+        private readonly List<Quad> m_Holes = new List<Quad>();
+        private readonly byte[] m_Alpha = new byte[kTilePixels * kTilePixels];
+        private readonly Color32[] m_Pixels = new Color32[kTilePixels * kTilePixels];
         private readonly MarkingSurface m_Surface = new MarkingSurface();
         private readonly Dictionary<Entity, NodeDecals> m_Cache = new Dictionary<Entity, NodeDecals>();
         private readonly List<Entity> m_Unseen = new List<Entity>();
@@ -90,7 +100,12 @@ namespace IMT.Systems
             base.OnCreate();
             m_Overlay = World.GetOrCreateSystemManaged<OverlayRenderSystem>();
             m_Tool = World.GetOrCreateSystemManaged<MarkingToolSystem>();
-            m_MarkedNodes = GetEntityQuery(ComponentType.ReadOnly<MarkingLine>(), ComponentType.ReadOnly<Node>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+            m_MarkedNodes = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<Node>() },
+                Any = new[] { ComponentType.ReadOnly<MarkingLine>(), ComponentType.ReadOnly<MarkingFiller>() },
+                None = new[] { ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() },
+            });
             m_Block = new MaterialPropertyBlock();
         }
 
@@ -180,16 +195,12 @@ namespace IMT.Systems
                     // drive this from the node's Updated tag if a heavily marked city ever shows up in the profiler.
                     m_Points.Clear();
                     MarkingPoints.GetNodePoints(EntityManager, node, m_Points);
-                    DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(node, true);
-                    bool hasSegments = EntityManager.HasBuffer<MarkingSegment>(node);
-                    DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(node, true) : default;
                     if (material == null)
                     {
-                        m_Parts.Clear();
-                        MarkingLayout.Build(lines, hasSegments, segments, m_Points, m_Parts);
+                        MarkingLayout.Build(EntityManager, node, m_Points, m_Parts, m_Anchors, m_Shapes);
                         DrawOverlay(buffer);
                     }
-                    else DrawDecals(node, nodePosition, lines, hasSegments, segments, material);
+                    else DrawDecals(node, nodePosition, material);
                 }
             }
 
@@ -207,6 +218,11 @@ namespace IMT.Systems
 
         private void DrawOverlay(OverlayRenderSystem.Buffer buffer)
         {
+            // The overlay has no areas: the outline only.
+            foreach (FillerShape shape in m_Shapes)
+            {
+                foreach (Bezier4x3 side in shape.Curves) buffer.DrawCurve(shape.Look.Color, shape.Look.Color, 0f, kProjected, side, 0.15f);
+            }
             foreach (LinePart part in m_Parts)
             {
                 m_Strokes.Clear();
@@ -247,61 +263,142 @@ namespace IMT.Systems
             }
         }
 
-        private void DrawDecals(Entity node, float3 origin, DynamicBuffer<MarkingLine> lines, bool hasSegments, DynamicBuffer<MarkingSegment> segments, Material material)
+        private void DrawDecals(Entity node, float3 origin, Material material)
         {
             if (!m_Cache.TryGetValue(node, out NodeDecals decals)) m_Cache[node] = decals = new NodeDecals { Hash = int.MinValue };
             decals.Seen = true;
-            int hash = GetHash(lines, hasSegments, segments);
+            int hash = GetHash(node);
             if (hash == decals.Hash) return;
             decals.Hash = hash;
             Release(decals);
             MarkingPoints.GetSurface(EntityManager, node, m_Surface);
-            m_Parts.Clear();
-            MarkingLayout.Build(lines, hasSegments, segments, m_Points, m_Parts);
+            MarkingLayout.Build(EntityManager, node, m_Points, m_Parts, m_Anchors, m_Shapes);
             foreach (LinePart part in m_Parts)
             {
                 m_Strokes.Clear();
                 MarkingLayout.GetStrokes(part, m_Strokes);
                 if (BuildRibbons(origin)) AddBoxes(decals, origin, part.Look.Color, part.Look.Style == LineStyle.SharkTeeth, material);
             }
+            if (m_Shapes.Count == 0) return;
+            m_Holes.Clear();
+            foreach (LinePart part in m_Parts)
+            {
+                if (!part.Crosswalk) continue;
+                // The ground of the crosswalk, and what lies behind it up to the road and beyond.
+                Quad hole = MarkingStrokes.CrosswalkQuad(part.Look, part.A, part.B);
+                hole.A = part.A.Position.xz + hole.A - hole.D;
+                hole.B = part.B.Position.xz + hole.B - hole.C;
+                m_Holes.Add(hole);
+            }
+            foreach (FillerShape shape in m_Shapes) AddTiles(decals, shape, material);
+        }
+
+        /// <summary>The boxes of a filler: level square tiles over its bounds, those without paint left out.</summary>
+        private void AddTiles(NodeDecals decals, FillerShape shape, Material material)
+        {
+            var mask = new FillerMask(shape.Look, shape.Polygon, shape.Curves[shape.BaseSide], m_Holes);
+            float2 min = float.MaxValue, max = float.MinValue;
+            foreach (float2 corner in shape.Polygon)
+            {
+                min = math.min(min, corner);
+                max = math.max(max, corner);
+            }
+            float height = 0f;
+            foreach (Bezier4x3 side in shape.Curves) height += (side.a.y + side.d.y) * 0.5f / shape.Curves.Count;
+            int2 count = (int2)math.ceil((max - min) / kTileSize);
+            for (int i = 0; i < count.x * count.y; i++)
+            {
+                float2 corner = min + new float2(i % count.x, i / count.x) * kTileSize;
+                if (!mask.Rasterize(corner, kTileSize, kTilePixels, m_Alpha)) continue;
+                float bottom = float.MaxValue, top = float.MinValue;
+                for (int k = 0; k < 9; k++)
+                {
+                    float2 at = corner + new float2(k % 3, k / 3) * (kTileSize * 0.5f);
+                    float y = m_Surface.Snap(new float3(at.x, height, at.y)).y;
+                    bottom = math.min(bottom, y);
+                    top = math.max(top, y);
+                }
+                bottom -= kDecalBottom;
+                top += kDecalTop;
+                SetBlock(shape.Look.Color, GetMask(decals));
+                var centre = new Vector3(corner.x + kTileSize * 0.5f, (bottom + top) * 0.5f, corner.y + kTileSize * 0.5f);
+                // Asked to draw under the lines.
+                AddBox(decals, Matrix4x4.TRS(centre, Quaternion.identity, new Vector3(kTileSize, top - bottom, kTileSize)), material, -1);
+            }
+        }
+
+        /// <summary>The tile just rasterized as a texture: white, its paint in the alpha channel. In a level box, u goes along x and v along z.</summary>
+        private Texture2D GetMask(NodeDecals decals)
+        {
+            bool full = true;
+            for (int i = 0; i < m_Alpha.Length; i++)
+            {
+                full &= m_Alpha[i] == 255;
+                m_Pixels[i] = new Color32(255, 255, 255, m_Alpha[i]);
+            }
+            if (full) return Texture2D.whiteTexture;
+            var texture = new Texture2D(kTilePixels, kTilePixels, TextureFormat.RGBA32, true)
+            {
+                name = "IMT filler", hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8,
+            };
+            decals.Textures.Add(texture);
+            texture.SetPixels32(m_Pixels);
+            texture.Apply(); // the mipmaps, which Compress only converts
+            texture.Compress(false);
+            texture.Apply(false, true);
+            return texture;
         }
 
         /// <summary>One renderer per projection box of the line just built, set up as road decals.</summary>
         private void AddBoxes(NodeDecals decals, float3 origin, Color color, bool teeth, Material material)
         {
-            if (decals.Root == null) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
-            color.a = 1f;
-            m_Block.SetColor(s_BaseColor, color);
-            Texture2D texture = teeth ? GetTooth() : Texture2D.whiteTexture;
-            m_Block.SetTexture(s_BaseColorMap, texture);
-            m_Block.SetTexture(s_MainTex, texture);
-            foreach (Matrix4x4 box in GetBoxes(origin))
-            {
-                var go = new GameObject("IMT decal") { hideFlags = HideFlags.HideAndDontSave };
-                go.transform.SetParent(decals.Root.transform, false);
-                go.transform.SetPositionAndRotation(box.GetColumn(3), box.rotation);
-                go.transform.localScale = box.lossyScale;
-                go.AddComponent<MeshFilter>().sharedMesh = GetCube();
-                var renderer = go.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
-                renderer.SetPropertyBlock(m_Block);
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                renderer.lightProbeUsage = LightProbeUsage.Off;
-                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-                renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
-                // The rendering layer of the box is what keeps the decal on roads and off vehicles.
-                renderer.renderingLayerMask = (uint)DecalLayers.Roads;
-            }
+            SetBlock(color, teeth ? GetTooth() : Texture2D.whiteTexture);
+            foreach (Matrix4x4 box in GetBoxes(origin)) AddBox(decals, box, material, 0);
         }
 
-        /// <summary>Changes whenever a line or a point of the intersection changes.</summary>
-        private int GetHash(DynamicBuffer<MarkingLine> lines, bool hasSegments, DynamicBuffer<MarkingSegment> segments)
+        /// <summary>The paint of the next boxes.</summary>
+        private void SetBlock(Color color, Texture2D texture)
         {
+            color.a = 1f;
+            m_Block.SetColor(s_BaseColor, color);
+            m_Block.SetTexture(s_BaseColorMap, texture);
+            m_Block.SetTexture(s_MainTex, texture);
+        }
+
+        private void AddBox(NodeDecals decals, Matrix4x4 box, Material material, int order)
+        {
+            if (decals.Root == null) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
+            var go = new GameObject("IMT decal") { hideFlags = HideFlags.HideAndDontSave };
+            go.transform.SetParent(decals.Root.transform, false);
+            go.transform.SetPositionAndRotation(box.GetColumn(3), box.rotation);
+            go.transform.localScale = box.lossyScale;
+            go.AddComponent<MeshFilter>().sharedMesh = GetCube();
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.SetPropertyBlock(m_Block);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            // The rendering layer of the box is what keeps the decal on roads and off vehicles.
+            renderer.renderingLayerMask = (uint)DecalLayers.Roads;
+            renderer.sortingOrder = order;
+        }
+
+        /// <summary>Changes whenever a line, a filler or a point of the intersection changes.</summary>
+        private int GetHash(Entity node)
+        {
+            bool hasLines = EntityManager.HasBuffer<MarkingLine>(node), hasSegments = EntityManager.HasBuffer<MarkingSegment>(node);
+            bool hasFillers = EntityManager.HasBuffer<MarkingFiller>(node), hasVertices = EntityManager.HasBuffer<MarkingFillerVertex>(node);
+            DynamicBuffer<MarkingLine> lines = hasLines ? EntityManager.GetBuffer<MarkingLine>(node, true) : default;
+            DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(node, true) : default;
+            DynamicBuffer<MarkingFiller> fillers = hasFillers ? EntityManager.GetBuffer<MarkingFiller>(node, true) : default;
+            DynamicBuffer<MarkingFillerVertex> vertices = hasVertices ? EntityManager.GetBuffer<MarkingFillerVertex>(node, true) : default;
             unchecked
             {
-                uint hash = (uint)lines.Length;
-                for (int i = 0; i < lines.Length; i++)
+                uint hash = hasLines ? (uint)lines.Length : 0;
+                for (int i = 0; hasLines && i < lines.Length; i++)
                 {
                     MarkingLine line = lines[i];
                     Color32 c = line.m_Color;
@@ -324,6 +421,21 @@ namespace IMT.Systems
                     hash = hash * 31 + math.hash(new float3(s.m_Width, s.m_Dash, s.m_Gap));
                     hash = hash * 31 + math.hash(new float4(s.m_From, s.m_To, s.m_CutA, s.m_CutB));
                 }
+                for (int i = 0; hasFillers && i < fillers.Length; i++)
+                {
+                    MarkingFiller f = fillers[i];
+                    Color32 c = f.m_Color;
+                    hash = hash * 31 + (uint)((int)f.m_Style | (f.m_Invert ? 1 << 8 : 0) | (f.m_VertexCount << 9));
+                    hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16) | (c.a << 24));
+                    hash = hash * 31 + math.hash(new float4(f.m_Width, f.m_Gap, f.m_Offset, f.m_Angle));
+                }
+                for (int i = 0; hasVertices && i < vertices.Length; i++)
+                {
+                    MarkingFillerVertex v = vertices[i];
+                    hash = hash * 31 + math.hash(new int4(v.m_EdgeA.Index, v.m_EdgeB.Index, v.m_EdgeC.Index, v.m_EdgeD.Index));
+                    hash = hash * 31 + (uint)(v.m_IndexA | (v.m_IndexB << 8) | (v.m_IndexC << 16) | (v.m_IndexD << 24));
+                    hash = hash * 31 + math.hash(new float2(v.m_T, 0f));
+                }
                 foreach (NodePoint point in m_Points) hash = hash * 31 + math.hash(point.Point.Position);
                 return (int)hash;
             }
@@ -342,6 +454,8 @@ namespace IMT.Systems
         {
             if (decals.Root != null) UnityEngine.Object.Destroy(decals.Root);
             decals.Root = null;
+            foreach (Texture2D texture in decals.Textures) UnityEngine.Object.Destroy(texture);
+            decals.Textures.Clear();
         }
 
         /// <summary>
@@ -451,6 +565,18 @@ namespace IMT.Systems
 
             List<NodePoint> points = m_Tool.Points;
             MarkingSurface surface = m_Tool.Surface;
+            if (m_Tool.FillerMode)
+            {
+                DrawContour(buffer);
+                return;
+            }
+            for (int i = 0; i < m_Tool.FillerShapes.Count; i++)
+            {
+                FillerShape shape = m_Tool.FillerShapes[i];
+                if (i != m_Tool.HoveredFiller && shape.Index != m_Tool.SelectedFiller) continue;
+                Color color = i == m_Tool.HoveredFiller ? s_PointHover : s_SelectionBorder;
+                foreach (Bezier4x3 side in shape.Curves) buffer.DrawCurve(color, color, 0f, kAbsolute, surface.Lift(side), 0.2f);
+            }
             if (!m_Tool.CrosswalkMode)
             {
                 // Hidden parts as a ghost of their look so they can be found again, then the hovered part and the selection.
@@ -480,7 +606,7 @@ namespace IMT.Systems
                 for (int i = 0; i < anchors.Count; i++)
                 {
                     Color color = i == start ? s_PointStart : i == m_Tool.FirstAnchor || i == m_Tool.NewLineA || i == m_Tool.NewLineB ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
-                    buffer.DrawCircle(color, new Color(color.r, color.g, color.b, 0.25f), 0.12f, kAbsolute, new float2(0f, 1f), anchors[i].Position, i < points.Count ? 0.9f : 0.6f);
+                    DrawMarker(buffer, color, i);
                 }
                 if (m_Tool.HasNewLine) DrawPreview(buffer, points[m_Tool.NewLineA], points[m_Tool.NewLineB]);
                 return;
@@ -504,6 +630,26 @@ namespace IMT.Systems
                 Color color = m_Tool.NewCrosswalk.Color;
                 color.a *= 0.6f;
                 DrawStrokes(buffer, color, surface);
+            }
+        }
+
+        private void DrawMarker(OverlayRenderSystem.Buffer buffer, Color color, int anchor)
+        {
+            buffer.DrawCircle(color, new Color(color.r, color.g, color.b, 0.25f), 0.12f, kAbsolute, new float2(0f, 1f), m_Tool.Anchors[anchor].Position, anchor < m_Tool.Points.Count ? 0.9f : 0.6f);
+        }
+
+        /// <summary>The filler being drawn: its sides so far, the one the next click would add, and the markers that can be clicked.</summary>
+        private void DrawContour(OverlayRenderSystem.Buffer buffer)
+        {
+            for (int i = 0; i < m_Tool.ContourCurves.Count; i++)
+            {
+                Color color = i < m_Tool.Contour.Count - 1 ? s_PointFirst : s_PointHover;
+                buffer.DrawCurve(color, color, 0f, kAbsolute, m_Tool.Surface.Lift(m_Tool.ContourCurves[i]), 0.2f);
+            }
+            for (int i = 0; i < m_Tool.Anchors.Count; i++)
+            {
+                bool picked = m_Tool.Contour.Contains(i);
+                if (picked || m_Tool.Candidates.Contains(i)) DrawMarker(buffer, i == m_Tool.HoveredAnchor ? s_PointHover : picked ? s_PointFirst : s_Point, i);
             }
         }
 

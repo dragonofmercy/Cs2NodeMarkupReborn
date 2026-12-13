@@ -20,8 +20,8 @@ namespace IMT.Systems
     /// The marking tool: click an intersection, then click two markers (edge points or crossings) on one line to select the span
     /// between them, or a part to select it; the panel edits the selection. Two edge points with no line between them wait for a
     /// style picked in the panel to draw one. Holding Shift shows the crosswalk points: two of the same road end toggle a crosswalk.
-    /// A click on a crosswalk selects it whole.
-    /// Right click steps back: pending click, selection, intersection, then tool.
+    /// A click on a crosswalk selects it whole. Holding Alt draws a filler: click around an area, its first marker again to close it.
+    /// Right click steps back: last corner, pending click, selection, intersection, then tool.
     /// </summary>
     public partial class MarkingToolSystem : ToolBaseSystem
     {
@@ -56,6 +56,8 @@ namespace IMT.Systems
         public LineLook NewLook = new LineLook { Style = LineStyle.Dashed, Color = new Color32(255, 255, 255, 230), Width = 0.15f, Dash = 1.5f, Gap = 1.5f };
         /// <summary>Look of the next crosswalk (preview and creation): the default crosswalk template, set by the panel.</summary>
         public LineLook NewCrosswalk = MarkingStrokes.DefaultCrosswalk;
+        /// <summary>Look of the next filler.</summary>
+        public LineLook NewFiller = MarkingStrokes.DefaultFiller(LineStyle.FillerStripe);
 
         public Entity SelectedNode { get; private set; }
         public Entity HoveredNode { get; private set; }
@@ -71,7 +73,7 @@ namespace IMT.Systems
 
         /// <summary>While Shift is held: the edge points become crosswalk points and markers are not shown.</summary>
         public bool CrosswalkMode { get; private set; }
-        /// <summary>Edit mode markers, refreshed every frame (empty otherwise): the first Points.Count entries are the edge points in Points order.</summary>
+        /// <summary>The markers, refreshed every frame: the first Points.Count entries are the edge points in Points order.</summary>
         public readonly List<Anchor> Anchors = new List<Anchor>();
         public int HoveredAnchor { get; private set; } = -1;
         public int FirstAnchor { get; private set; } = -1;
@@ -79,6 +81,28 @@ namespace IMT.Systems
         public int NewLineA { get; private set; } = -1;
         public int NewLineB { get; private set; } = -1;
         public bool HasNewLine => NewLineA >= 0;
+
+        /// <summary>While Alt is held or a contour is started: only the markers that can be its next corner are shown and picked.</summary>
+        public bool FillerMode { get; private set; }
+        /// <summary>The corners picked so far, as indices in Anchors: dropped when these change.</summary>
+        public readonly List<int> Contour = new List<int>();
+        /// <summary>The markers that can be clicked next in filler mode, refreshed every frame.</summary>
+        public readonly List<int> Candidates = new List<int>();
+        /// <summary>The sides between the corners picked so far, then the one to the hovered marker.</summary>
+        public readonly List<Bezier4x3> ContourCurves = new List<Bezier4x3>();
+        /// <summary>The fillers of the selected intersection, refreshed every frame like Parts.</summary>
+        public readonly List<FillerShape> FillerShapes = new List<FillerShape>();
+        /// <summary>Index in FillerShapes.</summary>
+        public int HoveredFiller { get; private set; } = -1;
+        /// <summary>Index in the MarkingFiller buffer; never set together with a line selection.</summary>
+        public int SelectedFiller { get; private set; } = -1;
+        // Both read the buffer: the panel also asks while a city loads, when the node of the last selection is already destroyed.
+        public bool HasFiller => SelectedFiller >= 0 && SelectedFiller < FillerCount;
+        public int FillerCount => SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingFiller>(SelectedNode) && EntityManager.HasBuffer<MarkingFillerVertex>(SelectedNode)
+            ? EntityManager.GetBuffer<MarkingFiller>(SelectedNode, true).Length : 0;
+        private readonly Dictionary<int, Bezier4x3> m_Axes = new Dictionary<int, Bezier4x3>();
+        private readonly List<ContourVertex> m_ContourVertices = new List<ContourVertex>();
+        private int m_AnchorCount;
 
         /// <summary>Indices into Parts of the selected parts, re-resolved every frame.</summary>
         public readonly List<int> SelectedParts = new List<int>();
@@ -89,8 +113,8 @@ namespace IMT.Systems
         /// <summary>The selection or the pending new line joins two points of one road end: a stop line (its own templates).</summary>
         public bool IsStopLine => HasSelection ? m_SelEdgeA == m_SelEdgeB
             : HasNewLine && NewLineA < Points.Count && NewLineB < Points.Count && Points[NewLineA].Edge == Points[NewLineB].Edge;
-        /// <summary>Look shown in the panel: the selected part closest to the start of the range.</summary>
-        public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : default;
+        /// <summary>Look shown in the panel: the selected part closest to the start of the range, or the selected filler.</summary>
+        public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : HasFiller ? EntityManager.GetBuffer<MarkingFiller>(SelectedNode, true)[SelectedFiller].Look : default;
         /// <summary>The selection is a crosswalk (always whole): it takes crosswalk styles only.</summary>
         public bool SelectionIsCrosswalk => HasSelection && Parts[m_SelLookPart].Crosswalk;
 
@@ -241,13 +265,24 @@ namespace IMT.Systems
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode)) EntityManager.RemoveComponent<MarkingLine>(SelectedNode);
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingSegment>(SelectedNode)) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
             if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingPointOffset>(SelectedNode)) EntityManager.RemoveComponent<MarkingPointOffset>(SelectedNode);
+            if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingFiller>(SelectedNode)) EntityManager.RemoveComponent<MarkingFiller>(SelectedNode);
+            if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingFillerVertex>(SelectedNode)) EntityManager.RemoveComponent<MarkingFillerVertex>(SelectedNode);
+            Contour.Clear();
             FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
             ClearSelection();
         }
 
-        /// <summary>Applies a change to the look of each selected part, so a single-field change keeps the other fields of every part.</summary>
+        /// <summary>Applies a change to the look of the selected filler, or of each selected part, so a single-field change keeps the other fields of every part.</summary>
         public void EditSelection(Func<LineLook, LineLook> change)
         {
+            if (HasFiller)
+            {
+                DynamicBuffer<MarkingFiller> fillers = EntityManager.GetBuffer<MarkingFiller>(SelectedNode);
+                MarkingFiller filler = fillers[SelectedFiller];
+                filler.SetLook(change(filler.Look));
+                fillers[SelectedFiller] = filler;
+                return;
+            }
             if (!HasSelection) return;
             if (SelectionIsCrosswalk)
             {
@@ -287,7 +322,7 @@ namespace IMT.Systems
         {
             m_HasSelection = false;
             SelectedParts.Clear();
-            m_SelLine = m_SelLookPart = -1;
+            m_SelLine = m_SelLookPart = SelectedFiller = -1;
         }
 
         // Every node change resets the pending clicks.
@@ -296,6 +331,7 @@ namespace IMT.Systems
             SelectedNode = node;
             FirstPoint = FirstAnchor = NewLineA = NewLineB = m_PressAnchor = -1;
             IsDragging = false;
+            Contour.Clear();
             ClearSelection();
         }
 
@@ -314,10 +350,14 @@ namespace IMT.Systems
             secondaryApplyAction.shouldBeEnabled = false;
             SelectNode(Entity.Null);
             HoveredNode = Entity.Null;
-            HoveredPoint = HoveredPart = HoveredAnchor = -1;
+            HoveredPoint = HoveredPart = HoveredAnchor = HoveredFiller = -1;
+            FillerMode = false;
             Points.Clear();
             Parts.Clear();
             Anchors.Clear();
+            FillerShapes.Clear();
+            Candidates.Clear();
+            ContourCurves.Clear();
             base.OnStopRunning();
         }
 
@@ -352,28 +392,33 @@ namespace IMT.Systems
             Parts.Clear();
             SelectedParts.Clear(); // indices into Parts: never left stale if this update throws
             Anchors.Clear();
+            FillerShapes.Clear();
+            Candidates.Clear();
+            ContourCurves.Clear();
+            HoveredFiller = -1;
             Surface.Clear();
             if (SelectedNode != Entity.Null) MarkingPoints.GetNodePoints(EntityManager, SelectedNode, Points, Surface);
             if (FirstPoint >= Points.Count) FirstPoint = -1;
-            if (SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode))
-            {
-                bool hasSegments = EntityManager.HasBuffer<MarkingSegment>(SelectedNode);
-                DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(SelectedNode, true) : default;
-                MarkingLayout.Build(EntityManager.GetBuffer<MarkingLine>(SelectedNode, true), hasSegments, segments, Points, Parts);
-            }
+            if (SelectedNode != Entity.Null) MarkingLayout.Build(EntityManager, SelectedNode, Points, Parts, Anchors, FillerShapes);
+            if (Anchors.Count != m_AnchorCount) Contour.Clear();
+            m_AnchorCount = Anchors.Count;
             Keyboard keyboard = Keyboard.current;
             // Not while typing in a panel field: Shift there is for capitals.
-            bool crosswalk = keyboard != null && keyboard.shiftKey.isPressed && !InputManager.instance.hasInputFieldFocus;
-            if (crosswalk != CrosswalkMode)
+            bool hasKeys = keyboard != null && !InputManager.instance.hasInputFieldFocus;
+            bool filler = Contour.Count > 0 || (hasKeys && keyboard.altKey.isPressed);
+            bool crosswalk = !filler && hasKeys && keyboard.shiftKey.isPressed;
+            if (crosswalk != CrosswalkMode || filler != FillerMode)
             {
+                if (filler && !FillerMode) ClearSelection();
                 CrosswalkMode = crosswalk;
+                FillerMode = filler;
                 FirstPoint = FirstAnchor = NewLineA = NewLineB = m_PressAnchor = -1;
                 IsDragging = false;
             }
-            if (!CrosswalkMode) BuildAnchors();
             if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
             if (NewLineA >= Points.Count || NewLineB >= Points.Count) NewLineA = NewLineB = -1;
             ResolveSelection();
+            if (FillerMode) FindCandidates();
 
             HoveredNode = Entity.Null;
             HoveredPoint = -1;
@@ -388,7 +433,11 @@ namespace IMT.Systems
                 if (!CrosswalkMode)
                 {
                     HoveredAnchor = FindMarker(position);
-                    if (HoveredAnchor < 0 && FirstAnchor < 0) HoveredPart = FindPart(position);
+                    if (!FillerMode && HoveredAnchor < 0 && FirstAnchor < 0)
+                    {
+                        HoveredPart = FindPart(position);
+                        if (HoveredPart < 0) HoveredFiller = FillerShapes.FindLastIndex(shape => MarkingContour.Contains(shape.Polygon, position));
+                    }
                 }
                 else
                 {
@@ -399,12 +448,14 @@ namespace IMT.Systems
                         if (distance < best) { best = distance; HoveredPoint = i; }
                     }
                 }
-                if (HoveredPoint < 0 && HoveredAnchor < 0 && HoveredPart < 0)
+                if (HoveredPoint < 0 && HoveredAnchor < 0 && HoveredPart < 0 && HoveredFiller < 0 && Contour.Count == 0)
                 {
                     Entity node = MarkingPoints.GetNode(EntityManager, hitEntity, hit.m_HitPosition);
                     if (node != SelectedNode) HoveredNode = node;
                 }
             }
+
+            if (FillerMode) BuildContourCurves();
 
             // The raw mouse as well: the game masks plain actions while a modifier key is held.
             InputManager input = InputManager.instance;
@@ -412,7 +463,7 @@ namespace IMT.Systems
             if (applyAction.WasPressedThisFrame() || (overWorld && mouse != null && mouse.leftButton.wasPressedThisFrame))
             {
                 // A road point waits for the release: the press may be the start of a drag.
-                if (!CrosswalkMode && HoveredAnchor >= 0 && HoveredAnchor < Points.Count && mouse != null && mouse.leftButton.isPressed)
+                if (!CrosswalkMode && !FillerMode && HoveredAnchor >= 0 && HoveredAnchor < Points.Count && mouse != null && mouse.leftButton.isPressed)
                 {
                     m_PressAnchor = HoveredAnchor;
                     m_PressPosition = hit.m_HitPosition;
@@ -425,26 +476,27 @@ namespace IMT.Systems
             else if (secondaryApplyAction.WasPressedThisFrame() || (overWorld && mouse != null && mouse.rightButton.wasPressedThisFrame)) OnBack();
         }
 
-        // Edge points first (in Points order), then the part ends: line ends join their edge point, interior ends become crossings.
-        private void BuildAnchors()
+        private void FindCandidates()
         {
-            foreach (NodePoint point in Points) MarkingAnchors.AddPoint(Anchors, point.Point.Position);
-            if (Parts.Count == 0) return;
-            DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
-            foreach (LinePart part in Parts)
-            {
-                if (!part.Selectable || part.Crosswalk) continue;
-                MarkingLine line = lines[part.Line];
-                // Line ends join their road point by identity (a shifted end is not at the point); interior ends and crossings by position.
-                if (part.Range.x == 0f) MarkingAnchors.AddHit(Anchors[MarkingPoints.IndexOf(Points, line.m_EdgeA, line.m_IndexA)], part.Line, 0f);
-                else MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.x), part.Line, part.Range.x);
-                if (part.Range.y == 1f) MarkingAnchors.AddHit(Anchors[MarkingPoints.IndexOf(Points, line.m_EdgeB, line.m_IndexB)], part.Line, 1f);
-                else MarkingAnchors.Add(Anchors, MathUtils.Position(part.Axis, part.Range.y), part.Line, part.Range.y);
-            }
+            MarkingLayout.GetAxes(Parts, m_Axes);
+            m_ContourVertices.Clear();
+            for (int i = 0; i < Anchors.Count; i++) m_ContourVertices.Add(MarkingLayout.GetVertex(Points, Anchors, i));
+            MarkingContour.GetCandidates(m_ContourVertices, Contour, m_Axes, Candidates);
+        }
+
+        private void BuildContourCurves()
+        {
+            if (Contour.Count == 0) return;
+            bool closing = HoveredAnchor == Contour[0];
+            m_ContourVertices.Clear();
+            foreach (int anchor in Contour) m_ContourVertices.Add(MarkingLayout.GetVertex(Points, Anchors, anchor));
+            if (HoveredAnchor >= 0 && !closing) m_ContourVertices.Add(MarkingLayout.GetVertex(Points, Anchors, HoveredAnchor));
+            MarkingContour.TryGetCurves(m_ContourVertices, m_Axes, closing, ContourCurves, out _);
         }
 
         private void ResolveSelection()
         {
+            if (SelectedFiller >= 0 && !FillerShapes.Exists(shape => shape.Index == SelectedFiller)) SelectedFiller = -1;
             SelectedParts.Clear();
             if (!m_HasSelection) return;
             m_SelLine = -1;
@@ -476,8 +528,9 @@ namespace IMT.Systems
 
         private int FindMarker(float2 position)
         {
-            int found = MarkingAnchors.Find(Anchors, position, kPointPickRadius);
-            if (found >= Points.Count && math.distance(Anchors[found].Position.xz, position) > kCrossingPickRadius) found = MarkingAnchors.Find(Anchors.GetRange(0, Points.Count), position, kPointPickRadius);
+            List<int> among = FillerMode ? Candidates : null;
+            int found = MarkingAnchors.Find(Anchors, position, kPointPickRadius, among);
+            if (found >= Points.Count && math.distance(Anchors[found].Position.xz, position) > kCrossingPickRadius) found = MarkingAnchors.Find(Anchors.GetRange(0, Points.Count), position, kPointPickRadius, among);
             return found;
         }
 
@@ -511,6 +564,7 @@ namespace IMT.Systems
             m_SelCrosswalk = MarkingStrokes.IsCrosswalk(line.m_Style);
             m_SelRange = range;
             m_HasSelection = true;
+            SelectedFiller = -1;
             ResolveSelection();
         }
 
@@ -563,7 +617,18 @@ namespace IMT.Systems
 
         private void OnClick()
         {
-            if (!CrosswalkMode)
+            if (FillerMode)
+            {
+                if (HoveredAnchor >= 0)
+                {
+                    if (Contour.Count == 0) ClearSelection();
+                    // The first corner is only a candidate when it closes the area.
+                    if (Contour.Count > 0 && HoveredAnchor == Contour[0]) CreateFiller();
+                    else Contour.Add(HoveredAnchor);
+                }
+                else if (HoveredNode != Entity.Null) SelectNode(HoveredNode);
+            }
+            else if (!CrosswalkMode)
             {
                 // Clicks only select; lines are created and deleted from the panel.
                 NewLineA = NewLineB = -1;
@@ -600,6 +665,11 @@ namespace IMT.Systems
                     m_LastClickLine = twice ? -1 : line;
                     m_LastClickTime = UnityEngine.Time.realtimeSinceStartup;
                 }
+                else if (HoveredFiller >= 0)
+                {
+                    ClearSelection();
+                    SelectedFiller = FillerShapes[HoveredFiller].Index;
+                }
                 else if (HoveredNode != Entity.Null) SelectNode(HoveredNode);
             }
             else if (HoveredPoint >= 0)
@@ -619,12 +689,34 @@ namespace IMT.Systems
 
         private void OnBack()
         {
-            if (FirstAnchor >= 0) FirstAnchor = -1;
+            if (Contour.Count > 0) Contour.RemoveAt(Contour.Count - 1);
+            else if (FirstAnchor >= 0) FirstAnchor = -1;
             else if (HasNewLine) NewLineA = NewLineB = -1;
-            else if (HasSelection) ClearSelection();
+            else if (HasSelection || HasFiller) ClearSelection();
             else if (FirstPoint >= 0) FirstPoint = -1;
             else if (SelectedNode != Entity.Null) SelectNode(Entity.Null);
             else Toggle();
+        }
+
+        /// <summary>Saves the closed contour with NewFiller and selects it.</summary>
+        private void CreateFiller()
+        {
+            var corners = new List<MarkingFillerVertex>();
+            DynamicBuffer<MarkingLine> lines = LineCount > 0 ? EntityManager.GetBuffer<MarkingLine>(SelectedNode, true) : default;
+            bool named = MarkingLayout.CreateVertices(lines, Points, Anchors, Contour, corners);
+            Contour.Clear();
+            if (!named) return;
+            // Both buffers before getting either: adding one moves the other.
+            if (!EntityManager.HasBuffer<MarkingFiller>(SelectedNode)) EntityManager.AddBuffer<MarkingFiller>(SelectedNode);
+            if (!EntityManager.HasBuffer<MarkingFillerVertex>(SelectedNode)) EntityManager.AddBuffer<MarkingFillerVertex>(SelectedNode);
+            DynamicBuffer<MarkingFiller> fillers = EntityManager.GetBuffer<MarkingFiller>(SelectedNode);
+            DynamicBuffer<MarkingFillerVertex> vertices = EntityManager.GetBuffer<MarkingFillerVertex>(SelectedNode);
+            var filler = new MarkingFiller { m_VertexCount = corners.Count };
+            filler.SetLook(NewFiller);
+            fillers.Add(filler);
+            foreach (MarkingFillerVertex corner in corners) vertices.Add(corner);
+            ClearSelection();
+            SelectedFiller = fillers.Length - 1;
         }
 
         /// <summary>Draws the pending new line with NewLook and selects it whole.</summary>
@@ -654,10 +746,37 @@ namespace IMT.Systems
 
         public void DeleteSelectedLine()
         {
-            if (SelectionIsWholeLine) RemoveLine(m_SelLine);
+            if (HasFiller) RemoveFillers((index, _) => index == SelectedFiller);
+            else if (SelectionIsWholeLine) RemoveLine(m_SelLine);
         }
 
-        /// <summary>Removes a line of the selected node with the look ranges of its parts.</summary>
+        /// <summary>Removes the fillers of the selected node with a corner that matches (given with the index of its filler), and deselects.</summary>
+        private void RemoveFillers(Func<int, MarkingFillerVertex, bool> match)
+        {
+            if (FillerCount == 0) return;
+            DynamicBuffer<MarkingFiller> fillers = EntityManager.GetBuffer<MarkingFiller>(SelectedNode);
+            DynamicBuffer<MarkingFillerVertex> vertices = EntityManager.GetBuffer<MarkingFillerVertex>(SelectedNode);
+            // From the last one, so that the indices and runs still to visit do not move.
+            int start = vertices.Length;
+            for (int i = fillers.Length - 1; i >= 0; i--)
+            {
+                int count = fillers[i].m_VertexCount;
+                start -= count;
+                bool found = false;
+                for (int k = start; k < start + count; k++) found |= match(i, vertices[k]);
+                if (!found) continue;
+                fillers.RemoveAt(i);
+                vertices.RemoveRange(start, count);
+            }
+            if (fillers.Length == 0)
+            {
+                EntityManager.RemoveComponent<MarkingFiller>(SelectedNode);
+                EntityManager.RemoveComponent<MarkingFillerVertex>(SelectedNode);
+            }
+            ClearSelection();
+        }
+
+        /// <summary>Removes a line of the selected node with the look ranges of its parts, and the fillers with a corner where it crosses another.</summary>
         private void RemoveLine(int index)
         {
             DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
@@ -673,6 +792,8 @@ namespace IMT.Systems
                 }
                 if (segments.Length == 0) EntityManager.RemoveComponent<MarkingSegment>(SelectedNode);
             }
+            // A crosswalk has no crossings, but may join the same two points as a stop line that has.
+            if (!MarkingStrokes.IsCrosswalk(removed.m_Style) || removed.m_EdgeA != removed.m_EdgeB) RemoveFillers((_, corner) => corner.IsCrossingOf(removed));
             ClearSelection();
         }
 

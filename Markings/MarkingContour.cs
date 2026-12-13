@@ -16,6 +16,13 @@ namespace IMT.Markings
     public static class MarkingContour
     {
         private const int kCurveSteps = 16;
+        /// <summary>A smaller area cannot be closed, in square metres.</summary>
+        private const float kMinArea = 0.5f;
+
+        // Reused by GetCandidates, which runs every frame; main thread only.
+        private static readonly List<ContourVertex> s_Vertices = new List<ContourVertex>();
+        private static readonly List<Bezier4x3> s_Curves = new List<Bezier4x3>();
+        private static readonly List<float2> s_Polygon = new List<float2>();
 
         /// <summary>
         /// One curve per side, each running from its first vertex. False when two vertices are not joined by anything any more (the
@@ -56,6 +63,33 @@ namespace IMT.Markings
                 curves[i] = MarkingStrokes.Straight(start, end);
             }
             return true;
+        }
+
+        /// <summary>
+        /// What can be picked after the started contour (indices into vertices, which holds every marker of the intersection): the
+        /// unused vertices its last one can be joined to, and its first one when that closes an area.
+        /// </summary>
+        public static void GetCandidates(List<ContourVertex> vertices, List<int> contour, Dictionary<int, Bezier4x3> axes, List<int> candidates)
+        {
+            candidates.Clear();
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                if (contour.Contains(i)) continue;
+                if (contour.Count > 0)
+                {
+                    s_Vertices.Clear();
+                    s_Vertices.Add(vertices[contour[contour.Count - 1]]);
+                    s_Vertices.Add(vertices[i]);
+                    if (!TryGetCurves(s_Vertices, axes, false, s_Curves, out _)) continue;
+                }
+                candidates.Add(i);
+            }
+            if (contour.Count < 3) return;
+            s_Vertices.Clear();
+            foreach (int i in contour) s_Vertices.Add(vertices[i]);
+            if (!TryGetCurves(s_Vertices, axes, true, s_Curves, out _)) return;
+            GetPolygon(s_Curves, s_Polygon);
+            if (Area(s_Polygon) >= kMinArea) candidates.Add(contour[0]);
         }
 
         private static bool OnRoadEnd(ContourVertex u, ContourVertex v) => u.Road >= 0 && u.Road == v.Road;

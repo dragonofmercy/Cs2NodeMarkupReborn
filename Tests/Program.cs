@@ -337,6 +337,36 @@ internal static class Program
         Check(MarkingContour.TryGetCurves(new List<ContourVertex> { square[0], square[2] }, axes, false, curves, out _) && Near(curves[0].b.x, 0f) && curves[0].b.z > 1f, "no line between two roads: the curve it would have");
         Check(!MarkingContour.TryGetCurves(new List<ContourVertex> { square[0], Vertex(4f, 4f, -1, new AnchorHit { Line = 7, T = 0.5f }) }, axes, false, curves, out _), "a crossing with no line in common is no side");
 
+        // A started contour offers the vertices joined to its last one, and its first one once that closes an area.
+        var markers = new List<ContourVertex>(square) { Vertex(0f, 5f, -1, new AnchorHit { Line = 0, T = 0.5f }), Vertex(4f, 4f, -1, new AnchorHit { Line = 7, T = 0.5f }) };
+        string Next(params int[] picked)
+        {
+            var candidates = new List<int>();
+            MarkingContour.GetCandidates(markers, new List<int>(picked), axes, candidates);
+            return string.Join(",", candidates);
+        }
+        Check(Next() == "0,1,2,3,4,5", "any marker starts a contour: " + Next());
+        Check(Next(4) == "0,1", "a crossing only leads along its lines: " + Next(4));
+        Check(Next(0, 1) == "2,3,4", "two corners cannot close: " + Next(0, 1));
+        Check(Next(0, 1, 2) == "3,0", "three corners close: " + Next(0, 1, 2));
+        Check(Next(0, 4, 1) == "2,3", "corners on one line enclose nothing: " + Next(0, 4, 1));
+        Check(Next(4, 1, 2) == "0,3", "no closing without a side back to the first corner: " + Next(4, 1, 2));
+
+        // A crossing is found again by its two lines; lines 0 and 1 cross twice here, and a third one goes through the second crossing.
+        var twin = new List<Anchor>
+        {
+            Vertex(0f, 0f, 1, new AnchorHit { Line = 0, T = 0f }, new AnchorHit { Line = 1, T = 0f }).Anchor,
+            Vertex(0f, 3f, -1, new AnchorHit { Line = 0, T = 0.3f }, new AnchorHit { Line = 1, T = 0.4f }).Anchor,
+            Vertex(0f, 7f, -1, new AnchorHit { Line = 0, T = 0.7f }, new AnchorHit { Line = 1, T = 0.6f }, new AnchorHit { Line = 2, T = 0.5f }).Anchor,
+            Vertex(5f, 7f, -1, new AnchorHit { Line = 2, T = 0.9f }).Anchor,
+        };
+        Check(MarkingAnchors.FindCrossing(twin, 1, 0, 1, 0.35f) == 1 && MarkingAnchors.FindCrossing(twin, 1, 0, 1, 0.6f) == 2, "two lines crossing twice: the nearest on the first line");
+        Check(MarkingAnchors.FindCrossing(twin, 1, 0, 1, 0f) == 1 && MarkingAnchors.FindCrossing(twin, 1, 0, 3, 0.3f) == -1, "never a road point, none when the lines do not cross");
+        Check(MarkingAnchors.TryGetCrossing(twin[3], twin[2], twin[1], out int lineA, out int lineB, out float crossingT) && lineA == 2 && lineB == 0 && Near(crossingT, 0.5f), "a crossing is named by the lines of its two sides");
+        Check(MarkingAnchors.TryGetCrossing(twin[0], twin[1], twin[2], out lineA, out lineB, out crossingT) && lineA == 0 && lineB == 1 && Near(crossingT, 0.3f), "straight on: the second line is another one through it");
+        Check(MarkingAnchors.TryGetCrossing(markers[0].Anchor, markers[4].Anchor, markers[1].Anchor, out lineA, out lineB, out _) && lineA == 0 && lineB == 0, "a marker on one line only is named by it twice");
+        Check(MarkingAnchors.Find(twin, new float2(0f, 3f), 5f, new List<int> { 0, 2 }) == 0, "markers: only those asked for are picked");
+
         // Two lines ending at the road point (0, 10), shifted 0.5 m to either side of it: each side stays on its own line.
         var shifted = new List<Colossal.Mathematics.Bezier4x3>
         {

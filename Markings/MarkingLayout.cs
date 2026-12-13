@@ -22,6 +22,18 @@ namespace IMT.Markings
         public MarkingPoint B;
     }
 
+    /// <summary>A filler whose corners were all found: its sides, and the outline they make.</summary>
+    public sealed class FillerShape
+    {
+        /// <summary>Index in the MarkingFiller buffer.</summary>
+        public int Index;
+        public LineLook Look;
+        public readonly List<Bezier4x3> Curves = new List<Bezier4x3>();
+        public readonly List<float2> Polygon = new List<float2>();
+        /// <summary>The curve the pattern is measured from.</summary>
+        public int BaseSide;
+    }
+
     /// <summary>Lays the lines of a node out in parts (spans between crossings) with their saved looks.</summary>
     public static class MarkingLayout
     {
@@ -38,6 +50,25 @@ namespace IMT.Markings
         private static readonly List<Quad> s_QuadsB = new List<Quad>();
         private static readonly List<Quad> s_Walks = new List<Quad>();
         private static readonly List<Entity> s_WalkEdges = new List<Entity>();
+        private static readonly Dictionary<int, Bezier4x3> s_FillerAxes = new Dictionary<int, Bezier4x3>();
+        private static readonly List<ContourVertex> s_Contour = new List<ContourVertex>();
+
+        /// <summary>Everything saved on a node laid out on its points; each list is filled again. A node may have fillers and no line.</summary>
+        public static void Build(EntityManager em, Entity node, List<NodePoint> points, List<LinePart> parts, List<Anchor> anchors, List<FillerShape> shapes)
+        {
+            parts.Clear();
+            anchors.Clear();
+            shapes.Clear();
+            DynamicBuffer<MarkingLine> lines = default;
+            if (em.HasBuffer<MarkingLine>(node))
+            {
+                lines = em.GetBuffer<MarkingLine>(node, true);
+                bool hasSegments = em.HasBuffer<MarkingSegment>(node);
+                Build(lines, hasSegments, hasSegments ? em.GetBuffer<MarkingSegment>(node, true) : default, points, parts);
+            }
+            BuildAnchors(lines, points, parts, anchors);
+            if (em.HasBuffer<MarkingFiller>(node) && em.HasBuffer<MarkingFillerVertex>(node)) BuildFillers(em.GetBuffer<MarkingFiller>(node, true), em.GetBuffer<MarkingFillerVertex>(node, true), lines, points, parts, anchors, shapes);
+        }
 
         public static void Build(DynamicBuffer<MarkingLine> lines, bool hasSegments, DynamicBuffer<MarkingSegment> segments, List<NodePoint> points, List<LinePart> parts)
         {
@@ -147,6 +178,105 @@ namespace IMT.Markings
             {
                 if (s_WalkEdges[j] == edge) quads.Add(s_Walks[j]);
             }
+        }
+
+        /// <summary>Edge points first (in points order), then the part ends: line ends join their edge point, interior ends become crossings.</summary>
+        /// <param name="lines">Only read when there are parts.</param>
+        public static void BuildAnchors(DynamicBuffer<MarkingLine> lines, List<NodePoint> points, List<LinePart> parts, List<Anchor> anchors)
+        {
+            foreach (NodePoint point in points) MarkingAnchors.AddPoint(anchors, point.Point.Position);
+            foreach (LinePart part in parts)
+            {
+                if (!part.Selectable || part.Crosswalk) continue;
+                MarkingLine line = lines[part.Line];
+                // Line ends join their road point by identity (a shifted end is not at the point); interior ends and crossings by position.
+                if (part.Range.x == 0f) MarkingAnchors.AddHit(anchors[MarkingPoints.IndexOf(points, line.m_EdgeA, line.m_IndexA)], part.Line, 0f);
+                else MarkingAnchors.Add(anchors, MathUtils.Position(part.Axis, part.Range.x), part.Line, part.Range.x);
+                if (part.Range.y == 1f) MarkingAnchors.AddHit(anchors[MarkingPoints.IndexOf(points, line.m_EdgeB, line.m_IndexB)], part.Line, 1f);
+                else MarkingAnchors.Add(anchors, MathUtils.Position(part.Axis, part.Range.y), part.Line, part.Range.y);
+            }
+        }
+
+        /// <summary>The whole curve of each line, by its index.</summary>
+        public static void GetAxes(List<LinePart> parts, Dictionary<int, Bezier4x3> axes)
+        {
+            axes.Clear();
+            foreach (LinePart part in parts)
+            {
+                if (!part.Crosswalk) axes[part.Line] = part.Axis;
+            }
+        }
+
+        public static ContourVertex GetVertex(List<NodePoint> points, List<Anchor> anchors, int anchor)
+        {
+            if (anchor < points.Count) return new ContourVertex { Anchor = anchors[anchor], Road = points[anchor].Edge.Index, Point = points[anchor].Point };
+            return new ContourVertex { Anchor = anchors[anchor], Road = -1, Point = new MarkingPoint { Position = anchors[anchor].Position } };
+        }
+
+        /// <summary>The fillers as shapes; one with a corner or a side that does not exist any more is left out (and stays saved).</summary>
+        /// <param name="lines">Only read when there are parts.</param>
+        public static void BuildFillers(DynamicBuffer<MarkingFiller> fillers, DynamicBuffer<MarkingFillerVertex> vertices, DynamicBuffer<MarkingLine> lines,
+            List<NodePoint> points, List<LinePart> parts, List<Anchor> anchors, List<FillerShape> shapes)
+        {
+            GetAxes(parts, s_FillerAxes);
+            int end = 0;
+            for (int i = 0; i < fillers.Length; i++)
+            {
+                int start = end;
+                end += fillers[i].m_VertexCount;
+                if (end > vertices.Length) return;
+                s_Contour.Clear();
+                for (int k = start; k < end; k++)
+                {
+                    int anchor = FindAnchor(vertices[k], lines, points, parts, anchors);
+                    if (anchor < 0) break;
+                    s_Contour.Add(GetVertex(points, anchors, anchor));
+                }
+                if (s_Contour.Count < 3 || s_Contour.Count < end - start) continue;
+                var shape = new FillerShape { Index = i, Look = fillers[i].Look };
+                if (!MarkingContour.TryGetCurves(s_Contour, s_FillerAxes, true, shape.Curves, out shape.BaseSide)) continue;
+                MarkingContour.GetPolygon(shape.Curves, shape.Polygon);
+                shapes.Add(shape);
+            }
+        }
+
+        private static int FindAnchor(MarkingFillerVertex vertex, DynamicBuffer<MarkingLine> lines, List<NodePoint> points, List<LinePart> parts, List<Anchor> anchors)
+        {
+            if (!vertex.IsCrossing) return MarkingPoints.IndexOf(points, vertex.m_EdgeA, vertex.m_IndexA);
+            int first = -1, second = -1;
+            foreach (LinePart part in parts)
+            {
+                // A crosswalk may join the same two points as a stop line.
+                if (part.Crosswalk) continue;
+                if (vertex.IsFirst(lines[part.Line])) first = part.Line;
+                if (vertex.IsSecond(lines[part.Line])) second = part.Line;
+            }
+            return first < 0 || second < 0 ? -1 : MarkingAnchors.FindCrossing(anchors, points.Count, first, second, vertex.m_T);
+        }
+
+        /// <summary>The saved corners of a closed contour (indices into anchors); false when one cannot be named.</summary>
+        /// <param name="lines">Only read for crossings.</param>
+        public static bool CreateVertices(DynamicBuffer<MarkingLine> lines, List<NodePoint> points, List<Anchor> anchors, List<int> contour, List<MarkingFillerVertex> vertices)
+        {
+            vertices.Clear();
+            for (int i = 0; i < contour.Count; i++)
+            {
+                if (contour[i] < points.Count)
+                {
+                    NodePoint point = points[contour[i]];
+                    vertices.Add(new MarkingFillerVertex { m_EdgeA = point.Edge, m_IndexA = (byte)point.Index, m_T = -1f });
+                    continue;
+                }
+                Anchor previous = anchors[contour[(i + contour.Count - 1) % contour.Count]], next = anchors[contour[(i + 1) % contour.Count]];
+                if (!MarkingAnchors.TryGetCrossing(previous, anchors[contour[i]], next, out int first, out int second, out float t)) return false;
+                MarkingLine a = lines[first], b = lines[second];
+                vertices.Add(new MarkingFillerVertex
+                {
+                    m_EdgeA = a.m_EdgeA, m_IndexA = a.m_IndexA, m_EdgeB = a.m_EdgeB, m_IndexB = a.m_IndexB,
+                    m_EdgeC = b.m_EdgeA, m_IndexC = b.m_IndexA, m_EdgeD = b.m_EdgeB, m_IndexD = b.m_IndexB, m_T = t,
+                });
+            }
+            return true;
         }
 
         public static void GetStrokes(LinePart part, List<Stroke> strokes)
