@@ -62,26 +62,24 @@ namespace IMT.Markings
             float2 side = math.normalizesafe(baseSide.d.xz - baseSide.a.xz, new float2(1f, 0f));
             if (m_Style == LineStyle.FillerChevron)
             {
-                float2 axis = math.normalizesafe(Centroid(), Left(side));
+                float2 axis = math.normalizesafe(Centroid(), MathUtils.Left(side));
                 math.sincos(math.radians(math.clamp(look.Angle, 30f, 150f) * 0.5f), out float sin, out float cos);
                 m_First = axis * (look.Invert ? -sin : sin);
-                m_Second = Left(axis) * cos;
+                m_Second = MathUtils.Left(axis) * cos;
             }
             else
             {
                 // Inverted stripes lean the other way.
                 math.sincos(math.radians(m_Style == LineStyle.FillerStripe && look.Invert ? -look.Angle : look.Angle), out float sin, out float cos);
-                m_Second = side * cos + Left(side) * sin;
-                m_First = Left(m_Second);
+                m_Second = side * cos + MathUtils.Left(side) * sin;
+                m_First = MathUtils.Left(m_Second);
             }
         }
-
-        private static float2 Left(float2 v) => new float2(-v.y, v.x);
 
         private void AddHole(Quad hole, List<Side> sides)
         {
             float2 a = hole.A - m_Origin, b = hole.B - m_Origin, c = hole.C - m_Origin, d = hole.D - m_Origin;
-            float area = math.dot(c - a, -Left(d - b)) * 0.5f;
+            float area = math.dot(c - a, -MathUtils.Left(d - b)) * 0.5f;
             if (math.abs(area) < 1e-3f) return;
             float outwards = area > 0f ? -1f : 1f;
             AddSide(a, b, outwards, sides);
@@ -92,7 +90,7 @@ namespace IMT.Markings
 
         private static void AddSide(float2 a, float2 b, float outwards, List<Side> sides)
         {
-            float2 normal = math.normalizesafe(Left(b - a)) * outwards;
+            float2 normal = math.normalizesafe(MathUtils.Left(b - a)) * outwards;
             sides.Add(new Side { Normal = normal, Distance = math.dot(a, normal) });
         }
 

@@ -90,7 +90,7 @@ namespace IMT.Markings
                 ok[i] = MarkingPoints.TryFind(points, line.m_EdgeA, line.m_IndexA, out pa[i])
                     && MarkingPoints.TryFind(points, line.m_EdgeB, line.m_IndexB, out pb[i]);
                 if (!ok[i]) continue;
-                crosswalk[i] = MarkingStrokes.IsCrosswalk(line.m_Style) && line.m_EdgeA == line.m_EdgeB;
+                crosswalk[i] = line.IsCrosswalk;
                 if (crosswalk[i]) continue;
                 pa[i] = MarkingStrokes.Shift(pa[i], line.m_ShiftA);
                 pb[i] = MarkingStrokes.Shift(pb[i], line.m_ShiftB);
@@ -210,7 +210,7 @@ namespace IMT.Markings
         public static ContourVertex GetVertex(List<NodePoint> points, List<Anchor> anchors, int anchor)
         {
             if (anchor < points.Count) return new ContourVertex { Anchor = anchors[anchor], Road = points[anchor].Edge.Index, Point = points[anchor].Point };
-            return new ContourVertex { Anchor = anchors[anchor], Road = -1, Point = new MarkingPoint { Position = anchors[anchor].Position } };
+            return new ContourVertex { Anchor = anchors[anchor], Road = -1 };
         }
 
         /// <summary>The fillers as shapes; one with a corner or a side that does not exist any more is left out (and stays saved).</summary>

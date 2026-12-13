@@ -94,6 +94,9 @@ export const FILLER_SIZES: Record<number, { width: number; gap: number; angle: n
 
 export type Field = "width" | "dash" | "gap" | "offset" | "line" | "after" | "angle";
 
+/** Solid + dashed, Shark teeth, Stripe and Chevron. */
+export const hasInvert = (style: number) => [SOLID_DASHED, SHARK_TEETH, FILLER_STRIPE, FILLER_CHEVRON].includes(style);
+
 /** The settings a style uses, with their label and wheel step, in form order. */
 export const fieldsFor = (style: number): [Field, string, number][] => {
     const offset: [Field, string, number][] = [["offset", "Offset", 0.1], ["after", "Line spacing", 0.1]];

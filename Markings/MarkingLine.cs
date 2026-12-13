@@ -65,11 +65,12 @@ namespace IMT.Markings
             m_OffsetAfter = look.OffsetAfter;
         }
 
-        public bool Connects(Entity edgeA, int indexA, Entity edgeB, int indexB)
-        {
-            return (m_EdgeA == edgeA && m_IndexA == indexA && m_EdgeB == edgeB && m_IndexB == indexB)
-                || (m_EdgeA == edgeB && m_IndexA == indexB && m_EdgeB == edgeA && m_IndexB == indexA);
-        }
+        /// <summary>A crosswalk style joins two points of one road end; between two roads it is drawn as a line.</summary>
+        public bool IsCrosswalk => MarkingStrokes.IsCrosswalk(m_Style) && m_EdgeA == m_EdgeB;
+
+        public bool IsFrom(Entity edgeA, int indexA, Entity edgeB, int indexB) => m_EdgeA == edgeA && m_IndexA == indexA && m_EdgeB == edgeB && m_IndexB == indexB;
+
+        public bool Connects(Entity edgeA, int indexA, Entity edgeB, int indexB) => IsFrom(edgeA, indexA, edgeB, indexB) || IsFrom(edgeB, indexB, edgeA, indexA);
 
         public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
         {

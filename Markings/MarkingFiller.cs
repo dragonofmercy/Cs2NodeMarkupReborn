@@ -92,9 +92,9 @@ namespace IMT.Markings
 
         public bool IsCrossingOf(MarkingLine line) => IsCrossing && (IsFirst(line) || IsSecond(line));
 
-        public bool IsFirst(MarkingLine line) => m_EdgeA == line.m_EdgeA && m_IndexA == line.m_IndexA && m_EdgeB == line.m_EdgeB && m_IndexB == line.m_IndexB;
+        public bool IsFirst(MarkingLine line) => line.IsFrom(m_EdgeA, m_IndexA, m_EdgeB, m_IndexB);
 
-        public bool IsSecond(MarkingLine line) => m_EdgeC == line.m_EdgeA && m_IndexC == line.m_IndexA && m_EdgeD == line.m_EdgeB && m_IndexD == line.m_IndexB;
+        public bool IsSecond(MarkingLine line) => line.IsFrom(m_EdgeC, m_IndexC, m_EdgeD, m_IndexD);
 
         public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
         {

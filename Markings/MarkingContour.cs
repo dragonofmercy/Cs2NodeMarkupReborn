@@ -5,7 +5,7 @@ using Unity.Mathematics;
 
 namespace IMT.Markings
 {
-    /// <summary>A corner of a filler: a point of a road end (Road = its id) or a crossing of lines (Road = -1, Point.Position = the anchor's).</summary>
+    /// <summary>A corner of a filler: a point of a road end (Road = its id) or a crossing of lines (Road = -1, no Point).</summary>
     public struct ContourVertex
     {
         public Anchor Anchor;
@@ -54,7 +54,7 @@ namespace IMT.Markings
                 else if (MarkingAnchors.TryGetRange(u.Anchor, v.Anchor, out int line, out float2 range) && axes.TryGetValue(line, out Bezier4x3 axis))
                 {
                     Bezier4x3 curve = MathUtils.Cut(axis, range);
-                    curves.Add(StartsAt(u.Anchor, line, range.x) ? curve : MathUtils.Invert(curve));
+                    curves.Add(MarkingAnchors.TryGetHit(u.Anchor, line, out float at) && at == range.x ? curve : MathUtils.Invert(curve));
                 }
                 else if (u.Road >= 0 && v.Road >= 0) curves.Add(MarkingStrokes.GetCurve(u.Point, v.Point, false));
                 else return false;
@@ -101,15 +101,6 @@ namespace IMT.Markings
         }
 
         private static bool OnRoadEnd(ContourVertex u, ContourVertex v) => u.Road >= 0 && u.Road == v.Road;
-
-        private static bool StartsAt(Anchor anchor, int line, float t)
-        {
-            foreach (var hit in anchor.Hits)
-            {
-                if (hit.Line == line) return hit.T == t;
-            }
-            return false;
-        }
 
         /// <summary>
         /// The closed outline of the curves: the start of each, samples along those that are not straight, and the end of those the
@@ -158,7 +149,7 @@ namespace IMT.Markings
             for (int i = 0; i < curves.Count; i++)
             {
                 // Short steps even on straight sides: the road under them is not flat.
-                int steps = math.clamp((int)math.ceil(math.distance(curves[i].a, curves[i].b) + math.distance(curves[i].b, curves[i].c) + math.distance(curves[i].c, curves[i].d)), 1, 64);
+                int steps = math.clamp((int)math.ceil(MathUtils.Length(curves[i])), 1, 64);
                 for (int k = 0; k <= steps; k++) AddLoopPoint(MathUtils.Position(curves[i], k / (float)steps), i);
             }
             int count = s_Loop.Count;
@@ -203,16 +194,11 @@ namespace IMT.Markings
             s_LoopSides.Add(side);
         }
 
-        private static float2 Outwards(float2 from, float2 to, float sign)
-        {
-            float2 along = math.normalizesafe(to - from);
-            return new float2(along.y, -along.x) * sign;
-        }
+        private static float2 Outwards(float2 from, float2 to, float sign) => MathUtils.Right(math.normalizesafe(to - from)) * sign;
 
         private static float3 Around(int point, float2 normal, float angle, float distance)
         {
-            math.sincos(angle, out float sin, out float cos);
-            float2 turned = new float2(normal.x * cos - normal.y * sin, normal.x * sin + normal.y * cos) * distance;
+            float2 turned = MathUtils.RotateLeft(normal, angle) * distance;
             return s_LoopPoints[point] + new float3(turned.x, 0f, turned.y);
         }
 

@@ -23,8 +23,7 @@ internal static class Program
         var sides = new List<Bezier4x3>();
         for (int i = 0; i < corners.Length; i++)
         {
-            float3 from = corners[i], to = corners[(i + 1) % corners.Length];
-            sides.Add(new Bezier4x3(from, math.lerp(from, to, 1f / 3f), math.lerp(from, to, 2f / 3f), to));
+            sides.Add(MarkingStrokes.Straight(corners[i], corners[(i + 1) % corners.Length]));
         }
         var polygon = new List<float2>();
         MarkingContour.GetPolygon(sides, polygon);

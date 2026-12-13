@@ -37,11 +37,7 @@ namespace IMT.Markings
 
         public static void AddHit(Anchor anchor, int line, float t)
         {
-            foreach (var hit in anchor.Hits)
-            {
-                if (hit.Line == line) return;
-            }
-            anchor.Hits.Add(new AnchorHit { Line = line, T = t });
+            if (!TryGetHit(anchor, line, out _)) anchor.Hits.Add(new AnchorHit { Line = line, T = t });
         }
 
         public static void AddPoint(List<Anchor> anchors, float3 position)
@@ -67,7 +63,7 @@ namespace IMT.Markings
             return false;
         }
 
-        private static bool TryGetHit(Anchor anchor, int line, out float t)
+        public static bool TryGetHit(Anchor anchor, int line, out float t)
         {
             t = 0f;
             foreach (var hit in anchor.Hits)

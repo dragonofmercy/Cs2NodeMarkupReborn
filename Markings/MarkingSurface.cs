@@ -11,9 +11,17 @@ namespace IMT.Markings
     public sealed class MarkingSurface
     {
         private const int kSteps = 8;
+        private const int kStripCorners = kSteps * 6;
         private readonly List<float3> m_Corners = new List<float3>();
 
-        public void Clear() => m_Corners.Clear();
+        /// <summary>The ground each strip covers (x, z: min, then max): most positions are on few of them.</summary>
+        private readonly List<float4> m_Bounds = new List<float4>();
+
+        public void Clear()
+        {
+            m_Corners.Clear();
+            m_Bounds.Clear();
+        }
 
         /// <summary>
         /// Adds the strip between two curves running side by side (the game's node geometry is made of such strips), moved up by
@@ -25,15 +33,20 @@ namespace IMT.Markings
             left += up;
             right += up;
             float3 l0 = left.a, r0 = right.a;
+            float2 min = math.min(l0.xz, r0.xz), max = math.max(l0.xz, r0.xz);
             for (int i = 1; i <= kSteps; i++)
             {
                 float t = i / (float)kSteps;
                 float3 l1 = MathUtils.Position(left, t), r1 = MathUtils.Position(right, t);
                 m_Corners.Add(l0); m_Corners.Add(r0); m_Corners.Add(l1);
                 m_Corners.Add(r0); m_Corners.Add(r1); m_Corners.Add(l1);
+                min = math.min(min, math.min(l1.xz, r1.xz));
+                max = math.max(max, math.max(l1.xz, r1.xz));
                 l0 = l1;
                 r0 = r1;
             }
+            // Wider than the tolerance of TryHeight.
+            m_Bounds.Add(new float4(min - 0.1f, max + 0.1f));
         }
 
         /// <summary>The position moved to the surface height (the highest where strips overlap); unchanged outside the surface.</summary>
@@ -41,12 +54,16 @@ namespace IMT.Markings
         {
             bool found = false;
             float best = 0f;
-            for (int i = 0; i + 2 < m_Corners.Count; i += 3)
+            for (int strip = 0; strip < m_Bounds.Count; strip++)
             {
-                if (TryHeight(m_Corners[i], m_Corners[i + 1], m_Corners[i + 2], position.xz, out float height) && (!found || height > best))
+                if (math.any(position.xz < m_Bounds[strip].xy) || math.any(position.xz > m_Bounds[strip].zw)) continue;
+                for (int i = strip * kStripCorners; i < (strip + 1) * kStripCorners; i += 3)
                 {
-                    best = height;
-                    found = true;
+                    if (TryHeight(m_Corners[i], m_Corners[i + 1], m_Corners[i + 2], position.xz, out float height) && (!found || height > best))
+                    {
+                        best = height;
+                        found = true;
+                    }
                 }
             }
             if (found) position.y = best;

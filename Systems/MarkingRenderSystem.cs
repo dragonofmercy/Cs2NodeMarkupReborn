@@ -339,15 +339,21 @@ namespace IMT.Systems
                 m_Pixels[i] = new Color32(255, 255, 255, m_Alpha[i]);
             }
             if (full) return Texture2D.whiteTexture;
-            var texture = new Texture2D(kTilePixels, kTilePixels, TextureFormat.RGBA32, true)
-            {
-                name = "IMT filler", hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8,
-            };
+            Texture2D texture = CreateMask("IMT filler", kTilePixels, m_Pixels);
             decals.Textures.Add(texture);
-            texture.SetPixels32(m_Pixels);
-            texture.Apply(); // the mipmaps, which Compress only converts
             texture.Compress(false);
             texture.Apply(false, true);
+            return texture;
+        }
+
+        private static Texture2D CreateMask(string name, int size, Color32[] pixels)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            {
+                name = name, hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8,
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(); // with the mipmaps
             return texture;
         }
 
@@ -391,57 +397,60 @@ namespace IMT.Systems
         /// <summary>Changes whenever a line, a filler or a point of the intersection changes.</summary>
         private int GetHash(Entity node)
         {
-            bool hasLines = EntityManager.HasBuffer<MarkingLine>(node), hasSegments = EntityManager.HasBuffer<MarkingSegment>(node);
-            bool hasFillers = EntityManager.HasBuffer<MarkingFiller>(node), hasVertices = EntityManager.HasBuffer<MarkingFillerVertex>(node);
-            DynamicBuffer<MarkingLine> lines = hasLines ? EntityManager.GetBuffer<MarkingLine>(node, true) : default;
-            DynamicBuffer<MarkingSegment> segments = hasSegments ? EntityManager.GetBuffer<MarkingSegment>(node, true) : default;
-            DynamicBuffer<MarkingFiller> fillers = hasFillers ? EntityManager.GetBuffer<MarkingFiller>(node, true) : default;
-            DynamicBuffer<MarkingFillerVertex> vertices = hasVertices ? EntityManager.GetBuffer<MarkingFillerVertex>(node, true) : default;
             unchecked
             {
-                uint hash = hasLines ? (uint)lines.Length : 0;
-                for (int i = 0; hasLines && i < lines.Length; i++)
+                NativeArray<MarkingLine> lines = Read<MarkingLine>(node);
+                uint hash = (uint)lines.Length;
+                foreach (MarkingLine line in lines)
                 {
-                    MarkingLine line = lines[i];
-                    Color32 c = line.m_Color;
                     hash = hash * 31 + (uint)line.m_EdgeA.Index;
                     hash = hash * 31 + (uint)line.m_EdgeB.Index;
-                    hash = hash * 31 + (uint)(line.m_IndexA | (line.m_IndexB << 8) | ((int)line.m_Style << 16));
-                    hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
-                    hash = hash * 31 + math.hash(new float3(line.m_Width, line.m_Dash, line.m_Gap));
-                    hash = hash * 31 + math.hash(new float4(line.m_Offset, line.m_LineWidth, line.m_Invert ? 1f : 0f, line.m_OffsetAfter));
+                    hash = hash * 31 + (uint)(line.m_IndexA | (line.m_IndexB << 8));
+                    hash = hash * 31 + GetHash(line.Look);
                     hash = hash * 31 + math.hash(line.Offsets);
                 }
-                for (int i = 0; hasSegments && i < segments.Length; i++)
+                foreach (MarkingSegment segment in Read<MarkingSegment>(node))
                 {
-                    MarkingSegment s = segments[i];
-                    Color32 c = s.m_Color;
-                    hash = hash * 31 + (uint)s.m_EdgeA.Index;
-                    hash = hash * 31 + (uint)s.m_EdgeB.Index;
-                    hash = hash * 31 + (uint)(s.m_IndexA | (s.m_IndexB << 8) | ((int)s.m_Style << 16) | (s.m_Hidden ? 1 << 24 : 0) | (s.m_Invert ? 1 << 25 : 0));
-                    hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
-                    hash = hash * 31 + math.hash(new float3(s.m_Width, s.m_Dash, s.m_Gap));
-                    hash = hash * 31 + math.hash(new float4(s.m_From, s.m_To, s.m_CutA, s.m_CutB));
+                    hash = hash * 31 + (uint)segment.m_EdgeA.Index;
+                    hash = hash * 31 + (uint)segment.m_EdgeB.Index;
+                    hash = hash * 31 + (uint)(segment.m_IndexA | (segment.m_IndexB << 8));
+                    hash = hash * 31 + GetHash(segment.Range.Look);
+                    hash = hash * 31 + math.hash(new float2(segment.m_From, segment.m_To));
                 }
-                for (int i = 0; hasFillers && i < fillers.Length; i++)
+                foreach (MarkingFiller filler in Read<MarkingFiller>(node))
                 {
-                    MarkingFiller f = fillers[i];
-                    Color32 c = f.m_Color;
-                    hash = hash * 31 + (uint)((int)f.m_Style | (f.m_Invert ? 1 << 8 : 0) | (f.m_VertexCount << 9));
-                    hash = hash * 31 + (uint)f.m_BaseSide;
-                    hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
-                    hash = hash * 31 + math.hash(new float4(f.m_Width, f.m_Gap, f.m_Offset, f.m_Angle));
+                    hash = hash * 31 + GetHash(filler.Look);
+                    hash = hash * 31 + (uint)filler.m_VertexCount;
+                    hash = hash * 31 + (uint)filler.m_BaseSide;
                 }
-                for (int i = 0; hasVertices && i < vertices.Length; i++)
+                foreach (MarkingFillerVertex v in Read<MarkingFillerVertex>(node))
                 {
-                    MarkingFillerVertex v = vertices[i];
                     hash = hash * 31 + math.hash(new int4(v.m_EdgeA.Index, v.m_EdgeB.Index, v.m_EdgeC.Index, v.m_EdgeD.Index));
                     hash = hash * 31 + (uint)(v.m_IndexA | (v.m_IndexB << 8) | (v.m_IndexC << 16) | (v.m_IndexD << 24));
-                    hash = hash * 31 + math.hash(new float2(v.m_T, 0f));
+                    hash = hash * 31 + math.asuint(v.m_T);
                 }
                 foreach (NodePoint point in m_Points) hash = hash * 31 + math.hash(point.Point.Position);
                 return (int)hash;
             }
+        }
+
+        /// <summary>Every field of a look but the opacity: decals are drawn opaque.</summary>
+        private static uint GetHash(LineLook look)
+        {
+            unchecked
+            {
+                uint hash = (uint)((int)look.Style | (look.Hidden ? 1 << 8 : 0) | (look.Invert ? 1 << 9 : 0));
+                hash = hash * 31 + (uint)(look.Color.r | (look.Color.g << 8) | (look.Color.b << 16));
+                hash = hash * 31 + math.hash(new float4(look.Width, look.Dash, look.Gap, look.Angle));
+                hash = hash * 31 + math.hash(new float3(look.Offset, look.LineWidth, look.OffsetAfter));
+                return hash * 31 + math.hash(new float2(look.CutA, look.CutB));
+            }
+        }
+
+        /// <summary>A buffer of the node, empty when it has none.</summary>
+        private NativeArray<T> Read<T>(Entity node) where T : unmanaged, IBufferElementData
+        {
+            return EntityManager.HasBuffer<T>(node) ? EntityManager.GetBuffer<T>(node, true).AsNativeArray() : default;
         }
 
         /// <summary>Ribbons of the current strokes (relative to the origin, laid on the surface); false when there is nothing to draw.</summary>
@@ -521,12 +530,7 @@ namespace IMT.Systems
                     pixels[y * size + x] = new Color32(255, 255, 255, (byte)math.round(math.saturate(inside + 0.5f) * 255f));
                 }
             }
-            m_Tooth = new Texture2D(size, size, TextureFormat.RGBA32, true)
-            {
-                name = "IMT tooth", hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8,
-            };
-            m_Tooth.SetPixels32(pixels);
-            m_Tooth.Apply();
+            m_Tooth = CreateMask("IMT tooth", size, pixels);
             return m_Tooth;
         }
 
@@ -579,21 +583,14 @@ namespace IMT.Systems
                 FillerShape shape = m_Tool.FillerShapes[i];
                 if (i != m_Tool.HoveredFiller && shape.Index != m_Tool.SelectedFiller) continue;
                 Color color = i == m_Tool.HoveredFiller ? s_PointHover : s_SelectionBorder;
-                int count = shape.Curves.Count;
+                bool selected = shape.Index == m_Tool.SelectedFiller;
                 // Around the area, as the border of a selected line, at the height of the road.
                 m_Sides.Clear();
                 foreach (Bezier4x3 side in shape.Curves) m_Sides.Add(surface.Lift(side));
                 MarkingContour.GetOutline(m_Sides, kOutlineDistance, m_Outline);
                 foreach (OutlinePiece piece in m_Outline)
                 {
-                    int k = piece.Side;
-                    Color drawn = color;
-                    if (shape.Index == m_Tool.SelectedFiller)
-                    {
-                        // Chevrons run between two rails, as in NodeMarkup: the sides next to the base. The other patterns show the base itself.
-                        if (shape.Look.Style == LineStyle.FillerChevron) drawn = k == (shape.BaseSide + 1) % count ? s_RailLeft : k == (shape.BaseSide + count - 1) % count ? s_RailRight : color;
-                        else if (shape.Look.Style != LineStyle.FillerSolid && k == shape.BaseSide) drawn = s_PointStart;
-                    }
+                    Color drawn = selected ? SideColor(shape, piece.Side, color) : color;
                     var line = new Line3.Segment(surface.Snap(piece.Line.a), surface.Snap(piece.Line.b));
                     buffer.DrawLine(drawn, drawn, 0f, kAbsolute, line, kOutlineWidth, new float2(1f, 1f));
                 }
@@ -654,6 +651,16 @@ namespace IMT.Systems
             }
         }
 
+        /// <summary>Chevrons run between two rails, as in NodeMarkup: the sides next to the base. The other patterns show the base itself.</summary>
+        private static Color SideColor(FillerShape shape, int side, Color other)
+        {
+            int count = shape.Curves.Count;
+            if (shape.Look.Style == LineStyle.FillerSolid) return other;
+            if (shape.Look.Style != LineStyle.FillerChevron) return side == shape.BaseSide ? s_PointStart : other;
+            if (side == (shape.BaseSide + 1) % count) return s_RailLeft;
+            return side == (shape.BaseSide + count - 1) % count ? s_RailRight : other;
+        }
+
         /// <summary>The circle of the intersection under the pointer, tilted along the road: a flat or projected one sinks into slopes and bridges.</summary>
         private void DrawNodeCircle(OverlayRenderSystem.Buffer buffer, Entity node)
         {
@@ -663,12 +670,13 @@ namespace IMT.Systems
             float3 centre = EntityManager.GetComponentData<Node>(node).m_Position;
             MarkingPoints.GetSurface(EntityManager, node, m_Surface);
             if (m_Surface.TryFit(centre.xz - radius, radius * 2f, out float height, out float2 slope)) centre.y = height;
+            var from = new float2(1f, 0f);
             for (int i = 0; i < 4; i++)
             {
-                float2 from = i == 0 ? new float2(1f, 0f) : i == 1 ? new float2(0f, 1f) : i == 2 ? new float2(-1f, 0f) : new float2(0f, -1f);
-                var to = new float2(-from.y, from.x);
+                float2 to = MathUtils.Left(from);
                 var arc = new Bezier4x3(OnPlane(from * radius), OnPlane(from * radius + to * handle), OnPlane(to * radius + from * handle), OnPlane(to * radius));
                 buffer.DrawCurve(s_NodeHover, s_NodeHover, 0f, kAbsolute, arc, 0.5f);
+                from = to;
             }
 
             float3 OnPlane(float2 offset) => centre + new float3(offset.x, math.dot(offset, slope), offset.y);

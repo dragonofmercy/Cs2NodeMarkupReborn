@@ -30,10 +30,7 @@ namespace IMT.Markings
         public float m_CutA;
         public float m_CutB;
 
-        public bool IsOn(MarkingLine line)
-        {
-            return m_EdgeA == line.m_EdgeA && m_IndexA == line.m_IndexA && m_EdgeB == line.m_EdgeB && m_IndexB == line.m_IndexB;
-        }
+        public bool IsOn(MarkingLine line) => line.IsFrom(m_EdgeA, m_IndexA, m_EdgeB, m_IndexB);
 
         public LookRange Range => new LookRange
         {
