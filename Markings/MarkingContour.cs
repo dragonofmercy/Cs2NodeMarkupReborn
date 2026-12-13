@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Colossal.Mathematics;
 using Unity.Mathematics;
@@ -144,6 +145,21 @@ namespace IMT.Markings
                 if (a.y > p.y != b.y > p.y && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)) inside = !inside;
             }
             return inside;
+        }
+
+        /// <summary>Which of <paramref name="count"/> stacked areas a click takes: the topmost (last) one hit, or the next one hit below the selected one, back to the top after the last. -1 = none.</summary>
+        public static int Pick(int count, int selected, Predicate<int> hit)
+        {
+            int from = selected >= 0 && selected < count && hit(selected) ? selected : count;
+            for (int i = from - 1; i >= 0; i--)
+            {
+                if (hit(i)) return i;
+            }
+            for (int i = count - 1; i >= from; i--)
+            {
+                if (hit(i)) return i;
+            }
+            return -1;
         }
     }
 }

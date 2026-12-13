@@ -332,6 +332,9 @@ internal static class Program
         MarkingContour.GetPolygon(curves, polygon);
         Check(math.abs(MarkingContour.Area(polygon) - 97.5f) < 0.01f, "area of the square");
         Check(MarkingContour.Contains(polygon, new float2(5f, 5f)) && !MarkingContour.Contains(polygon, new float2(-1f, 5f)), "inside and outside");
+        Check(MarkingContour.Pick(3, -1, i => i < 2) == 1 && MarkingContour.Pick(3, 2, i => i < 2) == 1, "the topmost area under the pointer");
+        Check(MarkingContour.Pick(3, 2, i => i != 1) == 0 && MarkingContour.Pick(3, 0, i => i != 1) == 2, "a click again goes one area down, then back to the top");
+        Check(MarkingContour.Pick(3, 1, i => i == 1) == 1 && MarkingContour.Pick(3, 1, i => false) == -1, "an area alone stays picked, none outside");
         Check(MarkingContour.TryGetCurves(square.GetRange(0, 2), axes, false, curves, out _) && curves.Count == 1 && Near(curves[0].d.z, 10f), "an open contour has no closing side");
         Check(MarkingContour.TryGetCurves(new List<ContourVertex> { square[1], square[0] }, axes, false, curves, out _) && Near(curves[0].a.z, 10f) && Near(curves[0].d.z, 0f), "a side runs from its first vertex, whatever the line direction");
         Check(MarkingContour.TryGetCurves(new List<ContourVertex> { square[0], square[2] }, axes, false, curves, out _) && Near(curves[0].b.x, 0f) && curves[0].b.z > 1f, "no line between two roads: the curve it would have");

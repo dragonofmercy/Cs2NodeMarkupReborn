@@ -292,11 +292,12 @@ namespace IMT.Systems
                 hole.B = part.B.Position.xz + hole.B - hole.C;
                 m_Holes.Add(hole);
             }
-            foreach (FillerShape shape in m_Shapes) AddTiles(decals, shape, material);
+            // Asked to draw under the lines (0), the newest on top as it is the one picked first.
+            for (int i = 0; i < m_Shapes.Count; i++) AddTiles(decals, m_Shapes[i], material, i - m_Shapes.Count);
         }
 
         /// <summary>The boxes of a filler: square tiles over its bounds, each along the slope of the road, those without paint left out.</summary>
-        private void AddTiles(NodeDecals decals, FillerShape shape, Material material)
+        private void AddTiles(NodeDecals decals, FillerShape shape, Material material, int order)
         {
             var mask = new FillerMask(shape.Look, shape.Polygon, shape.Curves[shape.BaseSide], m_Holes);
             float2 min = float.MaxValue, max = float.MinValue;
@@ -319,8 +320,7 @@ namespace IMT.Systems
                 // Longer along the slope, to cover the same ground.
                 var scale = new Vector3(kTileSize * math.sqrt(1f + slope.x * slope.x), kDecalTop + kDecalBottom, kTileSize * math.sqrt(1f + slope.y * slope.y));
                 SetBlock(shape.Look.Color, GetMask(decals));
-                // Asked to draw under the lines.
-                AddBox(decals, Matrix4x4.TRS(centre, Quaternion.LookRotation(new Vector3(0f, slope.y, 1f), up), scale), material, -1);
+                AddBox(decals, Matrix4x4.TRS(centre, Quaternion.LookRotation(new Vector3(0f, slope.y, 1f), up), scale), material, order);
             }
         }
 

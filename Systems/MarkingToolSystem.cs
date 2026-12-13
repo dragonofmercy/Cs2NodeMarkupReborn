@@ -437,7 +437,7 @@ namespace IMT.Systems
                     if (!FillerMode && HoveredAnchor < 0 && FirstAnchor < 0)
                     {
                         // Lines win, but from closer inside a filler: those around a narrow one would leave nothing of it to click.
-                        int inside = FillerShapes.FindLastIndex(shape => MarkingContour.Contains(shape.Polygon, position));
+                        int inside = MarkingContour.Pick(FillerShapes.Count, FillerShapes.FindIndex(shape => shape.Index == SelectedFiller), i => MarkingContour.Contains(FillerShapes[i].Polygon, position));
                         HoveredPart = FindPart(position, inside >= 0 ? 0.3f : 1f);
                         if (HoveredPart < 0) HoveredFiller = inside;
                     }
