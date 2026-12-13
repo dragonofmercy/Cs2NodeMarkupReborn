@@ -10,8 +10,8 @@ namespace IMT.Markings
     [InternalBufferCapacity(0)]
     public struct MarkingSegment : IBufferElementData, ISerializable
     {
-        // 2: m_Invert.
-        private const byte kVersion = 2;
+        // 2: m_Invert. 3: m_CutA and m_CutB (length left undrawn at each end).
+        private const byte kVersion = 3;
 
         public Entity m_EdgeA;
         public Entity m_EdgeB;
@@ -26,6 +26,9 @@ namespace IMT.Markings
         public float m_Gap;
         public bool m_Hidden;
         public bool m_Invert;
+        // As on MarkingLine, from the segment's own ends.
+        public float m_CutA;
+        public float m_CutB;
 
         public bool IsOn(MarkingLine line)
         {
@@ -36,7 +39,7 @@ namespace IMT.Markings
         {
             From = m_From,
             To = m_To,
-            Look = new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = m_Hidden, Invert = m_Invert },
+            Look = new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = m_Hidden, Invert = m_Invert, CutA = m_CutA, CutB = m_CutB },
         };
 
         public static MarkingSegment Create(MarkingLine line, LookRange range)
@@ -56,6 +59,8 @@ namespace IMT.Markings
                 m_Gap = range.Look.Gap,
                 m_Hidden = range.Look.Hidden,
                 m_Invert = range.Look.Invert,
+                m_CutA = range.Look.CutA,
+                m_CutB = range.Look.CutB,
             };
         }
 
@@ -75,6 +80,8 @@ namespace IMT.Markings
             writer.Write(m_Gap);
             writer.Write(m_Hidden);
             writer.Write(m_Invert);
+            writer.Write(m_CutA);
+            writer.Write(m_CutB);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
@@ -96,6 +103,12 @@ namespace IMT.Markings
             reader.Read(out m_Gap);
             reader.Read(out m_Hidden);
             if (version >= 2) reader.Read(out m_Invert);
+            if (version >= 3)
+            {
+                reader.Read(out m_CutA);
+                reader.Read(out m_CutB);
+            }
+            else m_CutA = m_CutB = 0f;
         }
     }
 }

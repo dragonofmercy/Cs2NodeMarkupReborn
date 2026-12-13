@@ -322,7 +322,7 @@ namespace IMT.Systems
                     hash = hash * 31 + (uint)(s.m_IndexA | (s.m_IndexB << 8) | ((int)s.m_Style << 16) | (s.m_Hidden ? 1 << 24 : 0) | (s.m_Invert ? 1 << 25 : 0));
                     hash = hash * 31 + (uint)(c.r | (c.g << 8) | (c.b << 16));
                     hash = hash * 31 + math.hash(new float3(s.m_Width, s.m_Dash, s.m_Gap));
-                    hash = hash * 31 + math.hash(new float2(s.m_From, s.m_To));
+                    hash = hash * 31 + math.hash(new float4(s.m_From, s.m_To, s.m_CutA, s.m_CutB));
                 }
                 foreach (NodePoint point in m_Points) hash = hash * 31 + math.hash(point.Point.Position);
                 return (int)hash;

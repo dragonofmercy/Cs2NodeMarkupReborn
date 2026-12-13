@@ -97,26 +97,43 @@ namespace IMT.Systems
         /// <summary>The selection is a crosswalk (always whole): it takes crosswalk styles only.</summary>
         public bool SelectionIsCrosswalk => HasSelection && Parts[m_SelLookPart].Crosswalk;
 
+        /// <summary>The ends of the pending or selected whole line can be shifted sideways (not a crosswalk).</summary>
+        public bool CanOffset => CanTrim && (HasNewLine || SelectionIsWholeLine);
         /// <summary>
-        /// The ends of the pending or selected whole line can be shifted sideways and cut (not a crosswalk). LineCount: the panel also asks
+        /// The ends of the pending line or of the selection, whole line or not, can be cut (not a crosswalk). LineCount: the panel also asks
         /// while a city loads, when the node of the last selection is already destroyed.
         /// </summary>
-        public bool CanOffset => HasNewLine || (SelectionIsWholeLine && !SelectionIsCrosswalk && m_SelLine < LineCount);
-        /// <summary>Sideways shifts (x: A end, y: B end) and cuts (z: A, w: B) of the selected line, else of the pending line.</summary>
+        public bool CanTrim => HasNewLine || (HasSelection && !SelectionIsCrosswalk && m_SelLine < LineCount);
+        /// <summary>
+        /// Sideways shifts (x: A end, y: B end) and cuts (z: A, w: B) of the selected line, else of the pending line. Selected segments
+        /// have no shifts, and the cuts of the two ends of the selection.
+        /// </summary>
         public float4 EndOffsets
         {
             get
             {
-                if (!CanOffset) return float4.zero;
+                if (!CanTrim) return float4.zero;
                 if (!HasSelection) return m_NewOffsets;
+                if (!CanOffset) return new float4(0f, 0f, Parts[SelectedParts[0]].Look.CutA, Parts[SelectedParts[SelectedParts.Count - 1]].Look.CutB);
                 return EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Offsets;
             }
             private set
             {
-                if (!CanOffset) return;
+                if (!CanTrim) return;
                 if (!HasSelection)
                 {
                     m_NewOffsets = value;
+                    return;
+                }
+                if (!CanOffset)
+                {
+                    int first = SelectedParts[0], last = SelectedParts[SelectedParts.Count - 1];
+                    EditParts((index, look) =>
+                    {
+                        if (index == first) look.CutA = value.z;
+                        if (index == last) look.CutB = value.w;
+                        return look;
+                    });
                     return;
                 }
                 DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
@@ -129,9 +146,10 @@ namespace IMT.Systems
         /// <summary>The same as the panel shows them: shifts of the start (x) and end (y), positive towards the sidewalk for a stop line, then their cuts (z, w).</summary>
         public float4 Offsets => SwapView(EndOffsets);
 
-        /// <param name="index">Component of <see cref="Offsets"/> to set.</param>
+        /// <param name="index">Component of <see cref="Offsets"/> to set; a shift (0 or 1) does nothing on segments.</param>
         public void SetOffset(int index, float value)
         {
+            if (index < 2 && !CanOffset) return;
             float4 offsets = Offsets;
             offsets[index] = value;
             EndOffsets = SwapView(offsets);
@@ -150,13 +168,13 @@ namespace IMT.Systems
         /// A line starts at its A end, the first point picked, and its offsets go right. A stop line starts at its sidewalk end
         /// whatever the order, and its offsets go towards that sidewalk: a template gives the same line on both sides of a road.
         /// </summary>
-        /// <param name="start">Index in Points of the line's start, -1 when no line takes offsets.</param>
+        /// <param name="start">Index in Anchors (road points lead it) of the start of the line or of the selected segments, -1 when there is none.</param>
         public void GetStart(out int start, out bool startIsB, out float sign)
         {
             start = -1;
             startIsB = false;
             sign = 1f;
-            if (!CanOffset) return;
+            if (!CanTrim) return;
             int a = NewLineA, b = NewLineB;
             if (HasSelection)
             {
@@ -164,11 +182,16 @@ namespace IMT.Systems
                 b = MarkingPoints.IndexOf(Points, m_SelEdgeB, m_SelIndexB);
             }
             start = a;
-            if (!IsStopLine || a < 0 || b < 0 || a >= Points.Count || b >= Points.Count) return;
-            NodePoint pa = Points[a], pb = Points[b];
-            startIsB = MarkingStrokes.StopLineStartsAtB(pa.Point, pb.Point, pa.SideDistance, pb.SideDistance);
-            if (startIsB) start = b;
-            if (MarkingStrokes.IsLeftOf(pa.Point, pb.Point) != startIsB) sign = -1f;
+            if (IsStopLine && a >= 0 && b >= 0 && a < Points.Count && b < Points.Count)
+            {
+                NodePoint pa = Points[a], pb = Points[b];
+                startIsB = MarkingStrokes.StopLineStartsAtB(pa.Point, pb.Point, pa.SideDistance, pb.SideDistance);
+                if (startIsB) start = b;
+                if (MarkingStrokes.IsLeftOf(pa.Point, pb.Point) != startIsB) sign = -1f;
+            }
+            if (CanOffset) return;
+            float t = startIsB ? Parts[SelectedParts[SelectedParts.Count - 1]].Range.y : Parts[SelectedParts[0]].Range.x;
+            start = Anchors.FindIndex(anchor => anchor.Hits.Exists(hit => hit.Line == m_SelLine && hit.T == t));
         }
 
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
@@ -238,12 +261,18 @@ namespace IMT.Systems
                 lines[m_SelLine] = line;
                 return;
             }
+            EditParts((_, look) => change(look));
+        }
+
+        /// <summary>Applies a change to the look of each selected part (given with its index in Parts), in Parts too: the next edit of the frame reads it.</summary>
+        private void EditParts(Func<int, LineLook, LineLook> change)
+        {
             EditSelectedRanges(ranges =>
             {
                 foreach (int index in SelectedParts)
                 {
                     LinePart part = Parts[index];
-                    part.Look = change(part.Look);
+                    part.Look = change(index, part.Look);
                     MarkingParts.Set(ranges, part.Range.x, part.Range.y, part.Look);
                     Parts[index] = part;
                 }

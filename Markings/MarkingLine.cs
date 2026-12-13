@@ -51,7 +51,7 @@ namespace IMT.Markings
 
         public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = false, Offset = m_Offset, LineWidth = m_LineWidth, Invert = m_Invert, OffsetAfter = m_OffsetAfter };
 
-        /// <summary>Takes every field of a look but Hidden (a whole line is never hidden, its segments are).</summary>
+        /// <summary>Takes every field of a look but Hidden and the cuts (a whole line is never hidden, its segments are, and it has its own cuts).</summary>
         public void SetLook(LineLook look)
         {
             m_Style = look.Style;

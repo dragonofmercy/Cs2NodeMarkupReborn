@@ -244,6 +244,22 @@ internal static class Program
         Check(whole.x == 0f && whole.y == 1f && Near(cut.x, 0.25f) && Near(cut.y, 0.9f), "cut: metres left out at each end");
         Check(over.x >= over.y && crossed.x >= crossed.y, "cut: nothing left of a line cut whole");
 
+        // The same inside a segment: metres from its own ends.
+        float2 inner = MarkingParts.Cut(twenty, new float2(0.5f, 1f), 2f, 1f), all = MarkingParts.Cut(twenty, new float2(0.25f, 0.5f), 50f, 0f);
+        Check(Near(inner.x, 0.6f) && Near(inner.y, 0.95f), "segment cut: metres from the segment's ends");
+        Check(all.x >= all.y, "segment cut: nothing left of a segment cut whole");
+
+        // A trimmed segment split by a new crossing is still trimmed from its original ends.
+        var cutSpans = new List<float2> { new float2(0f, 0.2f), new float2(0.2f, 0.4f), new float2(0.4f, 0.7f), new float2(0.7f, 1f) };
+        var cutRanges = new List<LookRange> { new LookRange { From = 0.2f, To = 0.7f, Look = new LineLook { CutA = 1f, CutB = 2f } } };
+        float2 reach1 = MarkingParts.Reach(cutSpans, cutRanges, 1), reach2 = MarkingParts.Reach(cutSpans, cutRanges, 2);
+        Check(Near(reach1.x, 0.2f) && Near(reach1.y, 0.7f) && Near(reach2.x, 0.2f) && Near(reach2.y, 0.7f), "parts sharing a saved look reach over all of them");
+
+        // Painting the middle of a trimmed range leaves the trims on its outer ends only.
+        MarkingParts.Set(cutRanges, 0.4f, 0.5f, new LineLook());
+        LookRange cutLeft = cutRanges[MarkingParts.Find(cutRanges, 0.3f)], cutRight = cutRanges[MarkingParts.Find(cutRanges, 0.6f)];
+        Check(cutRanges.Count == 3 && cutLeft.Look.CutA == 1f && cutLeft.Look.CutB == 0f && cutRight.Look.CutA == 0f && cutRight.Look.CutB == 2f, "split range keeps its trims outside");
+
         // A shifted end belongs to its road point whatever the distance, once per line.
         var ends = new List<Anchor>();
         MarkingAnchors.AddPoint(ends, new float3(0f, 0f, 0f));

@@ -16,7 +16,7 @@ namespace IMT.Markings
         public bool Crosswalk;
         /// <summary>A line between two points of one road end.</summary>
         public bool StopLine;
-        /// <summary>Drawn part of the line's axis: lines stop at the crosswalks they start or end in and at their own cuts (the whole axis still selects).</summary>
+        /// <summary>Drawn part of the line's axis: lines stop at the crosswalks they start or end in, at their own cuts and at those of their segments (the whole axis still selects).</summary>
         public float2 Trim;
         public MarkingPoint A;
         public MarkingPoint B;
@@ -114,16 +114,25 @@ namespace IMT.Markings
                     if (segments[s].IsOn(line)) ranges.Add(segments[s].Range);
                 }
 
-                foreach (float2 span in spans)
+                for (int s = 0; s < spans.Count; s++)
                 {
+                    float2 span = spans[s], drawn = trim;
                     LineLook look = line.Look;
                     int found = MarkingParts.Find(ranges, (span.x + span.y) * 0.5f);
                     if (found >= 0) look = ranges[found].Look;
+                    if (look.CutA > 0f || look.CutB > 0f)
+                    {
+                        float2 reach = MarkingParts.Reach(spans, ranges, s), cut = MarkingParts.Cut(axes[i], reach, look.CutA, look.CutB);
+                        drawn = new float2(math.max(trim.x, cut.x), math.min(trim.y, cut.y));
+                        // Only the pieces at the ends of the reach show a cut, and save it when edited.
+                        if (span.x > reach.x) look.CutA = 0f;
+                        if (span.y < reach.y) look.CutB = 0f;
+                    }
                     // A crosswalk look between two roads is drawn solid (crosswalks are the same-edge case above).
                     if (MarkingStrokes.IsCrosswalk(look.Style)) look.Style = LineStyle.Solid;
                     parts.Add(new LinePart
                     {
-                        Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, StopLine = line.m_EdgeA == line.m_EdgeB, Trim = trim, A = pa[i], B = pb[i],
+                        Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, StopLine = line.m_EdgeA == line.m_EdgeB, Trim = drawn, A = pa[i], B = pb[i],
                     });
                 }
             }

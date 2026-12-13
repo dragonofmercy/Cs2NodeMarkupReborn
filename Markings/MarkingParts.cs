@@ -20,6 +20,9 @@ namespace IMT.Markings
         public float OffsetAfter;
         /// <summary>SolidAndDashed: the dashed line on the other side; SharkTeeth: the points.</summary>
         public bool Invert;
+        /// <summary>Segments only (a line has its own): the length left undrawn from the A side end and from the B side end, in metres.</summary>
+        public float CutA;
+        public float CutB;
     }
 
     /// <summary>A look over [From, To] of a line axis (A to B direction).</summary>
@@ -76,9 +79,12 @@ namespace IMT.Markings
         }
 
         /// <summary>The drawn range of a line whose first start and last end metres are left out; x >= y when nothing is left.</summary>
-        public static float2 Cut(Bezier4x3 axis, float start, float end)
+        public static float2 Cut(Bezier4x3 axis, float start, float end) => Cut(axis, new float2(0f, 1f), start, end);
+
+        /// <summary>The same for a range of the line: metres from the range's own ends.</summary>
+        public static float2 Cut(Bezier4x3 axis, float2 range, float start, float end)
         {
-            Bounds1 head = new Bounds1(0f, 1f), tail = new Bounds1(0f, 1f);
+            Bounds1 head = new Bounds1(range.x, range.y), tail = head;
             MathUtils.ClampLength(axis, ref head, start);
             MathUtils.ClampLengthInverse(axis, ref tail, end);
             return new float2(head.max, tail.min);
@@ -175,6 +181,18 @@ namespace IMT.Markings
             return -1;
         }
 
+        /// <summary>
+        /// The span at index (its middle is on a saved look) with its neighbours on the same look: what was one segment before new
+        /// crossings split it.
+        /// </summary>
+        public static float2 Reach(List<float2> spans, List<LookRange> ranges, int index)
+        {
+            int found = Find(ranges, math.csum(spans[index]) * 0.5f), first = index, last = index;
+            while (first > 0 && Find(ranges, math.csum(spans[first - 1]) * 0.5f) == found) first--;
+            while (last < spans.Count - 1 && Find(ranges, math.csum(spans[last + 1]) * 0.5f) == found) last++;
+            return new float2(spans[first].x, spans[last].y);
+        }
+
         public static void Set(List<LookRange> ranges, float from, float to, LineLook look)
         {
             Clear(ranges, from, to);
@@ -188,8 +206,11 @@ namespace IMT.Markings
                 LookRange range = ranges[i];
                 if (range.From >= to || range.To <= from) continue;
                 ranges.RemoveAt(i);
-                if (range.From < from) ranges.Add(new LookRange { From = range.From, To = from, Look = range.Look });
-                if (range.To > to) ranges.Add(new LookRange { From = to, To = range.To, Look = range.Look });
+                // What is left keeps its cut at its outer end only.
+                LineLook left = range.Look, right = range.Look;
+                left.CutB = right.CutA = 0f;
+                if (range.From < from) ranges.Add(new LookRange { From = range.From, To = from, Look = left });
+                if (range.To > to) ranges.Add(new LookRange { From = to, To = range.To, Look = right });
             }
         }
     }

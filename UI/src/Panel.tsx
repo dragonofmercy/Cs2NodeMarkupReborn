@@ -234,15 +234,15 @@ const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean
     <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 
-/** Offsets of a line's two ends, start then end: across the line, then along it (the line is drawn shorter, its points stay). */
-const OffsetRows = ({ values, onChange }: { values: Partial<Record<b.EndOffset, number>>; onChange: (key: b.EndOffset, value: number) => void }) => {
+/** Offsets of a line's two ends, start then end: across the line (not for segments), then along it (the line is drawn shorter, its points stay). */
+const OffsetRows = ({ values, segment, onChange }: { values: Partial<Record<b.EndOffset, number>>; segment?: boolean; onChange: (key: b.EndOffset, value: number) => void }) => {
     const stepper = (key: b.EndOffset) => {
         const [, step, min, max] = b.END_OFFSETS[key];
         return <Stepper value={values[key] ?? 0} step={step} onChange={(v) => onChange(key, Math.max(min, Math.min(max, v)))} />;
     };
     return (
         <>
-            <Row label="Side offset">{stepper("startShift")}<div className={s.gap} />{stepper("endShift")}</Row>
+            {!segment && <Row label="Side offset">{stepper("startShift")}<div className={s.gap} />{stepper("endShift")}</Row>}
             <Row label="End trim">{stepper("startCut")}<div className={s.gap} />{stepper("endCut")}</Row>
         </>
     );
@@ -290,8 +290,8 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
-                    {(newLine || (partSelected && wholeLine && !crosswalk)) && (
-                        <OffsetRows values={look} onChange={b.setEndOffset} />
+                    {(newLine || !crosswalk) && (
+                        <OffsetRows values={look} segment={!newLine && !wholeLine} onChange={b.setEndOffset} />
                     )}
                     {partSelected && !crosswalk && (
                         <Row label="Visibility">
@@ -454,7 +454,7 @@ export const MarkingPanel = () => {
                     ? "Select a point to create or delete a crosswalk."
                     : newLine
                         ? "Set the new line up, then Create line. Right click cancels. Side offset moves the start (orange marker) then the end sideways, End trim draws the line shorter there."
-                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Right click steps back. Side offset moves the start (orange marker) then the end sideways, End trim draws the line shorter there.";
+                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them start a new line. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Right click steps back. Side offset moves the start (orange marker) then the end of a whole line sideways, End trim draws a line or a segment shorter there.";
     const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
     const header = (
         <div className={s.header}>
