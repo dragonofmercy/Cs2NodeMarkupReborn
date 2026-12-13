@@ -46,12 +46,14 @@ export const setNewCrosswalk = (t?: Template) =>
     trigger(GROUP, "setNewCrosswalk", t ? [t.style, t.color, t.width, t.dash, t.gap, t.offset ?? CROSSWALK.offset, t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after].join("|") : "");
 /** The offsets of a line's two ends: sideways (shift) and along it (cut), as MarkingToolSystem.Offsets. */
 export type EndOffset = "startShift" | "endShift" | "startCut" | "endCut";
-export const END_OFFSETS: Record<EndOffset, (value: number) => void> = {
-    startShift: (value) => trigger(GROUP, "setStartShift", value),
-    endShift: (value) => trigger(GROUP, "setEndShift", value),
-    startCut: (value) => trigger(GROUP, "setStartCut", value),
-    endCut: (value) => trigger(GROUP, "setEndCut", value),
+/** Their index in it, step, and range as MarkingUISystem clamps it. */
+export const END_OFFSETS: Record<EndOffset, [index: number, step: number, min: number, max: number]> = {
+    startShift: [0, 0.05, -10, 10],
+    endShift: [1, 0.05, -10, 10],
+    startCut: [2, 0.25, 0, 100],
+    endCut: [3, 0.25, 0, 100],
 };
+export const setEndOffset = (key: EndOffset, value: number) => trigger(GROUP, "setEndOffset", END_OFFSETS[key][0], value);
 export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
@@ -163,8 +165,8 @@ export const applyTemplate = (t: Template) => {
     setGap(t.gap);
     setInvert(!!t.invert);
     // Outside stop lines, a template without offsets leaves those set by hand on the line.
-    const ends = Object.keys(END_OFFSETS) as EndOffset[];
-    if (groupOf(t) === "stop" || ends.some((end) => t[end])) ends.forEach((end) => END_OFFSETS[end](t[end] ?? 0));
+    const keys = Object.keys(END_OFFSETS) as EndOffset[];
+    if (groupOf(t) === "stop" || keys.some((key) => t[key])) keys.forEach((key) => setEndOffset(key, t[key] ?? 0));
     // Line templates may carry these too: they would only split a line's segments for nothing.
     if (isCrosswalk(t.style) && t.offset !== undefined) setOffset(t.offset);
     if (isCrosswalk(t.style) && t.line !== undefined) setLineWidth(t.line);

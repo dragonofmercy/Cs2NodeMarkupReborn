@@ -1,5 +1,6 @@
 using Colossal.Serialization.Entities;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace IMT.Markings
@@ -34,6 +35,19 @@ namespace IMT.Markings
         // Placement too: the length left undrawn from each end, in metres. The line keeps its curve and its points.
         public float m_CutA;
         public float m_CutB;
+
+        /// <summary>The placement of both ends: shifts (x: A, y: B), then cuts (z: A, w: B).</summary>
+        public float4 Offsets
+        {
+            get => new float4(m_ShiftA, m_ShiftB, m_CutA, m_CutB);
+            set
+            {
+                m_ShiftA = value.x;
+                m_ShiftB = value.y;
+                m_CutA = value.z;
+                m_CutB = value.w;
+            }
+        }
 
         public LineLook Look => new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = false, Offset = m_Offset, LineWidth = m_LineWidth, Invert = m_Invert, OffsetAfter = m_OffsetAfter };
 

@@ -234,13 +234,15 @@ const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean
 );
 
 /** Offsets of a line's two ends, start then end: across the line, then along it (the line is drawn shorter, its points stay). */
-const OffsetRows = ({ values, onChange }: { values: Partial<Record<b.EndOffset, number>>; onChange: (end: b.EndOffset, value: number) => void }) => {
-    const stepper = (end: b.EndOffset, step: number, min: number, max: number) =>
-        <Stepper value={values[end] ?? 0} step={step} onChange={(v) => onChange(end, Math.max(min, Math.min(max, v)))} />;
+const OffsetRows = ({ values, onChange }: { values: Partial<Record<b.EndOffset, number>>; onChange: (key: b.EndOffset, value: number) => void }) => {
+    const stepper = (key: b.EndOffset) => {
+        const [, step, min, max] = b.END_OFFSETS[key];
+        return <Stepper value={values[key] ?? 0} step={step} onChange={(v) => onChange(key, Math.max(min, Math.min(max, v)))} />;
+    };
     return (
         <>
-            <Row label="Side offset">{stepper("startShift", 0.05, -10, 10)}<div className={s.gap} />{stepper("endShift", 0.05, -10, 10)}</Row>
-            <Row label="End trim">{stepper("startCut", 0.25, 0, 100)}<div className={s.gap} />{stepper("endCut", 0.25, 0, 100)}</Row>
+            <Row label="Side offset">{stepper("startShift")}<div className={s.gap} />{stepper("endShift")}</Row>
+            <Row label="End trim">{stepper("startCut")}<div className={s.gap} />{stepper("endCut")}</Row>
         </>
     );
 };
@@ -288,7 +290,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
                     {(newLine || (partSelected && wholeLine && !crosswalk)) && (
-                        <OffsetRows values={look} onChange={(end, v) => b.END_OFFSETS[end](v)} />
+                        <OffsetRows values={look} onChange={b.setEndOffset} />
                     )}
                     {partSelected && !crosswalk && (
                         <Row label="Visibility">
@@ -406,7 +408,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
                         <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? b.CROSSWALK.offset, line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
-                        {b.groupOf(t) !== "crosswalk" && <OffsetRows values={t} onChange={(end, v) => edit({ [end]: v })} />}
+                        {b.groupOf(t) !== "crosswalk" && <OffsetRows values={t} onChange={(key, v) => edit({ [key]: v })} />}
                         <Row label="Default">
                             <Switch value={!!t.isDefault} labels={["Yes", "No"]} onChange={(isDefault) => edit({ isDefault })} />
                         </Row>

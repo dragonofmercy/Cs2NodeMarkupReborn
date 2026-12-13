@@ -101,20 +101,19 @@ namespace IMT.Systems
         /// The ends of the pending or selected whole line can be shifted sideways and cut (not a crosswalk). LineCount: the panel also asks
         /// while a city loads, when the node of the last selection is already destroyed.
         /// </summary>
-        public bool CanShift => HasNewLine || (SelectionIsWholeLine && !SelectionIsCrosswalk && m_SelLine < LineCount);
+        public bool CanOffset => HasNewLine || (SelectionIsWholeLine && !SelectionIsCrosswalk && m_SelLine < LineCount);
         /// <summary>Sideways shifts (x: A end, y: B end) and cuts (z: A, w: B) of the selected line, else of the pending line.</summary>
         public float4 EndOffsets
         {
             get
             {
-                if (!CanShift) return float4.zero;
+                if (!CanOffset) return float4.zero;
                 if (!HasSelection) return m_NewOffsets;
-                MarkingLine line = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine];
-                return new float4(line.m_ShiftA, line.m_ShiftB, line.m_CutA, line.m_CutB);
+                return EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Offsets;
             }
             private set
             {
-                if (!CanShift) return;
+                if (!CanOffset) return;
                 if (!HasSelection)
                 {
                     m_NewOffsets = value;
@@ -122,52 +121,42 @@ namespace IMT.Systems
                 }
                 DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
                 MarkingLine line = lines[m_SelLine];
-                SetOffsets(ref line, value);
+                line.Offsets = value;
                 lines[m_SelLine] = line;
             }
         }
 
-        private static void SetOffsets(ref MarkingLine line, float4 offsets)
-        {
-            line.m_ShiftA = offsets.x;
-            line.m_ShiftB = offsets.y;
-            line.m_CutA = offsets.z;
-            line.m_CutB = offsets.w;
-        }
-
         /// <summary>The same as the panel shows them: shifts of the start (x) and end (y), positive towards the sidewalk for a stop line, then their cuts (z, w).</summary>
-        public float4 Offsets
-        {
-            get
-            {
-                GetStart(out _, out bool startIsB, out float sign);
-                float4 offsets = EndOffsets;
-                if (startIsB) offsets = offsets.yxwz;
-                offsets.xy *= sign;
-                return offsets;
-            }
-        }
+        public float4 Offsets => SwapView(EndOffsets);
 
         /// <param name="index">Component of <see cref="Offsets"/> to set.</param>
         public void SetOffset(int index, float value)
         {
+            float4 offsets = Offsets;
+            offsets[index] = value;
+            EndOffsets = SwapView(offsets);
+        }
+
+        /// <summary>From A/B ends to the panel's start/end, and back: it is its own inverse.</summary>
+        private float4 SwapView(float4 offsets)
+        {
             GetStart(out _, out bool startIsB, out float sign);
-            float4 offsets = EndOffsets;
-            offsets[startIsB ? index ^ 1 : index] = index < 2 ? value * sign : value;
-            EndOffsets = offsets;
+            if (startIsB) offsets = offsets.yxwz;
+            offsets.xy *= sign;
+            return offsets;
         }
 
         /// <summary>
         /// A line starts at its A end, the first point picked, and its offsets go right. A stop line starts at its sidewalk end
         /// whatever the order, and its offsets go towards that sidewalk: a template gives the same line on both sides of a road.
         /// </summary>
-        /// <param name="start">Index in Points of the line's start, -1 when no line can be shifted.</param>
+        /// <param name="start">Index in Points of the line's start, -1 when no line takes offsets.</param>
         public void GetStart(out int start, out bool startIsB, out float sign)
         {
             start = -1;
             startIsB = false;
             sign = 1f;
-            if (!CanShift) return;
+            if (!CanOffset) return;
             int a = NewLineA, b = NewLineB;
             if (HasSelection)
             {
@@ -689,7 +678,7 @@ namespace IMT.Systems
 
             var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index, m_Style = Style, m_Color = Color, m_Width = Width, m_Dash = Dash, m_Gap = Gap, m_Invert = Invert };
             if (crosswalk) line.SetLook(NewCrosswalk);
-            else SetOffsets(ref line, m_NewOffsets);
+            else line.Offsets = m_NewOffsets;
             lines.Add(line);
             return true;
         }

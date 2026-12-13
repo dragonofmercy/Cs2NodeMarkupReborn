@@ -101,10 +101,8 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setOffsetAfter", SetOffsetAfter));
             AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", SetNewCrosswalk));
             AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => { if (!EditPart(l => { l.Invert = invert; return l; })) m_Tool.Invert = invert; }));
-            AddBinding(new TriggerBinding<double>(kGroup, "setStartShift", value => Guard(() => m_Tool.SetOffset(0, math.clamp((float)value, -10f, 10f)))));
-            AddBinding(new TriggerBinding<double>(kGroup, "setEndShift", value => Guard(() => m_Tool.SetOffset(1, math.clamp((float)value, -10f, 10f)))));
-            AddBinding(new TriggerBinding<double>(kGroup, "setStartCut", value => Guard(() => m_Tool.SetOffset(2, math.clamp((float)value, 0f, 100f)))));
-            AddBinding(new TriggerBinding<double>(kGroup, "setEndCut", value => Guard(() => m_Tool.SetOffset(3, math.clamp((float)value, 0f, 100f)))));
+            // Index in MarkingToolSystem.Offsets: the two shifts, then the two cuts.
+            AddBinding(new TriggerBinding<double, double>(kGroup, "setEndOffset", (index, value) => Guard(() => m_Tool.SetOffset((int)index, index < 2 ? math.clamp((float)value, -10f, 10f) : math.clamp((float)value, 0f, 100f)))));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
             AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine(m_Tool.Style))));
             AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => Guard(() => m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }))));
