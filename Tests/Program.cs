@@ -337,6 +337,17 @@ internal static class Program
         Check(MarkingContour.TryGetCurves(new List<ContourVertex> { square[0], square[2] }, axes, false, curves, out _) && Near(curves[0].b.x, 0f) && curves[0].b.z > 1f, "no line between two roads: the curve it would have");
         Check(!MarkingContour.TryGetCurves(new List<ContourVertex> { square[0], Vertex(4f, 4f, -1, new AnchorHit { Line = 7, T = 0.5f }) }, axes, false, curves, out _), "a crossing with no line in common is no side");
 
+        // Two lines ending at the road point (0, 10), shifted 0.5 m to either side of it: each side stays on its own line.
+        var shifted = new List<Colossal.Mathematics.Bezier4x3>
+        {
+            MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(-0.5f, 0f, 10f)), MarkingStrokes.Straight(new float3(0.5f, 0f, 10f), new float3(10f, 0f, 0f)),
+            MarkingStrokes.Straight(new float3(10f, 0f, 0f), new float3(0f, 0f, 0f)),
+        };
+        MarkingContour.GetPolygon(shifted, polygon);
+        Check(polygon.Count == 4 && Near(polygon[1].x, -0.5f) && Near(polygon[2].x, 0.5f), "sides that do not meet keep both ends");
+        MarkingContour.GetPolygon(shifted.GetRange(0, 2), polygon);
+        Check(polygon.Count == 4 && Near(polygon[3].x, 10f), "the last side keeps its end when the first one starts elsewhere");
+
         // Masks on a plain 10 m square, base side on z 0.
         var plain = new List<float2> { new float2(0f, 0f), new float2(10f, 0f), new float2(10f, 10f), new float2(0f, 10f) };
         var reversed = new List<float2>(plain);

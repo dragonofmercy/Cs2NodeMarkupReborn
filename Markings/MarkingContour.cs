@@ -69,16 +69,21 @@ namespace IMT.Markings
             return false;
         }
 
-        /// <summary>The closed outline of the curves: one point per straight side, samples along the others.</summary>
+        /// <summary>
+        /// The closed outline of the curves: the start of each, samples along those that are not straight, and the end of those the
+        /// next one does not start from (lines shifted beside a shared point).
+        /// </summary>
         public static void GetPolygon(List<Bezier4x3> curves, List<float2> polygon)
         {
             polygon.Clear();
-            foreach (Bezier4x3 curve in curves)
+            for (int i = 0; i < curves.Count; i++)
             {
+                Bezier4x3 curve = curves[i];
                 polygon.Add(curve.a.xz);
                 var chord = new Line2.Segment(curve.a.xz, curve.d.xz);
-                if (MathUtils.Distance(chord, curve.b.xz, out _) < 0.01f && MathUtils.Distance(chord, curve.c.xz, out _) < 0.01f) continue;
-                for (int i = 1; i < kCurveSteps; i++) polygon.Add(MathUtils.Position(curve, i / (float)kCurveSteps).xz);
+                bool straight = MathUtils.Distance(chord, curve.b.xz, out _) < 0.01f && MathUtils.Distance(chord, curve.c.xz, out _) < 0.01f;
+                for (int k = 1; !straight && k < kCurveSteps; k++) polygon.Add(MathUtils.Position(curve, k / (float)kCurveSteps).xz);
+                if (math.distance(curve.d.xz, curves[(i + 1) % curves.Count].a.xz) > 0.01f) polygon.Add(curve.d.xz);
             }
         }
 
