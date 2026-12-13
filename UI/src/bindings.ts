@@ -90,7 +90,7 @@ export const fieldsFor = (style: number): [Field, string, number][] => {
     }
 };
 
-/** The sizes to set when the style changes: Shark teeth has its own, and leaving it brings back the usual ones. */
+/** The sizes a template takes when its style changes, as MarkingStrokes.WithStyle does for lines. */
 export const sizesFor = (style: number, previous: number, stop: boolean): Partial<Template> =>
     style === SHARK_TEETH && previous !== SHARK_TEETH ? { width: 0.6, dash: 0.5, gap: 0.5 }
         : previous === SHARK_TEETH && style !== SHARK_TEETH ? { width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5 }
@@ -109,7 +109,7 @@ export interface Template extends Partial<Record<EndOffset, number>> {
     offset?: number; // crosswalks; templates saved before crosswalk styles have none
     line?: number;
     after?: number; // crosswalks: line spacing
-    invert?: boolean; // Solid + dashed
+    invert?: boolean; // Solid + dashed, Shark teeth
     isDefault?: boolean; // picking this style in the Marking tab applies the whole template
     stop?: boolean; // for stop lines (across one road end) rather than lines between roads; crosswalks are told by their style
 }

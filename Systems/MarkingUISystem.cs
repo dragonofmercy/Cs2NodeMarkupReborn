@@ -171,8 +171,13 @@ namespace IMT.Systems
                 ? (LineStyle)math.clamp((int)value, (int)LineStyle.Zebra, (int)LineStyle.ChessBoard)
                 : (LineStyle)line;
             // Picking a style paints the whole selection, hidden parts included.
-            if (m_Tool.HasSelection) EditPart(l => { l.Style = style; l.Hidden = false; return l; });
-            else m_Tool.Style = style;
+            bool stopLine = m_Tool.IsStopLine;
+            if (EditPart(l => { l = MarkingStrokes.WithStyle(l, style, stopLine); l.Hidden = false; return l; })) return;
+            LineLook next = MarkingStrokes.WithStyle(new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap }, style, stopLine);
+            m_Tool.Style = next.Style;
+            m_Tool.Width = next.Width;
+            m_Tool.Dash = next.Dash;
+            m_Tool.Gap = next.Gap;
         }
 
         private void SetColor(string hex)

@@ -269,6 +269,16 @@ internal static class Program
         MarkingStrokes.GetStrokes(teeth, a, b, false, strokes);
         Check(strokes.Count == 1 && Near(strokes[0].Curve.a.x, -0.3f) && Near(strokes[0].Curve.a.z, 20f), "inverted shark teeth run backwards, on the other side");
 
+        // Changing style: shark teeth take their own sizes, leaving them restores the usual ones, any other change keeps the sizes.
+        var custom = new LineLook { Style = LineStyle.Solid, Width = 0.3f, Dash = 2f, Gap = 3f };
+        LineLook toothed = MarkingStrokes.WithStyle(custom, LineStyle.SharkTeeth, false), kept = MarkingStrokes.WithStyle(custom, LineStyle.Dashed, false);
+        Check(toothed.Style == LineStyle.SharkTeeth && Near(toothed.Width, 0.6f) && Near(toothed.Dash, 0.5f) && Near(toothed.Gap, 0.5f), "to shark teeth: their own sizes");
+        Check(kept.Style == LineStyle.Dashed && Near(kept.Width, 0.3f) && Near(kept.Dash, 2f) && Near(kept.Gap, 3f), "between other styles: sizes kept");
+        LineLook line = MarkingStrokes.WithStyle(toothed, LineStyle.Solid, false), stop = MarkingStrokes.WithStyle(toothed, LineStyle.Solid, true);
+        Check(Near(line.Width, 0.2f) && Near(stop.Width, 0.4f) && Near(line.Dash, 1.5f) && Near(line.Gap, 1.5f), "from shark teeth: usual sizes");
+        toothed.Width = 1f;
+        Check(Near(MarkingStrokes.WithStyle(toothed, LineStyle.SharkTeeth, false).Width, 1f), "shark teeth picked again: sizes kept");
+
         // One quad per tooth whatever the curve and the tooth size, and none on a line shorter than a tooth.
         var bend = new Colossal.Mathematics.Bezier4x3(new float3(0f, 0f, 0f), new float3(0f, 0f, 5f), new float3(5f, 0f, 10f), new float3(10f, 0f, 10f));
         teethVertices.Clear();

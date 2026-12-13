@@ -18,7 +18,7 @@ namespace IMT.Markings
         public float LineWidth;
         /// <summary>Crosswalks: the space they keep between their far border and the lines leaving them.</summary>
         public float OffsetAfter;
-        /// <summary>SolidAndDashed: the dashed line on the other side.</summary>
+        /// <summary>SolidAndDashed: the dashed line on the other side; SharkTeeth: the points.</summary>
         public bool Invert;
     }
 

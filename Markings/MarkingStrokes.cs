@@ -120,6 +120,17 @@ namespace IMT.Markings
 
         public static bool IsCrosswalk(LineStyle style) => style >= LineStyle.Zebra && style <= LineStyle.ChessBoard;
 
+        /// <summary>The look in another style: shark teeth have their own sizes, and leaving them brings back the usual ones.</summary>
+        public static LineLook WithStyle(LineLook look, LineStyle style, bool stopLine)
+        {
+            bool from = look.Style == LineStyle.SharkTeeth, to = style == LineStyle.SharkTeeth;
+            look.Style = style;
+            if (from == to) return look;
+            look.Width = to ? 0.6f : stopLine ? 0.4f : 0.2f;
+            look.Dash = look.Gap = to ? 0.5f : 1.5f;
+            return look;
+        }
+
         /// <summary>The look of a new crosswalk when no default template says otherwise, as in the original.</summary>
         public static LineLook DefaultCrosswalk => new LineLook
         {

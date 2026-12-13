@@ -286,7 +286,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
             {(partSelected || newLine) && (
                 <div className={s.section}>
                     {templates.length > 0 && <Row label="Template"><TemplatePicker key={group} templates={templates} /></Row>}
-                    <Row label="Style"><StyleDropdown style={look.style} crosswalk={crosswalk} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t); else { b.setStyle(v); const z = b.sizesFor(v, look.style, stop); if (z.width !== undefined) b.setWidth(z.width); if (z.dash !== undefined) b.setDash(z.dash); if (z.gap !== undefined) b.setGap(z.gap); } }} /></Row>
+                    <Row label="Style"><StyleDropdown style={look.style} crosswalk={crosswalk} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t); else b.setStyle(v); }} /></Row>
                     <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
