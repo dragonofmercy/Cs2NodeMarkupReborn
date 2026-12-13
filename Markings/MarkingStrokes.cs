@@ -23,6 +23,11 @@ namespace IMT.Markings
         ChessBoard,
         // A line style, after the crosswalks because the numbers are saved: Dash = tooth base, Width = tooth height.
         SharkTeeth,
+        // Fillers, areas rather than lines, appended because the numbers are saved: Width = stripe, Gap = space, Angle, Offset = inset.
+        FillerSolid,
+        FillerStripe,
+        FillerChevron,
+        FillerGrid,
     }
 
     /// <summary>A marking point: a lane border where a road meets the intersection. Direction points into the intersection.</summary>
@@ -120,9 +125,20 @@ namespace IMT.Markings
 
         public static bool IsCrosswalk(LineStyle style) => style >= LineStyle.Zebra && style <= LineStyle.ChessBoard;
 
-        /// <summary>The look in another style: shark teeth have their own sizes, and leaving them brings back the usual ones.</summary>
+        public static bool IsFiller(LineStyle style) => style >= LineStyle.FillerSolid;
+
+        /// <summary>The look in another style: shark teeth have their own sizes, and leaving them brings back the usual ones; each filler has its own too.</summary>
         public static LineLook WithStyle(LineLook look, LineStyle style, bool stopLine)
         {
+            if (IsFiller(style) && style != look.Style)
+            {
+                LineLook filler = DefaultFiller(style);
+                look.Style = style;
+                look.Width = filler.Width;
+                look.Gap = filler.Gap;
+                look.Angle = filler.Angle;
+                return look;
+            }
             bool from = look.Style == LineStyle.SharkTeeth, to = style == LineStyle.SharkTeeth;
             look.Style = style;
             if (from == to) return look;
@@ -137,6 +153,15 @@ namespace IMT.Markings
         {
             Style = LineStyle.Zebra, Color = new UnityEngine.Color32(255, 255, 255, 230), Width = 2f, Dash = 0.4f, Gap = 0.6f, Offset = kCrosswalkOffset, LineWidth = 0.15f, OffsetAfter = kCrosswalkOffset,
         };
+
+        /// <summary>The look of a new filler when no default template says otherwise.</summary>
+        public static LineLook DefaultFiller(LineStyle style)
+        {
+            var look = new LineLook { Style = style, Color = new UnityEngine.Color32(255, 255, 255, 230), Width = 0.5f, Gap = 1f, Angle = 45f };
+            if (style == LineStyle.FillerChevron) look.Angle = 90f;
+            if (style == LineStyle.FillerGrid) { look.Width = 0.15f; look.Gap = 0.75f; }
+            return look;
+        }
 
         /// <summary>Rows of a ChessBoard crosswalk: its depth in whole squares.</summary>
         private static int ChessRows(LineLook look) => math.max(1, (int)math.round(look.Width / math.max(look.Dash, 0.1f)));

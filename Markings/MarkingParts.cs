@@ -13,7 +13,7 @@ namespace IMT.Markings
         public float Dash;
         public float Gap;
         public bool Hidden;
-        // Crosswalks only (lines and their segments leave them at 0).
+        // Crosswalks and fillers only (lines and their segments leave them at 0). Fillers: Offset = inset from the border.
         public float Offset;
         public float LineWidth;
         /// <summary>Crosswalks: the space they keep between their far border and the lines leaving them.</summary>
@@ -23,6 +23,8 @@ namespace IMT.Markings
         /// <summary>Segments only (a line has its own): the length left undrawn from the A side end and from the B side end, in metres.</summary>
         public float CutA;
         public float CutB;
+        /// <summary>Fillers only, in degrees: the stripes from the base side, or between the arms of a chevron.</summary>
+        public float Angle;
     }
 
     /// <summary>A look over [From, To] of a line axis (A to B direction).</summary>

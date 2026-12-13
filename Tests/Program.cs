@@ -302,6 +302,143 @@ internal static class Program
             }
         }
 
+        // Fillers. A 10 m square between a road end at z 0 (x 0 to 10) and one at z 10, its sides on two lines along z.
+        Check((int)LineStyle.SharkTeeth == 12 && (int)LineStyle.FillerSolid == 13 && (int)LineStyle.FillerGrid == 16, "filler style numbers");
+        Check(MarkingStrokes.IsFiller(LineStyle.FillerSolid) && !MarkingStrokes.IsFiller(LineStyle.SharkTeeth) && !MarkingStrokes.IsCrosswalk(LineStyle.FillerGrid), "filler family");
+        LineLook gridLook = MarkingStrokes.WithStyle(new LineLook { Style = LineStyle.FillerStripe, Width = 2f, Offset = 0.3f }, LineStyle.FillerGrid, false);
+        Check(Near(gridLook.Width, 0.15f) && Near(gridLook.Gap, 0.75f) && Near(gridLook.Angle, 45f) && Near(gridLook.Offset, 0.3f), "a new filler style takes its own sizes, keeps the inset");
+
+        ContourVertex Vertex(float x, float z, int road, params AnchorHit[] hits)
+        {
+            var anchor = new Anchor { Position = new float3(x, 0f, z) };
+            anchor.Hits.AddRange(hits);
+            return new ContourVertex { Anchor = anchor, Road = road, Point = new MarkingPoint { Position = anchor.Position, Direction = new float3(0f, 0f, z < 5f ? 1f : -1f) } };
+        }
+        var axes = new Dictionary<int, Colossal.Mathematics.Bezier4x3>
+        {
+            // Line 1 starts 0.5 m beside its point (side offset) and runs from z 10 to z 0.
+            [0] = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 10f)),
+            [1] = MarkingStrokes.Straight(new float3(10f, 0f, 10f), new float3(9.5f, 0f, 0f)),
+        };
+        var square = new List<ContourVertex>
+        {
+            Vertex(0f, 0f, 1, new AnchorHit { Line = 0, T = 0f }), Vertex(0f, 10f, 2, new AnchorHit { Line = 0, T = 1f }),
+            Vertex(10f, 10f, 2, new AnchorHit { Line = 1, T = 0f }), Vertex(10f, 0f, 1, new AnchorHit { Line = 1, T = 1f }),
+        };
+        var curves = new List<Colossal.Mathematics.Bezier4x3>();
+        Check(MarkingContour.TryGetCurves(square, axes, true, curves, out int baseSide) && curves.Count == 4 && baseSide == 1, "four sides, the base is the first one on a road end");
+        Check(Near(curves[3].a.x, 9.5f) && Near(curves[3].d.x, 0f), "a side on a road end joins the ends of its neighbours");
+        var polygon = new List<Unity.Mathematics.float2>();
+        MarkingContour.GetPolygon(curves, polygon);
+        Check(math.abs(MarkingContour.Area(polygon) - 97.5f) < 0.01f, "area of the square");
+        Check(MarkingContour.Contains(polygon, new float2(5f, 5f)) && !MarkingContour.Contains(polygon, new float2(-1f, 5f)), "inside and outside");
+        Check(MarkingContour.TryGetCurves(square.GetRange(0, 2), axes, false, curves, out _) && curves.Count == 1 && Near(curves[0].d.z, 10f), "an open contour has no closing side");
+        Check(MarkingContour.TryGetCurves(new List<ContourVertex> { square[1], square[0] }, axes, false, curves, out _) && Near(curves[0].a.z, 10f) && Near(curves[0].d.z, 0f), "a side runs from its first vertex, whatever the line direction");
+        Check(MarkingContour.TryGetCurves(new List<ContourVertex> { square[0], square[2] }, axes, false, curves, out _) && Near(curves[0].b.x, 0f) && curves[0].b.z > 1f, "no line between two roads: the curve it would have");
+        Check(!MarkingContour.TryGetCurves(new List<ContourVertex> { square[0], Vertex(4f, 4f, -1, new AnchorHit { Line = 7, T = 0.5f }) }, axes, false, curves, out _), "a crossing with no line in common is no side");
+
+        // Masks on a plain 10 m square, base side on z 0.
+        var plain = new List<float2> { new float2(0f, 0f), new float2(10f, 0f), new float2(10f, 10f), new float2(0f, 10f) };
+        var reversed = new List<float2>(plain);
+        reversed.Reverse();
+        var baseCurve = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(10f, 0f, 0f));
+        var baseBack = MarkingStrokes.Straight(new float3(10f, 0f, 0f), new float3(0f, 0f, 0f));
+        var noHoles = new List<Quad>();
+        LineLook fill = MarkingStrokes.DefaultFiller(LineStyle.FillerSolid);
+        fill.Offset = 1f;
+        var solid = new FillerMask(fill, plain, baseCurve, noHoles);
+        Check(Near(solid.Distance(new float2(5f, 5f)), 4f) && Near(solid.Distance(new float2(0.5f, 5f)), -0.5f) && Near(solid.Distance(new float2(-1f, 5f)), -2f), "solid: distance to the inset border");
+        fill.Offset = 6f;
+        var tile = new byte[32 * 32];
+        Check(!new FillerMask(fill, plain, baseCurve, noHoles).Rasterize(new float2(3f, 3f), 4f, 32, tile), "inset larger than the area: nothing");
+        fill.Offset = 0f;
+        var hole = new List<Quad> { new Quad { A = new float2(0f, 0f), B = new float2(10f, 0f), C = new float2(10f, 2f), D = new float2(0f, 2f) } };
+        var holed = new FillerMask(fill, plain, baseCurve, hole);
+        Check(holed.Distance(new float2(5f, 1f)) < 0f && holed.Distance(new float2(5f, 3f)) > 0f, "a crosswalk is cut out");
+
+        foreach (LineStyle style in new[] { LineStyle.FillerSolid, LineStyle.FillerStripe, LineStyle.FillerChevron, LineStyle.FillerGrid })
+        {
+            LineLook look = MarkingStrokes.DefaultFiller(style);
+            var forward = new FillerMask(look, plain, baseCurve, noHoles);
+            var backward = new FillerMask(look, reversed, baseBack, noHoles);
+            bool same = true, smooth = true;
+            int painted = 0;
+            for (int i = 0; i < 400; i++)
+            {
+                var p = new float2((i % 20) * 0.5f + 0.13f, (i / 20) * 0.5f + 0.21f);
+                float at = forward.Distance(p);
+                same &= math.abs(at - backward.Distance(p)) < 0.01f;
+                smooth &= math.abs(at - forward.Distance(p + new float2(0.07f, 0.04f))) <= 0.081f;
+                if (at > 0f) painted++;
+            }
+            Check(same, style + ": same paint whichever way the contour is clicked");
+            Check(smooth, style + ": a distance never changes faster than the position");
+            Check(style == LineStyle.FillerSolid ? painted == 400 : painted > 60 && painted < 250, style + ": painted share " + painted);
+
+            // Every texel agrees with the distance at its centre.
+            bool exact = true;
+            bool any = forward.Rasterize(new float2(8f, 3f), 4f, 32, tile);
+            for (int i = 0; i < tile.Length; i++)
+            {
+                float at = forward.Distance(new float2(8f + ((i % 32) + 0.5f) * 0.125f, 3f + ((i / 32) + 0.5f) * 0.125f));
+                exact &= math.abs(tile[i] / 255f - math.saturate(at / 0.125f + 0.5f)) < 0.01f;
+            }
+            Check(any && exact, style + ": raster matches the distance");
+        }
+
+        // Chevrons point away from the base side along the middle (5, z), towards it when inverted: the arms trail behind the point.
+        LineLook chevronLook = MarkingStrokes.DefaultFiller(LineStyle.FillerChevron);
+        for (int i = 0; i < 2; i++)
+        {
+            chevronLook.Invert = i == 1;
+            var chevron = new FillerMask(chevronLook, plain, baseCurve, noHoles);
+            float back = chevronLook.Invert ? 1f : -1f;
+            Check(Near(chevron.Distance(new float2(5f, 5f)), chevron.Distance(new float2(6f, 5f + back))) && Near(chevron.Distance(new float2(5f, 5f)), chevron.Distance(new float2(4f, 5f + back))), "chevron arms at 45 degrees from the axis, invert " + chevronLook.Invert);
+        }
+        LineLook across = MarkingStrokes.DefaultFiller(LineStyle.FillerStripe);
+        across.Angle = 0f;
+        var stripes = new FillerMask(across, plain, baseCurve, noHoles);
+        Check(Near(stripes.Distance(new float2(3f, 5f)), stripes.Distance(new float2(7f, 5f))) && stripes.Distance(new float2(5f, 3f)) * stripes.Distance(new float2(5f, 3.75f)) < 0f, "stripes at 0 degrees run along the base side");
+
+        // Concave (an L) and self-crossing (a bow tie) outlines.
+        var corner = new List<float2> { new float2(0f, 0f), new float2(10f, 0f), new float2(10f, 2f), new float2(2f, 2f), new float2(2f, 10f), new float2(0f, 10f) };
+        var bow = new List<float2> { new float2(0f, 0f), new float2(10f, 10f), new float2(10f, 0f), new float2(0f, 10f) };
+        fill.Offset = 0f;
+        Check(new FillerMask(fill, corner, baseCurve, noHoles).Distance(new float2(5f, 5f)) < 0f && new FillerMask(fill, corner, baseCurve, noHoles).Distance(new float2(1f, 8f)) > 0f, "concave outline");
+        Check(new FillerMask(fill, bow, baseCurve, noHoles).Distance(new float2(1f, 5f)) > 0f && new FillerMask(fill, bow, baseCurve, noHoles).Distance(new float2(5f, 1f)) < 0f, "self-crossing outline");
+
+        // The raster also agrees with the distance along slanted borders and a crosswalk that cut through its squares.
+        var slanted = new FillerMask(MarkingStrokes.DefaultFiller(LineStyle.FillerChevron), bow, baseCurve, hole);
+        slanted.Rasterize(new float2(0.3f, 0.7f), 4f, 32, tile);
+        bool slantedExact = true;
+        for (int i = 0; i < tile.Length; i++)
+        {
+            float at = slanted.Distance(new float2(0.3f + ((i % 32) + 0.5f) * 0.125f, 0.7f + ((i / 32) + 0.5f) * 0.125f));
+            slantedExact &= math.abs(tile[i] / 255f - math.saturate(at / 0.125f + 0.5f)) < 0.01f;
+        }
+        Check(slantedExact, "raster matches the distance along slanted borders");
+
+        // No NaN: an outline whose halves cancel out, a base side of no length, a flat crosswalk, sides that fold back on themselves.
+        var flatHole = new List<Quad> { new Quad { A = new float2(0f, 5f), B = new float2(10f, 5f), C = new float2(10f, 5f), D = new float2(0f, 5f) } };
+        var point = MarkingStrokes.Straight(new float3(5f, 0f, 5f), new float3(5f, 0f, 5f));
+        var fold = new List<float2> { new float2(0f, 0f), new float2(0f, 0f), new float2(10f, 0f) };
+        foreach (LineStyle style in new[] { LineStyle.FillerSolid, LineStyle.FillerStripe, LineStyle.FillerChevron, LineStyle.FillerGrid })
+        {
+            LineLook look = MarkingStrokes.DefaultFiller(style);
+            Check(new FillerMask(look, bow, point, flatHole).Distance(new float2(1f, 5f)) > -10f && new FillerMask(look, fold, point, flatHole).Distance(new float2(1f, 5f)) < 0f, style + ": degenerate outlines give a number");
+        }
+
+        // The same paint 7 km away from the centre of the map (chosen on a grid floats hold exactly).
+        var far = new float2(7000f, -6500f);
+        var farHole = new List<Quad> { new Quad { A = hole[0].A + far, B = hole[0].B + far, C = hole[0].C + far, D = hole[0].D + far } };
+        var farMask = new FillerMask(MarkingStrokes.DefaultFiller(LineStyle.FillerGrid), plain.ConvertAll(p => p + far), MarkingStrokes.Straight(new float3(far.x, 0f, far.y), new float3(far.x + 10f, 0f, far.y)), farHole);
+        var farTile = new byte[tile.Length];
+        farMask.Rasterize(far + new float2(8f, 1f), 4f, 32, farTile);
+        new FillerMask(MarkingStrokes.DefaultFiller(LineStyle.FillerGrid), plain, baseCurve, hole).Rasterize(new float2(8f, 1f), 4f, 32, tile);
+        bool sameFar = true;
+        for (int i = 0; i < tile.Length; i++) sameFar &= math.abs(tile[i] - farTile[i]) <= 1;
+        Check(sameFar, "same paint far from the centre of the map");
+
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;
     }
