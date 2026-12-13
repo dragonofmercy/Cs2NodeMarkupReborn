@@ -15,7 +15,7 @@ export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
 export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: from the road end
 export const offsetAfter$ = bindValue<number>(GROUP, "offsetAfter", 0.3); // crosswalks: space left before the lines leaving them
 export const lineWidth$ = bindValue<number>(GROUP, "lineWidth", 0.15); // crosswalks: side lines, space between bands of a double zebra
-export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side
+export const invert$ = bindValue<boolean>(GROUP, "invert", false); // Solid + dashed: dashed line on the other side; Shark teeth: points on the other side
 export const startShift$ = bindValue<number>(GROUP, "startShift", 0); // sideways offset of the line's ends, metres
 export const endShift$ = bindValue<number>(GROUP, "endShift", 0);
 export const startCut$ = bindValue<number>(GROUP, "startCut", 0); // length left undrawn at the line's ends, metres
@@ -59,12 +59,13 @@ export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
 export const savePresets = (json: string) => trigger(GROUP, "savePresets", json);
 
-// Same order as the LineStyle enum; crosswalks from ZEBRA on.
+// Same order as the LineStyle enum; crosswalks from ZEBRA to the Chessboard (Shark teeth comes after them).
 export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Solid + dashed",
-    "Zebra", "Double zebra", "Solid", "Parallel solid lines", "Parallel dashed lines", "Ladder", "Chessboard"];
+    "Zebra", "Double zebra", "Solid", "Parallel solid lines", "Parallel dashed lines", "Ladder", "Chessboard", "Shark teeth"];
 export const ZEBRA = 5;
 export const SOLID_DASHED = 4;
-export const isCrosswalk = (style: number) => style >= ZEBRA;
+export const SHARK_TEETH = 12;
+export const isCrosswalk = (style: number) => style >= ZEBRA && style < SHARK_TEETH;
 
 /** A new crosswalk's look, as MarkingStrokes.DefaultCrosswalk. */
 export const CROSSWALK = { style: ZEBRA, width: 2, dash: 0.4, gap: 0.6, offset: 0.3, line: 0.15, after: 0.3 };
@@ -84,9 +85,16 @@ export const fieldsFor = (style: number): [Field, string, number][] => {
         case 9: return [["width", "Depth", 0.1], sides, ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25], ...offset];
         case 10: return [["width", "Depth", 0.1], sides, ["dash", "Rung width", 0.1], ["gap", "Rung space", 0.1], ...offset];
         case 11: return [["width", "Depth", 0.1], ["dash", "Square side", 0.1], ...offset];
+        case 12: return [["dash", "Tooth base", 0.1], ["width", "Tooth height", 0.1], ["gap", "Space length", 0.1]];
         default: return [["width", "Width", 0.05]];
     }
 };
+
+/** The sizes to set when the style changes: Shark teeth has its own, and leaving it brings back the usual ones. */
+export const sizesFor = (style: number, previous: number, stop: boolean): Partial<Template> =>
+    style === SHARK_TEETH && previous !== SHARK_TEETH ? { width: 0.6, dash: 0.5, gap: 0.5 }
+        : previous === SHARK_TEETH && style !== SHARK_TEETH ? { width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5 }
+        : {};
 
 /** The lowest value of each setting, as MarkingUISystem clamps it. */
 export const FIELD_MIN: Record<Field, number> = { width: 0.05, dash: 0.1, gap: 0.1, offset: 0, line: 0.05, after: 0 };

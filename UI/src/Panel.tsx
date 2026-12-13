@@ -12,6 +12,7 @@ import styleDashed from "./styles/dashed.svg";
 import styleDoubleSolid from "./styles/double-solid.svg";
 import styleDoubleDashed from "./styles/double-dashed.svg";
 import styleSolidDashed from "./styles/solid-dashed.svg";
+import styleSharkTeeth from "./styles/shark-teeth.svg";
 import crosswalkZebra from "./styles/crosswalk-zebra.svg";
 import crosswalkDoubleZebra from "./styles/crosswalk-double-zebra.svg";
 import crosswalkSolid from "./styles/crosswalk-solid.svg";
@@ -228,8 +229,8 @@ const Switch = ({ value, labels, onChange }: { value: boolean; labels: [string, 
     </div>
 );
 
-/** Solid + dashed only: which side the dashed line is on. */
-const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean; onInvert: (invert: boolean) => void }) => style !== b.SOLID_DASHED ? null : (
+/** Solid + dashed and Shark teeth only: which side the dashed line or the points are on. */
+const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean; onInvert: (invert: boolean) => void }) => style !== b.SOLID_DASHED && style !== b.SHARK_TEETH ? null : (
     <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 
@@ -285,7 +286,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
             {(partSelected || newLine) && (
                 <div className={s.section}>
                     {templates.length > 0 && <Row label="Template"><TemplatePicker key={group} templates={templates} /></Row>}
-                    <Row label="Style"><StyleDropdown style={look.style} crosswalk={crosswalk} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t); else b.setStyle(v); }} /></Row>
+                    <Row label="Style"><StyleDropdown style={look.style} crosswalk={crosswalk} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t); else { b.setStyle(v); const z = b.sizesFor(v, look.style, stop); if (z.width !== undefined) b.setWidth(z.width); if (z.dash !== undefined) b.setDash(z.dash); if (z.gap !== undefined) b.setGap(z.gap); } }} /></Row>
                     <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
                     <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
                     <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
@@ -325,7 +326,7 @@ const NameList = ({ names, icons, starred, selected, onSelect, addLabel, onAdd }
 
 // Same order as b.STYLES.
 const STYLE_ICONS = [styleSolid, styleDashed, styleDoubleSolid, styleDoubleDashed, styleSolidDashed,
-    crosswalkZebra, crosswalkDoubleZebra, crosswalkSolid, crosswalkParallelSolid, crosswalkParallelDashed, crosswalkLadder, crosswalkChessboard];
+    crosswalkZebra, crosswalkDoubleZebra, crosswalkSolid, crosswalkParallelSolid, crosswalkParallelDashed, crosswalkLadder, crosswalkChessboard, styleSharkTeeth];
 
 /**
  * A round badge with the style's lines in its colour, like the original's style icons: the SVG (across the road, upright) is a
@@ -404,7 +405,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                             </div>
                         </Row>
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
-                        <Row label="Style"><StyleDropdown style={t.style} crosswalk={b.isCrosswalk(t.style)} onStyle={(v) => edit({ style: v })} /></Row>
+                        <Row label="Style"><StyleDropdown style={t.style} crosswalk={b.isCrosswalk(t.style)} onStyle={(v) => edit({ style: v, ...b.sizesFor(v, t.style, !!t.stop) })} /></Row>
                         <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
                         <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: t.offset ?? b.CROSSWALK.offset, line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
