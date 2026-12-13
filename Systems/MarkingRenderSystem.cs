@@ -25,12 +25,12 @@ namespace IMT.Systems
     {
         private const float kMaxDistance = 1500f;
         /// <summary>
-        /// A decal box reaches this far above and below the computed road surface; the paint is projected on the road inside it, so the
-        /// computed height only has to be within this margin. The top stays under the kerbs and sidewalks (20 cm up on usual roads),
-        /// which share the road decal layer.
+        /// A decal box reaches this far above and below the computed road surface. The shader fades the paint out over the top and the
+        /// bottom quarters of the box: with a bottom of three tops, the paint is whole from the computed height down to two tops under it.
+        /// The top stays under the kerbs and sidewalks (20 cm up on usual roads), which share the road decal layer.
         /// </summary>
-        private const float kDecalTop = 0.1f;
-        private const float kDecalBottom = 0.75f;
+        private const float kDecalTop = 0.15f;
+        private const float kDecalBottom = 3f * kDecalTop;
         /// <summary>How far a merged decal box may stray from its ribbon: well inside the margin the box keeps around the road.</summary>
         private const float kMaxSag = 0.03f;
         /// <summary>A filler is painted by square boxes of this size, in metres, each with its own mask.</summary>
@@ -293,7 +293,7 @@ namespace IMT.Systems
             foreach (FillerShape shape in m_Shapes) AddTiles(decals, shape, material);
         }
 
-        /// <summary>The boxes of a filler: level square tiles over its bounds, those without paint left out.</summary>
+        /// <summary>The boxes of a filler: square tiles over its bounds, each along the slope of the road, those without paint left out.</summary>
         private void AddTiles(NodeDecals decals, FillerShape shape, Material material)
         {
             var mask = new FillerMask(shape.Look, shape.Polygon, shape.Curves[shape.BaseSide], m_Holes);
@@ -304,31 +304,25 @@ namespace IMT.Systems
                 max = math.max(max, corner);
             }
             float height = 0f;
-            // On the surface: the curves run at kerb level, and samples off the road keep this height.
+            // On the surface: the curves run at kerb level, and tiles off the road take this height.
             foreach (Bezier4x3 side in shape.Curves) height += (m_Surface.Snap(side.a).y + m_Surface.Snap(side.d).y) * 0.5f / shape.Curves.Count;
             int2 count = (int2)math.ceil((max - min) / kTileSize);
             for (int i = 0; i < count.x * count.y; i++)
             {
                 float2 corner = min + new float2(i % count.x, i / count.x) * kTileSize;
                 if (!mask.Rasterize(corner, kTileSize, kTilePixels, m_Alpha)) continue;
-                float bottom = float.MaxValue, top = float.MinValue;
-                for (int k = 0; k < 9; k++)
-                {
-                    float2 at = corner + new float2(k % 3, k / 3) * (kTileSize * 0.5f);
-                    float y = m_Surface.Snap(new float3(at.x, height, at.y)).y;
-                    bottom = math.min(bottom, y);
-                    top = math.max(top, y);
-                }
-                bottom -= kDecalBottom;
-                top += kDecalTop;
+                if (!m_Surface.TryFit(corner, kTileSize, out float y, out float2 slope)) y = height;
+                var up = new Vector3(-slope.x, 1f, -slope.y).normalized;
+                var centre = new Vector3(corner.x + kTileSize * 0.5f, y, corner.y + kTileSize * 0.5f) + up * ((kDecalTop - kDecalBottom) * 0.5f);
+                // Longer along the slope, to cover the same ground.
+                var scale = new Vector3(kTileSize * math.sqrt(1f + slope.x * slope.x), kDecalTop + kDecalBottom, kTileSize * math.sqrt(1f + slope.y * slope.y));
                 SetBlock(shape.Look.Color, GetMask(decals));
-                var centre = new Vector3(corner.x + kTileSize * 0.5f, (bottom + top) * 0.5f, corner.y + kTileSize * 0.5f);
                 // Asked to draw under the lines.
-                AddBox(decals, Matrix4x4.TRS(centre, Quaternion.identity, new Vector3(kTileSize, top - bottom, kTileSize)), material, -1);
+                AddBox(decals, Matrix4x4.TRS(centre, Quaternion.LookRotation(new Vector3(0f, slope.y, 1f), up), scale), material, -1);
             }
         }
 
-        /// <summary>The tile just rasterized as a texture: white, its paint in the alpha channel. In a level box, u goes along x and v along z.</summary>
+        /// <summary>The tile just rasterized as a texture: white, its paint in the alpha channel. In its box, u goes along x and v along z.</summary>
         private Texture2D GetMask(NodeDecals decals)
         {
             bool full = true;

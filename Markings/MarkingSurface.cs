@@ -54,6 +54,47 @@ namespace IMT.Markings
         }
 
         /// <summary>
+        /// The plane closest to the surface over a square tile, raised to touch its highest bump: the height at the middle of the tile
+        /// and the slope along x and z. False when the tile is off the surface.
+        /// </summary>
+        public bool TryFit(float2 min, float size, out float height, out float2 slope)
+        {
+            height = 0f;
+            slope = default;
+            s_Fit.Clear();
+            float3 mean = default;
+            for (int i = 0; i < 25; i++)
+            {
+                // Snap leaves the height of a position off the surface as it is.
+                float3 sample = Snap(new float3(min.x + i % 5 * size * 0.25f, float.NaN, min.y + i / 5 * size * 0.25f));
+                if (math.isnan(sample.y)) continue;
+                s_Fit.Add(sample);
+                mean += sample;
+            }
+            if (s_Fit.Count == 0) return false;
+            mean /= s_Fit.Count;
+
+            // Least squares; the small start value keeps the slope at 0 in a direction the samples do not cover.
+            float xx = 0.01f, zz = 0.01f, xz = 0f, xy = 0f, zy = 0f;
+            foreach (float3 sample in s_Fit)
+            {
+                float3 d = sample - mean;
+                xx += d.x * d.x;
+                zz += d.z * d.z;
+                xz += d.x * d.z;
+                xy += d.x * d.y;
+                zy += d.z * d.y;
+            }
+            slope = new float2(xy * zz - zy * xz, zy * xx - xy * xz) / (xx * zz - xz * xz);
+            float bump = 0f;
+            foreach (float3 sample in s_Fit) bump = math.max(bump, sample.y - mean.y - math.dot(sample.xz - mean.xz, slope));
+            height = mean.y + bump + math.dot(min + size * 0.5f - mean.xz, slope);
+            return true;
+        }
+
+        private static readonly List<float3> s_Fit = new List<float3>(); // main thread only
+
+        /// <summary>
         /// The curve with its heights refitted so it meets the surface at its ends and at a third and two thirds of the way
         /// (xz unchanged): close enough for overlays drawn at their own height.
         /// </summary>

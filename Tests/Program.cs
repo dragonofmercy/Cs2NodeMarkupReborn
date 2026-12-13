@@ -492,6 +492,21 @@ internal static class Program
         for (int i = 0; i < tile.Length; i++) sameFar &= math.abs(tile[i] - farTile[i]) <= 1;
         Check(sameFar, "same paint far from the centre of the map");
 
+        // The plane a filler tile lies on: the slope of the road, over its highest bump, without the samples off the road.
+        var sloped = new MarkingSurface();
+        sloped.AddStrip(MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 1f, 10f)), MarkingStrokes.Straight(new float3(10f, 0.5f, 0f), new float3(10f, 1.5f, 10f)));
+        Check(sloped.TryFit(new float2(4f, 4f), 3.2f, out float planeHeight, out float2 planeSlope) && math.abs(planeHeight - 0.84f) < 0.005f && math.abs(planeSlope.x - 0.05f) < 0.001f && math.abs(planeSlope.y - 0.1f) < 0.001f, "plane of a sloped road");
+        Check(sloped.TryFit(new float2(8.5f, 4f), 3.2f, out planeHeight, out planeSlope) && math.abs(planeHeight - 1.065f) < 0.02f && math.abs(planeSlope.y - 0.1f) < 0.001f, "plane of a tile half off the road");
+        Check(!sloped.TryFit(new float2(20f, 4f), 3.2f, out _, out _), "no plane off the road");
+        sloped.AddStrip(MarkingStrokes.Straight(new float3(5f, 1f, 5f), new float3(5f, 1f, 6f)), MarkingStrokes.Straight(new float3(6f, 1f, 5f), new float3(6f, 1f, 6f)));
+        bool above = sloped.TryFit(new float2(4f, 4f), 3.2f, out planeHeight, out planeSlope);
+        for (int i = 0; i < 25; i++)
+        {
+            var at = new float2(4f + i % 5 * 0.8f, 4f + i / 5 * 0.8f);
+            above &= sloped.Snap(new float3(at.x, 0f, at.y)).y <= planeHeight + math.dot(at - 5.6f, planeSlope) + 0.001f;
+        }
+        Check(above, "the plane lies over the bumps");
+
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;
     }
