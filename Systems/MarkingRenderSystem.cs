@@ -55,6 +55,8 @@ namespace IMT.Systems
         };
         private static readonly Color s_NodeHover = new Color(0.3f, 0.62f, 1f, 0.9f);
         private static readonly int s_BaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly int s_BaseColorMap = Shader.PropertyToID("_BaseColorMap");
+        private static readonly int s_MainTex = Shader.PropertyToID("_MainTex");
 
         private sealed class NodeDecals
         {
@@ -79,6 +81,7 @@ namespace IMT.Systems
         private bool m_MaterialFailed;
         private MaterialPropertyBlock m_Block;
         private Mesh m_Cube;
+        private Texture2D m_Tooth;
         private int m_ErrorCount;
 
         [Preserve]
@@ -97,6 +100,7 @@ namespace IMT.Systems
             foreach (NodeDecals meshes in m_Cache.Values) Release(meshes);
             m_Cache.Clear();
             if (m_Material != null) UnityEngine.Object.Destroy(m_Material);
+            if (m_Tooth != null) UnityEngine.Object.Destroy(m_Tooth);
             base.OnDestroy();
         }
 
@@ -217,9 +221,29 @@ namespace IMT.Systems
             OverlayRenderSystem.StyleFlags flags = lift != null ? kAbsolute : kProjected;
             foreach (Stroke stroke in m_Strokes)
             {
+                if (stroke.Teeth)
+                {
+                    DrawTeeth(buffer, color, flags, stroke, lift);
+                    continue;
+                }
                 Bezier4x3 curve = lift != null ? lift.Lift(stroke.Curve) : stroke.Curve;
                 if (stroke.Dash > 0f) buffer.DrawDashedCurve(color, color, 0f, flags, curve, stroke.Width, stroke.Dash, stroke.Gap);
                 else buffer.DrawCurve(color, color, 0f, flags, curve, stroke.Width);
+            }
+        }
+
+        /// <summary>The outline of each tooth: the overlay has no triangles.</summary>
+        private void DrawTeeth(OverlayRenderSystem.Buffer buffer, Color color, OverlayRenderSystem.StyleFlags flags, Stroke stroke, MarkingSurface lift)
+        {
+            m_Vertices.Clear();
+            m_Triangles.Clear();
+            MarkingMesh.AddStroke(stroke, float3.zero, m_Vertices, m_Triangles, lift);
+            for (int i = 0; i < m_Vertices.Count; i += 4)
+            {
+                float3 from = m_Vertices[i], to = m_Vertices[i + 2], point = (m_Vertices[i + 1] + m_Vertices[i + 3]) * 0.5f;
+                buffer.DrawLine(color, color, 0f, flags, new Line3.Segment(from, to), 0.06f, new float2(1f, 1f));
+                buffer.DrawLine(color, color, 0f, flags, new Line3.Segment(to, point), 0.06f, new float2(1f, 1f));
+                buffer.DrawLine(color, color, 0f, flags, new Line3.Segment(point, from), 0.06f, new float2(1f, 1f));
             }
         }
 
@@ -238,16 +262,19 @@ namespace IMT.Systems
             {
                 m_Strokes.Clear();
                 MarkingLayout.GetStrokes(part, m_Strokes);
-                if (BuildRibbons(origin)) AddBoxes(decals, origin, part.Look.Color, material);
+                if (BuildRibbons(origin)) AddBoxes(decals, origin, part.Look.Color, part.Look.Style == LineStyle.SharkTeeth, material);
             }
         }
 
         /// <summary>One renderer per projection box of the line just built, set up as road decals.</summary>
-        private void AddBoxes(NodeDecals decals, float3 origin, Color color, Material material)
+        private void AddBoxes(NodeDecals decals, float3 origin, Color color, bool teeth, Material material)
         {
             if (decals.Root == null) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
             color.a = 1f;
             m_Block.SetColor(s_BaseColor, color);
+            Texture2D texture = teeth ? GetTooth() : Texture2D.whiteTexture;
+            m_Block.SetTexture(s_BaseColorMap, texture);
+            m_Block.SetTexture(s_MainTex, texture);
             foreach (Matrix4x4 box in GetBoxes(origin))
             {
                 var go = new GameObject("IMT decal") { hideFlags = HideFlags.HideAndDontSave };
@@ -359,6 +386,33 @@ namespace IMT.Systems
 
         private float3 Centre(int pair) => (m_Vertices[pair] + m_Vertices[pair + 1]) * 0.5f;
 
+        /// <summary>
+        /// A white triangle in the alpha channel: base on the whole u = 0 edge, point at (1, 0.5). In a decal box, u goes to the right of
+        /// the stroke and v along it.
+        /// </summary>
+        private Texture2D GetTooth()
+        {
+            if (m_Tooth != null) return m_Tooth;
+            const int size = 256;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    // Texels from the centre of this one to the nearest slanted side, positive inside.
+                    float inside = ((size - x - 0.5f) * 0.5f - math.abs(y + 0.5f - size * 0.5f)) / math.sqrt(1.25f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)math.round(math.saturate(inside + 0.5f) * 255f));
+                }
+            }
+            m_Tooth = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            {
+                name = "IMT tooth", hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8,
+            };
+            m_Tooth.SetPixels32(pixels);
+            m_Tooth.Apply();
+            return m_Tooth;
+        }
+
         /// <summary>Unit cube centred on the origin, faces wound outwards (one winding only).</summary>
         private Mesh GetCube()
         {
@@ -459,8 +513,10 @@ namespace IMT.Systems
             m_Strokes.Clear();
             var look = new LineLook { Style = m_Tool.Style, Width = m_Tool.Width, Dash = m_Tool.Dash, Gap = m_Tool.Gap, Invert = m_Tool.Invert };
             float4 offsets = m_Tool.EndOffsets;
-            Bezier4x3 axis = MarkingStrokes.GetCurve(MarkingStrokes.Shift(a.Point, offsets.x), MarkingStrokes.Shift(b.Point, offsets.y), a.Edge == b.Edge);
-            MarkingLayout.GetStrokes(new LinePart { Look = look, Axis = axis, Range = new float2(0f, 1f), Trim = MarkingParts.Cut(axis, offsets.z, offsets.w) }, m_Strokes);
+            MarkingPoint pa = MarkingStrokes.Shift(a.Point, offsets.x), pb = MarkingStrokes.Shift(b.Point, offsets.y);
+            bool stopLine = a.Edge == b.Edge;
+            Bezier4x3 axis = MarkingStrokes.GetCurve(pa, pb, stopLine);
+            MarkingLayout.GetStrokes(new LinePart { Look = look, Axis = axis, Range = new float2(0f, 1f), StopLine = stopLine, Trim = MarkingParts.Cut(axis, offsets.z, offsets.w), A = pa, B = pb }, m_Strokes);
             Color color = m_Tool.Color;
             color.a *= 0.6f;
             DrawStrokes(buffer, color, m_Tool.Surface);
@@ -471,12 +527,12 @@ namespace IMT.Systems
             buffer.DrawCurve(color, color, 0f, kAbsolute, surface.Lift(MathUtils.Cut(axis, range)), DrawnWidth(look) + 0.2f);
         }
 
-        /// <summary>How wide a part looks around its axis: three widths for double lines, the depth of a crosswalk.</summary>
+        /// <summary>How wide a part looks around its axis: three widths for double lines, two for shark teeth (all on one side), the depth of a crosswalk.</summary>
         private static float DrawnWidth(LineLook look)
         {
             if (MarkingStrokes.IsCrosswalk(look.Style)) return MarkingStrokes.CrosswalkDepth(look);
             bool wide = look.Style == LineStyle.DoubleSolid || look.Style == LineStyle.DoubleDashed || look.Style == LineStyle.SolidAndDashed;
-            return look.Width * (wide ? 3f : 1f);
+            return look.Width * (wide ? 3f : look.Style == LineStyle.SharkTeeth ? 2f : 1f);
         }
 
         [Preserve]

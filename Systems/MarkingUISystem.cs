@@ -166,9 +166,10 @@ namespace IMT.Systems
         private void SetStyle(double value)
         {
             // Crosswalks come from the Shift points, not from a style: a crosswalk keeps crosswalk styles, a line line styles.
+            int line = (int)value == (int)LineStyle.SharkTeeth ? (int)value : math.clamp((int)value, 0, (int)LineStyle.Zebra - 1);
             var style = m_Tool.SelectionIsCrosswalk
                 ? (LineStyle)math.clamp((int)value, (int)LineStyle.Zebra, (int)LineStyle.ChessBoard)
-                : (LineStyle)math.clamp((int)value, 0, (int)LineStyle.Zebra - 1);
+                : (LineStyle)line;
             // Picking a style paints the whole selection, hidden parts included.
             if (m_Tool.HasSelection) EditPart(l => { l.Style = style; l.Hidden = false; return l; });
             else m_Tool.Style = style;

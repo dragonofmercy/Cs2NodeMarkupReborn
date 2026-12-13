@@ -11,7 +11,7 @@ namespace IMT.Markings
         DoubleSolid,
         DoubleDashed,
         SolidAndDashed,
-        // Crosswalks, from Zebra on: only between two points of the same road end, Offset from the road end, Width = depth
+        // Crosswalks, from Zebra to ChessBoard: only between two points of the same road end, Offset from the road end, Width = depth
         // (of each band for DoubleZebra). Dash/Gap = stripes, dashes or rungs, Dash = square side for ChessBoard;
         // LineWidth = the side lines (space between bands for DoubleZebra).
         Zebra,
@@ -21,6 +21,8 @@ namespace IMT.Markings
         ParallelDashed,
         Ladder,
         ChessBoard,
+        // A line style, after the crosswalks because the numbers are saved: Dash = tooth base, Width = tooth height.
+        SharkTeeth,
     }
 
     /// <summary>A marking point: a lane border where a road meets the intersection. Direction points into the intersection.</summary>
@@ -37,6 +39,8 @@ namespace IMT.Markings
         public float Width;
         public float Dash;
         public float Gap;
+        /// <summary>Each dash is a triangle: base on the left of the curve, point on its right.</summary>
+        public bool Teeth;
     }
 
     /// <summary>Pure geometry (no game state): unit-checked by Tests/.</summary>
@@ -102,13 +106,19 @@ namespace IMT.Markings
             return math.abs(sideA - sideB) > 0.1f ? sideB < sideA : IsLeftOf(b, a);
         }
 
+        /// <summary>
+        /// The Invert to draw the shark teeth of a stop line with: the points face the arriving cars whichever end was picked first,
+        /// the saved Invert flips them.
+        /// </summary>
+        public static bool TeethInvert(bool invert, MarkingPoint a, MarkingPoint b) => IsLeftOf(a, b) ? invert : !invert;
+
         private static float3 Normal(float3 tangent)
         {
             float2 n = math.normalizesafe(tangent.xz);
             return new float3(n.y, 0f, -n.x);
         }
 
-        public static bool IsCrosswalk(LineStyle style) => style >= LineStyle.Zebra;
+        public static bool IsCrosswalk(LineStyle style) => style >= LineStyle.Zebra && style <= LineStyle.ChessBoard;
 
         /// <summary>The look of a new crosswalk when no default template says otherwise, as in the original.</summary>
         public static LineLook DefaultCrosswalk => new LineLook
@@ -184,6 +194,10 @@ namespace IMT.Markings
                     float side = invert ? -width : width;
                     strokes.Add(new Stroke { Curve = Offset(curve, side), Width = width });
                     strokes.Add(new Stroke { Curve = Offset(curve, -side), Width = width, Dash = dash, Gap = gap });
+                    break;
+                case LineStyle.SharkTeeth:
+                    // Run backwards when inverted: the points are always on the right of the stroke.
+                    strokes.Add(new Stroke { Curve = Offset(invert ? MathUtils.Invert(curve) : curve, width * 0.5f), Width = width, Dash = dash, Gap = gap, Teeth = true });
                     break;
                 default:
                     strokes.Add(new Stroke { Curve = curve, Width = width });

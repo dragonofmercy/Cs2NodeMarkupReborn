@@ -15,7 +15,7 @@ namespace IMT.Markings
 
         /// <summary>
         /// Appends the ribbon(s) of a stroke: one for a solid stroke, one per dash otherwise. Dashes are whole and centred on the curve,
-        /// like NodeMarkup. Vertices are relative to <paramref name="origin"/> and laid on <paramref name="surface"/> when given.
+        /// like NodeMarkup; a tooth is always one quad. Vertices are relative to <paramref name="origin"/> and laid on <paramref name="surface"/> when given.
         /// Every quad is emitted with both windings, so the ribbon is visible whatever the curve direction.
         /// </summary>
         public static void AddStroke(Stroke stroke, float3 origin, List<float3> vertices, List<int> triangles, MarkingSurface surface = null)
@@ -34,7 +34,7 @@ namespace IMT.Markings
             float start = (length - (count * period - stroke.Gap)) * 0.5f;
             for (int i = 0; i < count; i++)
             {
-                AddRibbon(start + i * period, start + i * period + stroke.Dash, stroke.Width, origin, vertices, triangles);
+                AddRibbon(start + i * period, start + i * period + stroke.Dash, stroke.Width, origin, vertices, triangles, stroke.Teeth);
             }
         }
 
@@ -56,11 +56,11 @@ namespace IMT.Markings
             return length;
         }
 
-        private static void AddRibbon(float from, float to, float width, float3 origin, List<float3> vertices, List<int> triangles)
+        private static void AddRibbon(float from, float to, float width, float3 origin, List<float3> vertices, List<int> triangles, bool oneQuad = false)
         {
             int first = vertices.Count;
             AddPair(from, width, origin, vertices);
-            for (int i = 1; i < s_Distances.Count - 1; i++)
+            for (int i = 1; !oneQuad && i < s_Distances.Count - 1; i++)
             {
                 if (s_Distances[i] > from + 0.01f && s_Distances[i] < to - 0.01f) AddPair(s_Distances[i], width, origin, vertices);
             }

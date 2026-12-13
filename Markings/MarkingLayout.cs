@@ -14,6 +14,8 @@ namespace IMT.Markings
         public bool Selectable;
         /// <summary>A whole crosswalk: Axis is its middle line, it has no crossings and no segments.</summary>
         public bool Crosswalk;
+        /// <summary>A line between two points of one road end.</summary>
+        public bool StopLine;
         /// <summary>Drawn part of the line's axis: lines stop at the crosswalks they start or end in and at their own cuts (the whole axis still selects).</summary>
         public float2 Trim;
         public MarkingPoint A;
@@ -121,7 +123,7 @@ namespace IMT.Markings
                     if (MarkingStrokes.IsCrosswalk(look.Style)) look.Style = LineStyle.Solid;
                     parts.Add(new LinePart
                     {
-                        Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, Trim = trim, A = pa[i], B = pb[i],
+                        Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, StopLine = line.m_EdgeA == line.m_EdgeB, Trim = trim, A = pa[i], B = pb[i],
                     });
                 }
             }
@@ -139,6 +141,7 @@ namespace IMT.Markings
         public static void GetStrokes(LinePart part, List<Stroke> strokes)
         {
             LineLook look = part.Look;
+            if (part.StopLine && look.Style == LineStyle.SharkTeeth) look.Invert = MarkingStrokes.TeethInvert(look.Invert, part.A, part.B);
             if (part.Crosswalk) MarkingStrokes.GetStrokes(look, part.A, part.B, true, strokes);
             else
             {

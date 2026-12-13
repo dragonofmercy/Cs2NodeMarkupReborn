@@ -253,6 +253,45 @@ internal static class Program
         MarkingAnchors.AddHit(ends[1], 4, 1f);
         Check(ends[0].Hits.Count == 1 && MarkingAnchors.TryGetRange(ends[0], ends[1], out int shiftLine, out float2 shiftRange) && shiftLine == 4 && Near(shiftRange.x, 0f) && Near(shiftRange.y, 1f), "markers: shifted ends keep their road points");
 
+        // Shark teeth: bases on the line, points on its right (its left when inverted); the stroke always has the points on its right.
+        Check((int)LineStyle.Zebra == 5 && (int)LineStyle.ChessBoard == 11 && (int)LineStyle.SharkTeeth == 12, "saved style numbers do not move");
+        Check(!MarkingStrokes.IsCrosswalk(LineStyle.SharkTeeth) && MarkingStrokes.IsCrosswalk(LineStyle.ChessBoard), "shark teeth are a line style");
+        var teeth = new LineLook { Style = LineStyle.SharkTeeth, Width = 0.6f, Dash = 0.5f, Gap = 0.5f };
+        strokes.Clear();
+        MarkingStrokes.GetStrokes(teeth, a, b, false, strokes);
+        Check(strokes.Count == 1 && strokes[0].Teeth && Near(strokes[0].Curve.a.x, 0.3f) && Near(strokes[0].Curve.a.z, 0f), "shark teeth on the right of the line");
+        var teethVertices = new List<float3>();
+        var teethTriangles = new List<int>();
+        MarkingMesh.AddStroke(strokes[0], float3.zero, teethVertices, teethTriangles);
+        Check(teethVertices.Count == 20 * 4 && Near(teethVertices[0].x, 0f) && Near(teethVertices[1].x, 0.6f), "20 teeth on 20 m, left side on the line");
+        teeth.Invert = true;
+        strokes.Clear();
+        MarkingStrokes.GetStrokes(teeth, a, b, false, strokes);
+        Check(strokes.Count == 1 && Near(strokes[0].Curve.a.x, -0.3f) && Near(strokes[0].Curve.a.z, 20f), "inverted shark teeth run backwards, on the other side");
+
+        // One quad per tooth whatever the curve and the tooth size, and none on a line shorter than a tooth.
+        var bend = new Colossal.Mathematics.Bezier4x3(new float3(0f, 0f, 0f), new float3(0f, 0f, 5f), new float3(5f, 0f, 10f), new float3(10f, 0f, 10f));
+        teethVertices.Clear();
+        teethTriangles.Clear();
+        MarkingMesh.AddStroke(new Stroke { Curve = bend, Width = 1f, Dash = 2f, Gap = 1f, Teeth = true }, float3.zero, teethVertices, teethTriangles);
+        Check(teethVertices.Count > 0 && teethTriangles.Count == teethVertices.Count / 4 * 12, "one quad per tooth on a curve");
+        teethVertices.Clear();
+        MarkingMesh.AddStroke(new Stroke { Curve = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 0.3f)), Width = 0.6f, Dash = 0.5f, Gap = 0.5f, Teeth = true }, float3.zero, teethVertices, teethTriangles);
+        Check(teethVertices.Count == 0, "no tooth on a line shorter than one");
+
+        // Stop line: the points face the arriving cars (-z here), whichever end was picked first; Invert flips them.
+        foreach (bool flip in new[] { false, true })
+        {
+            MarkingPoint first = flip ? d : c, second = flip ? c : d;
+            foreach (bool invert in new[] { false, true })
+            {
+                strokes.Clear();
+                teeth.Invert = MarkingStrokes.TeethInvert(invert, first, second);
+                MarkingStrokes.GetStrokes(teeth, first, second, true, strokes);
+                Check(Near(strokes[0].Curve.a.z, invert ? 0.3f : -0.3f), "stop line teeth face the arriving cars, flip " + flip + ", invert " + invert);
+            }
+        }
+
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;
     }
