@@ -41,9 +41,9 @@ export const Launcher = () => {
 
 const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
 
-const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
+const Row = ({ label, tooltip, children }: { label: string; tooltip?: string; children: React.ReactNode }) => (
     <div className={s.row}>
-        <div className={s.rowLabel}>{label}</div>
+        {tooltip ? <Tooltip tooltip={tooltip}><div className={s.rowLabel}>{label}</div></Tooltip> : <div className={s.rowLabel}>{label}</div>}
         <div className={s.rowControl}>{children}</div>
     </div>
 );
@@ -249,8 +249,8 @@ const OffsetRows = ({ values, segment, onChange }: { values: Partial<Record<b.En
     };
     return (
         <>
-            {!segment && <Row label="Side offset">{stepper("startShift")}<div className={s.gap} />{stepper("endShift")}</Row>}
-            <Row label="End trim">{stepper("startCut")}<div className={s.gap} />{stepper("endCut")}</Row>
+            {!segment && <Row label="Side offset" tooltip="Moves the start, then the end, to the right (towards the sidewalk for a stop line). The start is the first point picked, or the sidewalk end of a stop line: the orange marker on the road.">{stepper("startShift")}<div className={s.gap} />{stepper("endShift")}</Row>}
+            <Row label="End trim" tooltip="Draws the line shorter at its start, then at its end.">{stepper("startCut")}<div className={s.gap} />{stepper("endCut")}</Row>
         </>
     );
 };
@@ -421,7 +421,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: b.offsetOf(t), angle: b.angleOf(t), line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
                         {!b.isCrosswalk(t.style) && !b.isFiller(t.style) && <OffsetRows values={t} onChange={(key, v) => edit({ [key]: v })} />}
-                        <Row label="Default">
+                        <Row label="Default" tooltip="Used for new markings, and applied whole when its style is picked in the Marking tab.">
                             <Switch value={!!t.isDefault} labels={["Yes", "No"]} onChange={(isDefault) => edit({ isDefault })} />
                         </Row>
                         <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => remove(selected)}>Remove</Button></Row>
@@ -431,6 +431,37 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
         </div>
     );
 };
+
+/** What the mouse and keys do in each mode of the tool: [gesture, effect]. */
+const HELP: Record<"start" | "crosswalk" | "filler" | "marking", [string, string][]> = {
+    start: [["Click", "Choose an intersection"]],
+    crosswalk: [["Click 2 points", "Add or remove a crosswalk"]],
+    filler: [
+        ["Click", "Add a corner"],
+        ["First corner", "Close the area"],
+        ["Right click", "Remove the last corner"],
+    ],
+    marking: [
+        ["Click 2 points", "Draw a line, or select between them"],
+        ["Click", "Select a marking"],
+        ["Double click", "Select the whole line"],
+        ["Drag a point", "Move it"],
+        ["Hold Shift", "Crosswalks"],
+        ["Hold Alt", "Fill an area"],
+        ["Right click", "Go back"],
+    ],
+};
+
+const Help = ({ rows }: { rows: [string, string][] }) => (
+    <>
+        {rows.map(([gesture, effect]) => (
+            <div key={gesture} className={s.helpRow}>
+                <div className={s.helpGesture}>{gesture}</div>
+                <div className={s.helpEffect}>{effect}</div>
+            </div>
+        ))}
+    </>
+);
 
 export const MarkingPanel = () => {
     const active = useValue(b.active$);
@@ -457,16 +488,10 @@ export const MarkingPanel = () => {
 
     const save = (p: b.Presets) => b.savePresets(JSON.stringify(p, null, 2));
     const hint = tab === "colors"
-        ? "The quick colors of the Marking tab. Add color starts from white. Saved for every city."
+        ? "Quick colors of the Marking tab, shared by all your cities."
         : tab === "styles"
-            ? "Saved styles are applied from the Templates button of the Marking tab. Add style starts from the current look. A default style is applied whole when its style is picked in the Marking tab. Side offset and End trim are for the start then the end: the start is the first point picked, or the sidewalk side of a stop line. Side offset goes to the right seen from the road (towards the sidewalk for a stop line), End trim draws the line shorter. Saved for every city."
-            : !nodeSelected
-                ? "Click an intersection to mark it."
-                : crosswalkMode
-                    ? "Select a point to create or delete a crosswalk."
-                    : fillerMode
-                        ? "Click the corners of the area one after the other, then the first one again to fill it. Right click removes the last corner."
-                        : "Click two markers on one line to select the segments between them, a segment to select it, or double click it for the whole line. Two road points with no line between them draw a new line and select it. Drag a road point to move it. Hold Shift for crosswalks, click one to edit it. Hold Alt to fill an area, click inside one to edit it. Right click steps back. Side offset moves the start (orange marker) then the end of a whole line sideways, End trim draws a line or a segment shorter there.";
+            ? "Templates of the Marking tab, shared by all your cities. A new one copies the current look."
+            : <Help rows={!nodeSelected ? HELP.start : crosswalkMode ? HELP.crosswalk : fillerMode ? HELP.filler : HELP.marking} />;
     const tabs: [Tab, string][] = [["marking", "Marking"], ["colors", "Colors"], ["styles", "Styles"]];
     const header = (
         <div className={s.header}>

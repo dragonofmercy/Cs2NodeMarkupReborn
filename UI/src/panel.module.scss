@@ -49,8 +49,24 @@ $toggleOn: rgb(46, 102, 181);
 .hint {
     padding: 8rem 10rem;
     font-size: 11rem;
-    opacity: 0.75;
+    color: rgba(255, 255, 255, 0.75);
     border-top: 1rem solid $fieldBorder;
+}
+
+// One gesture per line, its effect aligned with the form's controls.
+.helpRow {
+    display: flex;
+    flex-direction: row;
+    padding: 2rem 0;
+}
+
+.helpGesture {
+    width: 100rem;
+    color: $titleColor;
+}
+
+.helpEffect {
+    flex: 1;
 }
 
 // ---- Tabs ---------------------------------------------------------------
