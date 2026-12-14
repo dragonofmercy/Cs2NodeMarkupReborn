@@ -50,8 +50,6 @@ namespace IMT.Systems
         private static readonly Color s_PointHover = new Color(1f, 0.85f, 0.2f, 1f);
         private static readonly Color s_PointFirst = new Color(0.3f, 1f, 0.4f, 1f);
         private static readonly Color s_PointStart = new Color(1f, 0.5f, 0.15f, 1f);
-        private static readonly Color s_RailLeft = new Color(0.3f, 1f, 0.4f, 1f);
-        private static readonly Color s_RailRight = new Color(1f, 0.25f, 0.25f, 1f);
         /// <summary>Selection highlight: a light blue border around a darkened band, as in NodeMarkup.</summary>
         private static readonly Color s_SelectionBorder = new Color(0.6f, 0.85f, 1f, 1f);
         private static readonly Color s_SelectionFill = new Color(0f, 0f, 0f, 0f); // outline only: a fill would tint the selected line
@@ -582,7 +580,7 @@ namespace IMT.Systems
             {
                 FillerShape shape = m_Tool.FillerShapes[i];
                 if (i != m_Tool.HoveredFiller && shape.Index != m_Tool.SelectedFiller) continue;
-                Color color = i == m_Tool.HoveredFiller ? s_PointHover : s_SelectionBorder;
+                // A selected one keeps its colours under the pointer: the yellow would hide which sides are orange.
                 bool selected = shape.Index == m_Tool.SelectedFiller;
                 // Around the area, as the border of a selected line, at the height of the road.
                 m_Sides.Clear();
@@ -590,7 +588,7 @@ namespace IMT.Systems
                 MarkingContour.GetOutline(m_Sides, kOutlineDistance, m_Outline);
                 foreach (OutlinePiece piece in m_Outline)
                 {
-                    Color drawn = selected ? SideColor(shape, piece.Side, color) : color;
+                    Color drawn = !selected ? s_PointHover : IsPatternSide(shape, piece.Side) ? s_PointStart : s_SelectionBorder;
                     var line = new Line3.Segment(surface.Snap(piece.Line.a), surface.Snap(piece.Line.b));
                     buffer.DrawLine(drawn, drawn, 0f, kAbsolute, line, kOutlineWidth, new float2(1f, 1f));
                 }
@@ -650,14 +648,13 @@ namespace IMT.Systems
             }
         }
 
-        /// <summary>Chevrons run between two rails, as in NodeMarkup: the sides next to the base. The other patterns show the base itself.</summary>
-        private static Color SideColor(FillerShape shape, int side, Color other)
+        /// <summary>The sides a pattern is laid on. Chevrons run between two rails, as in NodeMarkup: the sides next to the base. The other patterns have the base itself.</summary>
+        private static bool IsPatternSide(FillerShape shape, int side)
         {
             int count = shape.Curves.Count;
-            if (shape.Look.Style == LineStyle.FillerSolid) return other;
-            if (shape.Look.Style != LineStyle.FillerChevron) return side == shape.BaseSide ? s_PointStart : other;
-            if (side == (shape.BaseSide + 1) % count) return s_RailLeft;
-            return side == (shape.BaseSide + count - 1) % count ? s_RailRight : other;
+            if (shape.Look.Style == LineStyle.FillerSolid) return false;
+            if (shape.Look.Style != LineStyle.FillerChevron) return side == shape.BaseSide;
+            return side == (shape.BaseSide + 1) % count || side == (shape.BaseSide + count - 1) % count;
         }
 
         /// <summary>The circle of the intersection under the pointer, tilted along the road: a flat or projected one sinks into slopes and bridges.</summary>

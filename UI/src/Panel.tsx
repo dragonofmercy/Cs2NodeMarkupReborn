@@ -227,7 +227,7 @@ const InvertRow = ({ style, invert, onInvert }: { style: number; invert: boolean
     <Row label="Invert"><Switch value={!invert} labels={["No", "Yes"]} onChange={(no) => onInvert(!no)} /></Row>
 );
 
-/** What a filler's pattern is measured from, its own so not in templates: one side (orange on the road), or for chevrons the two they run between (green and red). */
+/** What a filler's pattern is measured from, its own so not in templates: one side, or for chevrons the two they run between (orange on the road). */
 const BaseSideRow = ({ style }: { style: number }) => {
     const side = useValue(b.baseSide$);
     return (
