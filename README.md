@@ -33,6 +33,7 @@ Press Ctrl+L or the button at the top left to open the tool, then click an inter
 - Hold Shift to show the crosswalk points. Two points of the same road end create or delete a crosswalk. Click a crosswalk to edit it in the panel.
 - Hold Alt to fill an area: click its corners (road points and line crossings) one after the other, then the first one again. Right click removes the last corner. Click inside a filler to edit it in the panel; where several overlap the newest is on top, and clicking again takes the one below. "Rails" picks the two sides chevrons run between, and "Base side" the side the angle of stripes and grids is measured from: they are shown in orange.
 - Drag a road point to slide it along its road end. It snaps back near its lane border.
+- The "Templates" button of the Marking tab applies a saved style to the selection. A template marked as default in the Styles tab is used for new markings of its type, and when its style is picked in the panel.
 - The Colors and Styles tabs edit the quick colours (typed, or set with hue, saturation and value sliders) and the style templates, stored in `ModsSettings/IMT/presets.json`.
 
 Right click steps back.
