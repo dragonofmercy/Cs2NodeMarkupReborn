@@ -391,6 +391,12 @@ $toggleOn: rgb(46, 102, 181);
     border: 1rem solid rgba(255, 255, 255, 0.4);
 }
 
+// The game's sliders take the width they are given.
+.colorSliders {
+    flex: 1;
+    padding: 4rem 0;
+}
+
 // ---- Swatches (quick colours) -------------------------------------------
 .swatches {
     display: flex;

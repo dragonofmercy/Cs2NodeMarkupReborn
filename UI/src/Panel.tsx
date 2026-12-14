@@ -29,9 +29,11 @@ import s from "./panel.module.scss";
 // Game modules outside the modding API, set at registration (see index.tsx); undefined when the game moved them.
 let DropdownItem: any;
 let dropdownTheme: any;
-export const setGameModules = (item: any, theme: any) => {
-    DropdownItem = item;
-    dropdownTheme = theme;
+let HsvSliders: any;
+let hsvaToRgba: any;
+let rgbaToHsva: any;
+export const setGameModules = (modules: Record<"DropdownItem" | "dropdownTheme" | "HsvSliders" | "hsvaToRgba" | "rgbaToHsva", any>) => {
+    ({ DropdownItem, dropdownTheme, HsvSliders, hsvaToRgba, rgbaToHsva } = modules);
 };
 
 export const Launcher = () => {
@@ -181,9 +183,39 @@ const HexEditor = ({ color, onChange }: { color: string; onChange: (hex: string)
     );
 };
 
-/** The colour editor chosen in the mod settings. */
-const ColorInput = (props: { color: string; onChange: (hex: string) => void }) =>
-    useValue(b.colorInput$) === 1 ? <RgbaEditor {...props} /> : <HexEditor {...props} />;
+/** A colour of the game's UI code, all from 0 to 1. */
+interface Hsva { h: number; s: number; v: number; a: number }
+
+const toHsva = (hex: string): Hsva => rgbaToHsva({ r: toByte(hex, 1) / 255, g: toByte(hex, 3) / 255, b: toByte(hex, 5) / 255, a: toByte(hex, 7) / 255 });
+const toHex = (color: Hsva) => {
+    const { r, g, b, a } = hsvaToRgba(color);
+    return "#" + [r, g, b, a].map((x) => byteHex(x * 255)).join("");
+};
+
+/** The fields chosen in the mod settings, and under them the game's hue, saturation and value sliders. */
+const ColorRows = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
+    const Editor = useValue(b.colorInput$) === 1 ? RgbaEditor : HexEditor;
+    // The sliders' own colour: the saved one has no hue once it is grey, nor saturation once it is black.
+    const [hsva, setHsva] = React.useState<Hsva>();
+    React.useEffect(() => setHsva((x) => x && sameColor(toHex(x), color) ? x : undefined), [color]);
+    const shown = hsva ? toHex(hsva) : color;
+    // Reported when the mouse is released: each report writes the presets file.
+    const report = React.useRef(() => {});
+    report.current = () => { if (!sameColor(shown, color)) onChange(shown); };
+    React.useEffect(() => {
+        const release = () => report.current();
+        document.addEventListener("mouseup", release);
+        return () => document.removeEventListener("mouseup", release);
+    }, []);
+    return (
+        <>
+            <Row label="Color"><Editor color={shown} onChange={onChange} /></Row>
+            {HsvSliders && hsvaToRgba && rgbaToHsva && (
+                <Row label=""><div className={s.colorSliders}><HsvSliders color={hsva ?? toHsva(color)} onChange={setHsva} textField={false} /></div></Row>
+            )}
+        </>
+    );
+};
 
 const Item = ({ selected, onSelect, children }: { selected: boolean; onSelect: () => void; children: React.ReactNode }) => DropdownItem
     ? <DropdownItem theme={dropdownTheme} className={s.selectItem} value={children} selected={selected} closeOnSelect={true} onChange={onSelect}>{children}</DropdownItem>
@@ -361,7 +393,7 @@ const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                 {c && (
                     <>
                         <Row label="Name"><TextInput value={c.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== c.name) edit({ name: name.trim() }); }} /></Row>
-                        <Row label="Color"><ColorInput color={c.color} onChange={(color) => edit({ color })} /></Row>
+                        <ColorRows key={selected} color={c.color} onChange={(color) => edit({ color })} />
                         {colors.length > 1 && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => setColors(colors.filter((_, i) => i !== selected))}>Delete</Button></Row>}
                     </>
                 )}
