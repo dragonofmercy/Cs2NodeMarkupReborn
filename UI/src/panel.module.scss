@@ -125,14 +125,11 @@ $toggleOn: rgb(46, 102, 181);
     padding: 0 10rem;
 }
 
-// What the selection is, and the templates button on the right.
+// The row with what the selection is, and the templates button on the right.
 .formHeader {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
     // As tall with the templates button (26rem and the padding) as without.
     height: 32rem;
-    padding: 3rem 20rem 3rem 10rem;
+    padding-right: 20rem;
 }
 
 .formTitle {

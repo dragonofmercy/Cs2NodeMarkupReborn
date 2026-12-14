@@ -278,40 +278,35 @@ const useLook = () => ({
 type Tab = "marking" | "colors" | "styles";
 
 const MarkingTab = ({ presets }: { presets: b.Presets }) => {
-    const nodeSelected = useValue(b.nodeSelected$);
     const look = useLook();
     const partSelected = useValue(b.partSelected$);
     const partHidden = useValue(b.partHidden$);
     const wholeLine = useValue(b.wholeLine$);
     const stop = useValue(b.stopLine$);
     const segment = !wholeLine;
-    if (!nodeSelected) return null;
+    if (!partSelected) return null;
     const group = b.groupOf({ style: look.style, stop });
     const line = group === "line" || group === "stop";
     const templates = b.templatesFor(presets.templates, group);
     return (
-        <>
-            {partSelected && (
-                <div className={s.section}>
-                    <div className={s.formHeader}>
-                        <div className={s.formTitle}>{b.GROUP_NAMES[group]}</div>
-                        {templates.length > 0 && <TemplateMenu templates={templates} segment={segment} />}
-                    </div>
-                    <Row label="Style"><StyleDropdown style={look.style} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t, segment); else b.setStyle(v); }} /></Row>
-                    <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
-                    <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
-                    {group === "filler" && look.style !== b.FILLER_SOLID && <BaseSideRow style={look.style} />}
-                    <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
-                    {line && <OffsetRows values={look} segment={segment} onChange={b.setEndOffset} />}
-                    {line && (
-                        <Row label="Visibility">
-                            <Switch value={!partHidden} labels={["Visible", "Hidden"]} onChange={(visible) => b.setPartHidden(!visible)} />
-                        </Row>
-                    )}
-                    {wholeLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.deleteLine}>{group === "crosswalk" ? "Delete crosswalk" : group === "filler" ? "Delete filler" : "Delete line"}</Button></Row>}
-                </div>
+        <div className={s.section}>
+            <div className={cx(s.row, s.formHeader)}>
+                <div className={s.formTitle}>{b.GROUP_NAMES[group]}</div>
+                {templates.length > 0 && <TemplateMenu templates={templates} segment={segment} />}
+            </div>
+            <Row label="Style"><StyleDropdown style={look.style} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t, segment); else b.setStyle(v); }} /></Row>
+            <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
+            <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
+            {group === "filler" && look.style !== b.FILLER_SOLID && <BaseSideRow style={look.style} />}
+            <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
+            {line && (
+                <>
+                    <OffsetRows values={look} segment={segment} onChange={b.setEndOffset} />
+                    <Row label="Visibility"><Switch value={!partHidden} labels={["Visible", "Hidden"]} onChange={(visible) => b.setPartHidden(!visible)} /></Row>
+                </>
             )}
-        </>
+            {wholeLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.deleteLine}>{group === "crosswalk" ? "Delete crosswalk" : group === "filler" ? "Delete filler" : "Delete line"}</Button></Row>}
+        </div>
     );
 };
 
@@ -393,7 +388,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
         if (group === b.groupOf(t)) return;
         if (group === "crosswalk") edit({ ...b.CROSSWALK, stop: false, isDefault: false });
         else if (group === "filler") edit({ style: b.FILLER_STRIPE, ...b.FILLER_SIZES[b.FILLER_STRIPE], offset: 0, stop: false, isDefault: false });
-        else if (b.isCrosswalk(t.style) || b.isFiller(t.style)) edit({ stop: group === "stop", style: b.SOLID, width: group === "stop" ? 0.4 : 0.2, dash: 1.5, gap: 1.5, isDefault: false });
+        else if (b.isCrosswalk(t.style) || b.isFiller(t.style)) edit({ stop: group === "stop", style: b.SOLID, ...b.lineSizes(group === "stop"), isDefault: false });
         else edit({ stop: group === "stop" });
     };
     const add = () => {

@@ -118,12 +118,15 @@ export const fieldsFor = (style: number): [Field, string, number][] => {
     }
 };
 
+/** The usual sizes of a line, as MarkingStrokes.DefaultLine. */
+export const lineSizes = (stop: boolean) => ({ width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5 });
+
 /** The sizes a template takes when its style changes, as MarkingStrokes.WithStyle does for lines and fillers. */
 export const sizesFor = (style: number, previous: number, stop: boolean): Partial<Template> =>
     isFiller(style) && style !== previous ? FILLER_SIZES[style]
         : (style === SHARK_TEETH) === (previous === SHARK_TEETH) ? {}
         : style === SHARK_TEETH ? { width: 0.5, dash: 0.5, gap: 0.3 }
-        : { width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5 };
+        : lineSizes(stop);
 
 /** The lowest value of each setting, as MarkingUISystem clamps it. */
 export const FIELD_MIN: Record<Field, number> = { width: 0.05, dash: 0.1, gap: 0.1, offset: 0, line: 0.05, after: 0, angle: -90 };

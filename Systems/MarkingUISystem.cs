@@ -106,13 +106,13 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setAngle", SetAngle));
             AddBinding(new TriggerBinding<double>(kGroup, "stepBaseSide", step => Guard(() => m_Tool.StepBaseSide((int)step))));
             AddBinding(new TriggerBinding<bool, string>(kGroup, "setNewLine", SetNewLine));
-            AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", fields => m_Tool.NewCrosswalk = ParseNewLook(fields, MarkingStrokes.DefaultCrosswalk, MarkingStrokes.IsCrosswalk)));
-            AddBinding(new TriggerBinding<string>(kGroup, "setNewFiller", fields => m_Tool.NewFiller = ParseNewLook(fields, MarkingStrokes.DefaultFiller(LineStyle.FillerStripe), MarkingStrokes.IsFiller)));
+            AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", fields => m_Tool.NewCrosswalk = ParseNewLook(fields, MarkingStrokes.DefaultCrosswalk, MarkingStrokes.IsCrosswalk, out _)));
+            AddBinding(new TriggerBinding<string>(kGroup, "setNewFiller", fields => m_Tool.NewFiller = ParseNewLook(fields, MarkingStrokes.DefaultFiller(LineStyle.FillerStripe), MarkingStrokes.IsFiller, out _)));
             AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => EditLook(l => { l.Invert = invert; return l; })));
             // Index in MarkingToolSystem.Offsets: the two shifts, then the two cuts.
             AddBinding(new TriggerBinding<double, double>(kGroup, "setEndOffset", (index, value) => Guard(() => m_Tool.SetOffset((int)index, ClampOffset((int)index, (float)value)))));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
-            AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => Guard(() => m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }))));
+            AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => EditLook(l => { l.Hidden = hidden; return l; })));
         }
 
         [Preserve]
@@ -207,12 +207,10 @@ namespace IMT.Systems
             EditLook(l => { l.Gap = gap; return l; });
         }
 
-        // Crosswalk and filler settings edit the selected one only.
-        private void SetOffset(double value) => Guard(() => m_Tool.EditSelection(l => { l.Offset = math.clamp((float)value, 0f, 10f); return l; }));
-        private void SetOffsetAfter(double value) => Guard(() => m_Tool.EditSelection(l => { l.OffsetAfter = math.clamp((float)value, 0f, 10f); return l; }));
-        private void SetLineWidth(double value) => Guard(() => m_Tool.EditSelection(l => { l.LineWidth = math.clamp((float)value, 0.05f, 10f); return l; }));
-
-        private void SetAngle(double value) => Guard(() => m_Tool.EditSelection(l => { l.Angle = ClampAngle(l.Style, (float)value); return l; }));
+        private void SetOffset(double value) => EditLook(l => { l.Offset = math.clamp((float)value, 0f, 10f); return l; });
+        private void SetOffsetAfter(double value) => EditLook(l => { l.OffsetAfter = math.clamp((float)value, 0f, 10f); return l; });
+        private void SetLineWidth(double value) => EditLook(l => { l.LineWidth = math.clamp((float)value, 0.05f, 10f); return l; });
+        private void SetAngle(double value) => EditLook(l => { l.Angle = ClampAngle(l.Style, (float)value); return l; });
 
         // Between the two arms of a chevron, else from the side the pattern is laid on.
         private static float ClampAngle(LineStyle style, float angle) => style == LineStyle.FillerChevron ? math.clamp(angle, 30f, 150f) : math.clamp(angle, -90f, 90f);
@@ -222,40 +220,38 @@ namespace IMT.Systems
         /// <summary>The look and offsets of new lines, or of new stop lines; fields as ParseNewLook.</summary>
         private void SetNewLine(bool stopLine, string fields)
         {
-            LineLook look = ParseNewLook(fields, MarkingStrokes.DefaultLine(stopLine), style => !MarkingStrokes.IsCrosswalk(style) && !MarkingStrokes.IsFiller(style));
-            // Crosswalk and filler settings: a line has none, whatever its template carries.
-            look.Offset = look.LineWidth = look.OffsetAfter = look.Angle = 0f;
-            string[] f = (fields ?? "").Split('|');
-            float4 offsets = float4.zero;
-            for (int i = 0; f.Length == kNewLookFields && i < 4; i++) offsets[i] = ClampOffset(i, ParseNumber(f[10 + i], 0f));
+            LineLook look = ParseNewLook(fields, MarkingStrokes.DefaultLine(stopLine), style => !MarkingStrokes.IsCrosswalk(style) && !MarkingStrokes.IsFiller(style), out float4 offsets);
             if (stopLine) { m_Tool.NewStopLook = look; m_Tool.NewStopOffsets = offsets; }
             else { m_Tool.NewLook = look; m_Tool.NewOffsets = offsets; }
         }
 
-        private static float ParseNumber(string text, float fallback) =>
-            float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : fallback;
-
-        private const int kNewLookFields = 14;
-
         /// <summary>
         /// A default template as "style|#RRGGBBAA|width|dash|gap|offset|line|after|angle|invert|startShift|endShift|startCut|endCut"
-        /// (bindings.ts newLookFields): new lines, crosswalks or fillers, and the crosswalk preview, take its look. "" for none, or a style outside the family, gives the mod's own.
+        /// (bindings.ts newLookFields): new lines, crosswalks or fillers, and the crosswalk preview, take its look.
+        /// "" for none, or a style outside the family, gives the mod's own. The offsets are for lines, as MarkingToolSystem.Offsets.
         /// </summary>
-        private static LineLook ParseNewLook(string fields, LineLook look, Func<LineStyle, bool> inFamily)
+        private static LineLook ParseNewLook(string fields, LineLook look, Func<LineStyle, bool> inFamily, out float4 offsets)
         {
+            offsets = float4.zero;
             string[] f = (fields ?? "").Split('|');
-            float Number(int i, float min, float max, float fallback) => math.clamp(ParseNumber(f[i], fallback), min, max);
-            if (f.Length != kNewLookFields || !int.TryParse(f[0], out int style) || !Enum.IsDefined(typeof(LineStyle), (LineStyle)style) || !inFamily((LineStyle)style)) return look;
+            float Number(int i, float min, float max, float fallback) =>
+                float.TryParse(f[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? math.clamp(v, min, max) : fallback;
+            if (f.Length != 14 || !int.TryParse(f[0], out int style) || !Enum.IsDefined(typeof(LineStyle), (LineStyle)style) || !inFamily((LineStyle)style)) return look;
             look.Style = (LineStyle)style;
             if (ColorUtility.TryParseHtmlString(f[1], out Color color)) look.Color = color;
             look.Width = Number(2, 0.05f, 10f, look.Width);
             look.Dash = Number(3, 0.1f, 20f, look.Dash);
             look.Gap = Number(4, 0.1f, 20f, look.Gap);
-            look.Offset = Number(5, 0f, 10f, look.Offset);
-            look.LineWidth = Number(6, 0.05f, 10f, look.LineWidth);
-            look.OffsetAfter = Number(7, 0f, 10f, look.OffsetAfter);
-            look.Angle = ClampAngle(look.Style, Number(8, -90f, 150f, look.Angle));
+            // The panel fills these for every template: lines have none.
+            if (MarkingStrokes.IsCrosswalk(look.Style) || MarkingStrokes.IsFiller(look.Style))
+            {
+                look.Offset = Number(5, 0f, 10f, look.Offset);
+                look.LineWidth = Number(6, 0.05f, 10f, look.LineWidth);
+                look.OffsetAfter = Number(7, 0f, 10f, look.OffsetAfter);
+                look.Angle = ClampAngle(look.Style, Number(8, -90f, 150f, look.Angle));
+            }
             look.Invert = f[9] == "1";
+            for (int i = 0; i < 4; i++) offsets[i] = ClampOffset(i, Number(10 + i, -10f, 100f, 0f));
             return look;
         }
 

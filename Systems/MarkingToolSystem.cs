@@ -125,7 +125,7 @@ namespace IMT.Systems
         /// Sideways shifts (x: A end, y: B end) and cuts (z: A, w: B) of the selected line. Selected segments
         /// have no shifts, and the cuts of the two ends of the selection.
         /// </summary>
-        public float4 EndOffsets
+        private float4 EndOffsets
         {
             get
             {
@@ -133,7 +133,7 @@ namespace IMT.Systems
                 if (!CanOffset) return new float4(0f, 0f, Parts[SelectedParts[0]].Look.CutA, Parts[LastSelected].Look.CutB);
                 return EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Offsets;
             }
-            private set
+            set
             {
                 if (!CanTrim) return;
                 if (!CanOffset)
@@ -180,10 +180,7 @@ namespace IMT.Systems
             return offsets;
         }
 
-        /// <summary>
-        /// A line starts at its A end, the first point picked, and its offsets go right. A stop line starts at its sidewalk end
-        /// whatever the order, and its offsets go towards that sidewalk: a template gives the same line on both sides of a road.
-        /// </summary>
+        /// <summary>The start of the selection and how its offsets are shown, see GetLineView.</summary>
         /// <param name="start">Index in Anchors (road points lead it) of the start of the line or of the selected segments, -1 when there is none.</param>
         public void GetStart(out int start, out bool startIsB, out float sign)
         {
@@ -193,9 +190,9 @@ namespace IMT.Systems
             if (!CanTrim) return;
             int a = MarkingPoints.IndexOf(Points, m_SelEdgeA, m_SelIndexA), b = MarkingPoints.IndexOf(Points, m_SelEdgeB, m_SelIndexB);
             start = a;
-            if (IsStopLine && a >= 0 && b >= 0 && a < Points.Count && b < Points.Count)
+            if (a >= 0 && b >= 0)
             {
-                GetStopLineView(Points[a], Points[b], out startIsB, out sign);
+                GetLineView(Points[a], Points[b], out startIsB, out sign);
                 if (startIsB) start = b;
             }
             if (CanOffset) return;
@@ -203,8 +200,15 @@ namespace IMT.Systems
             start = Anchors.FindIndex(anchor => anchor.Hits.Exists(hit => hit.Line == m_SelLine && hit.T == t));
         }
 
-        private static void GetStopLineView(NodePoint a, NodePoint b, out bool startIsB, out float sign)
+        /// <summary>
+        /// A line starts at its A end, the first point picked, and its offsets go right. A stop line starts at its sidewalk end
+        /// whatever the order, and its offsets go towards that sidewalk: a template gives the same line on both sides of a road.
+        /// </summary>
+        private static void GetLineView(NodePoint a, NodePoint b, out bool startIsB, out float sign)
         {
+            startIsB = false;
+            sign = 1f;
+            if (a.Edge != b.Edge) return;
             startIsB = MarkingStrokes.StopLineStartsAtB(a.Point, b.Point, a.SideDistance, b.SideDistance);
             sign = MarkingStrokes.IsLeftOf(a.Point, b.Point) != startIsB ? -1f : 1f;
         }
@@ -802,14 +806,13 @@ namespace IMT.Systems
             }
 
             var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index };
-            bool stopLine = !crosswalk && a.Edge == b.Edge;
+            bool stopLine = a.Edge == b.Edge;
             line.SetLook(crosswalk ? NewCrosswalk : stopLine ? NewStopLook : NewLook);
-            if (stopLine)
+            if (!crosswalk)
             {
-                GetStopLineView(a, b, out bool startIsB, out float sign);
-                line.Offsets = SwapView(NewStopOffsets, startIsB, sign);
+                GetLineView(a, b, out bool startIsB, out float sign);
+                line.Offsets = SwapView(stopLine ? NewStopOffsets : NewOffsets, startIsB, sign);
             }
-            else if (!crosswalk) line.Offsets = NewOffsets;
             lines.Add(line);
             return true;
         }
