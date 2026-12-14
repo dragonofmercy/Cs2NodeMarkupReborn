@@ -306,6 +306,7 @@ internal static class Program
         Check(kept.Style == LineStyle.Dashed && Near(kept.Width, 0.3f) && Near(kept.Dash, 2f) && Near(kept.Gap, 3f), "between other styles: sizes kept");
         LineLook line = MarkingStrokes.WithStyle(toothed, LineStyle.Solid, false), stop = MarkingStrokes.WithStyle(toothed, LineStyle.Solid, true);
         Check(Near(line.Width, 0.2f) && Near(stop.Width, 0.4f) && Near(line.Dash, 1.5f) && Near(line.Gap, 1.5f), "from shark teeth: usual sizes");
+        Check(MarkingStrokes.DefaultLine(false).Style == LineStyle.Solid && Near(MarkingStrokes.DefaultLine(false).Width, line.Width) && Near(MarkingStrokes.DefaultLine(true).Width, stop.Width), "new lines are solid, at the usual sizes");
         toothed.Width = 1f;
         Check(Near(MarkingStrokes.WithStyle(toothed, LineStyle.SharkTeeth, false).Width, 1f), "shark teeth picked again: sizes kept");
 

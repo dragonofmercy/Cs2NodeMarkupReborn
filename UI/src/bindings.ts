@@ -7,9 +7,9 @@ export const active$ = bindValue<boolean>(GROUP, "active", false);
 export const nodeSelected$ = bindValue<boolean>(GROUP, "nodeSelected", false);
 export const lineCount$ = bindValue<number>(GROUP, "lineCount", 0);
 export const hideGame$ = bindValue<boolean>(GROUP, "hideGame", false);
-export const style$ = bindValue<number>(GROUP, "style", 1);
+export const style$ = bindValue<number>(GROUP, "style", 0);
 export const color$ = bindValue<string>(GROUP, "color", "#FFFFFFE6"); // #RRGGBBAA
-export const width$ = bindValue<number>(GROUP, "width", 0.15);
+export const width$ = bindValue<number>(GROUP, "width", 0.2);
 export const dash$ = bindValue<number>(GROUP, "dash", 1.5);
 export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
 export const offset$ = bindValue<number>(GROUP, "offset", 0.3); // crosswalks: from the road end; fillers: inset
@@ -26,9 +26,8 @@ export const baseSide$ = bindValue<string>(GROUP, "baseSide", ""); // selected f
 export const fillerMode$ = bindValue<boolean>(GROUP, "fillerMode", false);
 export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false); // a filler too
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
-export const newLine$ = bindValue<boolean>(GROUP, "newLine", false);
 export const wholeLine$ = bindValue<boolean>(GROUP, "wholeLine", false); // true for a filler
-export const stopLine$ = bindValue<boolean>(GROUP, "stopLine", false); // selection or new line across one road end
+export const stopLine$ = bindValue<boolean>(GROUP, "stopLine", false); // selection across one road end
 export const colorInput$ = bindValue<number>(GROUP, "colorInput", 0); // ColorInputMode: 0 hex + opacity, 1 RGBA
 export const presets$ = bindValue<string>(GROUP, "presets", ""); // JSON of Presets, "" before the first save
 
@@ -49,8 +48,10 @@ export const setAngle = (value: number) => trigger(GROUP, "setAngle", value);
 export const stepBaseSide = (step: 1 | -1) => trigger(GROUP, "stepBaseSide", step);
 /** A template as MarkingUISystem.ParseNewLook reads it, "" for the mod's own look. */
 const newLookFields = (t?: Template) =>
-    t ? [t.style, t.color, t.width, t.dash, t.gap, offsetOf(t), t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after, angleOf(t), t.invert ? 1 : 0].join("|") : "";
-/** Gives the tool the look of new crosswalks, or of new fillers. */
+    t ? [t.style, t.color, t.width, t.dash, t.gap, offsetOf(t), t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after, angleOf(t), t.invert ? 1 : 0,
+        t.startShift ?? 0, t.endShift ?? 0, t.startCut ?? 0, t.endCut ?? 0].join("|") : "";
+/** Gives the tool the look of new lines (or stop lines), of new crosswalks, or of new fillers. */
+export const setNewLine = (stop: boolean, t?: Template) => trigger(GROUP, "setNewLine", stop, newLookFields(t));
 export const setNewCrosswalk = (t?: Template) => trigger(GROUP, "setNewCrosswalk", newLookFields(t));
 export const setNewFiller = (t?: Template) => trigger(GROUP, "setNewFiller", newLookFields(t));
 /** The offsets of a line's two ends: sideways (shift) and along it (cut), as MarkingToolSystem.Offsets. */
@@ -63,7 +64,6 @@ export const END_OFFSETS: Record<EndOffset, [index: number, step: number, min: n
     endCut: [3, 0.25, 0, 100],
 };
 export const setEndOffset = (key: EndOffset, value: number) => trigger(GROUP, "setEndOffset", END_OFFSETS[key][0], value);
-export const createLine = () => trigger(GROUP, "createLine");
 export const deleteLine = () => trigger(GROUP, "deleteLine");
 export const setPartHidden = (hidden: boolean) => trigger(GROUP, "setPartHidden", hidden);
 export const savePresets = (json: string) => trigger(GROUP, "savePresets", json);
@@ -73,6 +73,7 @@ export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Soli
     "Zebra", "Double zebra", "Solid", "Parallel solid lines", "Parallel dashed lines", "Ladder", "Chessboard", "Shark teeth",
     "Solid", "Stripe", "Chevron", "Grid"];
 export const ZEBRA = 5;
+export const SOLID = 0;
 export const SOLID_DASHED = 4;
 export const SHARK_TEETH = 12;
 export const FILLER_SOLID = 13;
@@ -149,6 +150,8 @@ export const angleOf = (t: Template) => t.angle ?? FILLER_SIZES[t.style]?.angle 
 
 export type Group = "line" | "stop" | "crosswalk" | "filler";
 
+export const GROUP_NAMES: Record<Group, string> = { line: "Line", stop: "Stop line", crosswalk: "Crosswalk", filler: "Filler" };
+
 export const groupOf = (t: Pick<Template, "style" | "stop">): Group => isCrosswalk(t.style) ? "crosswalk" : isFiller(t.style) ? "filler" : t.stop ? "stop" : "line";
 
 /** The templates of one group. */
@@ -160,13 +163,6 @@ export const defaultTemplate = (templates: Template[], style: number, group: Gro
 /** The default template a new marking takes: the one of its base style, else the first of its group; none keeps the mod's own look. */
 export const newLook = (templates: Template[], base: number, group: Group) =>
     defaultTemplate(templates, base, group) ?? templates.find((t) => t.isDefault && groupOf(t) === group);
-
-/** The look a new line starts with, as in the original: from Dashed (Solid for a stop line); else white, 0.20 wide (0.40 for a stop line). */
-export const newLineLook = (templates: Template[], stop: boolean): Template => {
-    const base = stop ? 0 : 1;
-    return newLook(templates, base, stop ? "stop" : "line")
-        ?? { name: "", style: base, color: "#FFFFFFE6", width: stop ? 0.4 : 0.2, dash: 1.5, gap: 1.5, stop };
-};
 
 export interface NamedColor {
     name: string;
@@ -193,7 +189,7 @@ export const parsePresets = (json: string): Presets => {
     }
 };
 
-/** Applies a template to the selection or the new line; a segment takes its trims but not its side offsets. */
+/** Applies a template to the selection; a segment takes its trims but not its side offsets. */
 export const applyTemplate = (t: Template, segment = false) => {
     setStyle(t.style);
     setColor(t.color);

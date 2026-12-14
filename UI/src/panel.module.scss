@@ -109,6 +109,21 @@ $toggleOn: rgb(46, 102, 181);
     padding: 0 10rem;
 }
 
+// What the selection is, and the templates button on the right.
+.formHeader {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    min-height: 26rem;
+    padding: 3rem 20rem 3rem 10rem;
+}
+
+.formTitle {
+    flex: 1;
+    font-size: 14rem;
+    color: $titleColor;
+}
+
 // Between two controls of one row.
 .gap {
     width: 8rem;
@@ -260,6 +275,11 @@ $toggleOn: rgb(46, 102, 181);
 
 .select:hover {
     border-color: $fieldBorderHover;
+}
+
+.templateMenu {
+    flex: none;
+    width: 150rem;
 }
 
 // The game's dropdown items are sized for menus: bring them down to the panel's text size.

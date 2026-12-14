@@ -572,7 +572,7 @@ namespace IMT.Systems
 
             List<NodePoint> points = m_Tool.Points;
             MarkingSurface surface = m_Tool.Surface;
-            // Before the first corner any marker can be clicked, and the selection or the pending line is still there: drawn as usual.
+            // Before the first corner any marker can be clicked, and the selection is still there: drawn as usual.
             if (m_Tool.Contour.Count > 0)
             {
                 DrawContour(buffer);
@@ -623,10 +623,9 @@ namespace IMT.Systems
                 m_Tool.GetStart(out int start, out _, out _);
                 for (int i = 0; i < anchors.Count; i++)
                 {
-                    Color color = i == start ? s_PointStart : i == m_Tool.FirstAnchor || i == m_Tool.NewLineA || i == m_Tool.NewLineB ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
+                    Color color = i == start ? s_PointStart : i == m_Tool.FirstAnchor ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
                     DrawMarker(buffer, color, i);
                 }
-                if (m_Tool.HasNewLine) DrawPreview(buffer, points[m_Tool.NewLineA], points[m_Tool.NewLineB]);
                 return;
             }
 
@@ -700,20 +699,6 @@ namespace IMT.Systems
                 bool picked = m_Tool.Contour.Contains(i);
                 if (picked || m_Tool.Candidates.Contains(i)) DrawMarker(buffer, i == m_Tool.HoveredAnchor ? s_PointHover : picked ? s_PointFirst : s_Point, i);
             }
-        }
-
-        /// <summary>The line the tool would draw between two points with the next line's settings, faded.</summary>
-        private void DrawPreview(OverlayRenderSystem.Buffer buffer, NodePoint a, NodePoint b)
-        {
-            m_Strokes.Clear();
-            float4 offsets = m_Tool.EndOffsets;
-            MarkingPoint pa = MarkingStrokes.Shift(a.Point, offsets.x), pb = MarkingStrokes.Shift(b.Point, offsets.y);
-            bool stopLine = a.Edge == b.Edge;
-            Bezier4x3 axis = MarkingStrokes.GetCurve(pa, pb, stopLine);
-            MarkingLayout.GetStrokes(new LinePart { Look = m_Tool.NewLook, Axis = axis, Range = new float2(0f, 1f), StopLine = stopLine, Trim = MarkingParts.Cut(axis, offsets.z, offsets.w), A = pa, B = pb }, m_Strokes);
-            Color color = m_Tool.NewLook.Color;
-            color.a *= 0.6f;
-            DrawStrokes(buffer, color, m_Tool.Surface);
         }
 
         private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, MarkingSurface surface, Bezier4x3 axis, float2 range, LineLook look, Color color)

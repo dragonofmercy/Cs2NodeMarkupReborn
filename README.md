@@ -27,7 +27,7 @@ Not there yet compared to NodeMarkup: raised fillers (grass, pavement...), copy/
 
 Press Ctrl+L or the button at the top left to open the tool, then click an intersection.
 
-- Click two road points with no line between them, set the line up in the panel and press "Create line".
+- Click two road points with no line between them to draw one. It is selected whole, ready to be edited in the panel.
 - Click two markers on an existing line to select the segments between them. A click on a segment selects it alone, a double click selects its whole line. The panel edits the selection, and "Delete line" removes the line when all of it is selected.
 - "Side offset" moves the two ends of a whole line sideways, and "End trim" draws a line or a segment shorter at each end. The first value is for the start, shown by the orange marker, the second for the other end.
 - Hold Shift to show the crosswalk points. Two points of the same road end create or delete a crosswalk. Click a crosswalk to edit it in the panel.

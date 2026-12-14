@@ -148,6 +148,12 @@ namespace IMT.Markings
             return look;
         }
 
+        /// <summary>The look of a new line when no default template says otherwise.</summary>
+        public static LineLook DefaultLine(bool stopLine) => new LineLook
+        {
+            Style = LineStyle.Solid, Color = new UnityEngine.Color32(255, 255, 255, 230), Width = stopLine ? 0.4f : 0.2f, Dash = 1.5f, Gap = 1.5f,
+        };
+
         /// <summary>The look of a new crosswalk when no default template says otherwise, as in the original.</summary>
         public static LineLook DefaultCrosswalk => new LineLook
         {

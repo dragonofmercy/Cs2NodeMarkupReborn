@@ -18,8 +18,8 @@ namespace IMT.Systems
 {
     /// <summary>
     /// The marking tool: click an intersection, then click two markers (edge points or crossings) on one line to select the span
-    /// between them, or a part to select it; the panel edits the selection. Two edge points with no line between them wait for a
-    /// style picked in the panel to draw one. Holding Shift shows the crosswalk points: two of the same road end toggle a crosswalk.
+    /// between them, or a part to select it; the panel edits the selection. Two edge points with no line between them draw one and
+    /// select it whole. Holding Shift shows the crosswalk points: two of the same road end toggle a crosswalk.
     /// A click on a crosswalk selects it whole. Holding Alt draws a filler: click around an area, its first marker again to close it.
     /// Right click steps back: last corner, pending click, selection, intersection, then tool.
     /// </summary>
@@ -52,8 +52,10 @@ namespace IMT.Systems
         public override PrefabBase GetPrefab() => null;
         public override bool TrySetPrefab(PrefabBase prefab) => false;
 
-        /// <summary>Look of the next line, edited from the panel.</summary>
-        public LineLook NewLook = new LineLook { Style = LineStyle.Dashed, Color = new Color32(255, 255, 255, 230), Width = 0.15f, Dash = 1.5f, Gap = 1.5f };
+        /// <summary>Looks of the next line and stop line: their default templates, set by the panel.</summary>
+        public LineLook NewLook = MarkingStrokes.DefaultLine(false), NewStopLook = MarkingStrokes.DefaultLine(true);
+        /// <summary>Their offsets, as <see cref="Offsets"/>.</summary>
+        public float4 NewOffsets, NewStopOffsets;
         /// <summary>Look of the next crosswalk (preview and creation): the default crosswalk template, set by the panel.</summary>
         public LineLook NewCrosswalk = MarkingStrokes.DefaultCrosswalk;
         /// <summary>Look of the next filler.</summary>
@@ -77,10 +79,6 @@ namespace IMT.Systems
         public readonly List<Anchor> Anchors = new List<Anchor>();
         public int HoveredAnchor { get; private set; } = -1;
         public int FirstAnchor { get; private set; } = -1;
-        /// <summary>Two edge points picked in edit mode with no line between them: picking a style in the panel draws it.</summary>
-        public int NewLineA { get; private set; } = -1;
-        public int NewLineB { get; private set; } = -1;
-        public bool HasNewLine => NewLineA >= 0;
 
         /// <summary>While Alt is held or a contour is started: only the markers that can be its next corner are shown and picked.</summary>
         public bool FillerMode { get; private set; }
@@ -109,23 +107,22 @@ namespace IMT.Systems
         // SelectedParts is in axis order.
         private int LastSelected => SelectedParts[SelectedParts.Count - 1];
         public bool SelectionIsWholeLine => HasSelection && Parts[SelectedParts[0]].Range.x <= 1e-3f && Parts[LastSelected].Range.y >= 1f - 1e-3f;
-        /// <summary>The selection or the pending new line joins two points of one road end: a stop line (its own templates).</summary>
-        public bool IsStopLine => HasSelection ? m_SelEdgeA == m_SelEdgeB
-            : HasNewLine && NewLineA < Points.Count && NewLineB < Points.Count && Points[NewLineA].Edge == Points[NewLineB].Edge;
+        /// <summary>The selection joins two points of one road end: a stop line (its own templates).</summary>
+        public bool IsStopLine => HasSelection && m_SelEdgeA == m_SelEdgeB;
         /// <summary>Look shown in the panel: the selected part closest to the start of the range, or the selected filler.</summary>
         public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : HasFiller ? EntityManager.GetBuffer<MarkingFiller>(SelectedNode, true)[SelectedFiller].Look : default;
         /// <summary>The selection is a crosswalk (always whole): it takes crosswalk styles only.</summary>
         public bool SelectionIsCrosswalk => HasSelection && Parts[m_SelLookPart].Crosswalk;
 
-        /// <summary>The ends of the pending or selected whole line can be shifted sideways (not a crosswalk).</summary>
-        public bool CanOffset => CanTrim && (HasNewLine || SelectionIsWholeLine);
+        /// <summary>The ends of the selected whole line can be shifted sideways (not a crosswalk).</summary>
+        public bool CanOffset => CanTrim && SelectionIsWholeLine;
         /// <summary>
-        /// The ends of the pending line or of the selection, whole line or not, can be cut (not a crosswalk). LineCount: the panel also asks
+        /// The ends of the selection, whole line or not, can be cut (not a crosswalk). LineCount: the panel also asks
         /// while a city loads, when the node of the last selection is already destroyed.
         /// </summary>
-        public bool CanTrim => HasNewLine || (HasSelection && !SelectionIsCrosswalk && m_SelLine < LineCount);
+        public bool CanTrim => HasSelection && !SelectionIsCrosswalk && m_SelLine < LineCount;
         /// <summary>
-        /// Sideways shifts (x: A end, y: B end) and cuts (z: A, w: B) of the selected line, else of the pending line. Selected segments
+        /// Sideways shifts (x: A end, y: B end) and cuts (z: A, w: B) of the selected line. Selected segments
         /// have no shifts, and the cuts of the two ends of the selection.
         /// </summary>
         public float4 EndOffsets
@@ -133,18 +130,12 @@ namespace IMT.Systems
             get
             {
                 if (!CanTrim) return float4.zero;
-                if (!HasSelection) return m_NewOffsets;
                 if (!CanOffset) return new float4(0f, 0f, Parts[SelectedParts[0]].Look.CutA, Parts[LastSelected].Look.CutB);
                 return EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Offsets;
             }
             private set
             {
                 if (!CanTrim) return;
-                if (!HasSelection)
-                {
-                    m_NewOffsets = value;
-                    return;
-                }
                 if (!CanOffset)
                 {
                     int first = SelectedParts[0], last = LastSelected;
@@ -179,6 +170,11 @@ namespace IMT.Systems
         private float4 SwapView(float4 offsets)
         {
             GetStart(out _, out bool startIsB, out float sign);
+            return SwapView(offsets, startIsB, sign);
+        }
+
+        private static float4 SwapView(float4 offsets, bool startIsB, float sign)
+        {
             if (startIsB) offsets = offsets.yxwz;
             offsets.xy *= sign;
             return offsets;
@@ -195,23 +191,22 @@ namespace IMT.Systems
             startIsB = false;
             sign = 1f;
             if (!CanTrim) return;
-            int a = NewLineA, b = NewLineB;
-            if (HasSelection)
-            {
-                a = MarkingPoints.IndexOf(Points, m_SelEdgeA, m_SelIndexA);
-                b = MarkingPoints.IndexOf(Points, m_SelEdgeB, m_SelIndexB);
-            }
+            int a = MarkingPoints.IndexOf(Points, m_SelEdgeA, m_SelIndexA), b = MarkingPoints.IndexOf(Points, m_SelEdgeB, m_SelIndexB);
             start = a;
             if (IsStopLine && a >= 0 && b >= 0 && a < Points.Count && b < Points.Count)
             {
-                NodePoint pa = Points[a], pb = Points[b];
-                startIsB = MarkingStrokes.StopLineStartsAtB(pa.Point, pb.Point, pa.SideDistance, pb.SideDistance);
+                GetStopLineView(Points[a], Points[b], out startIsB, out sign);
                 if (startIsB) start = b;
-                if (MarkingStrokes.IsLeftOf(pa.Point, pb.Point) != startIsB) sign = -1f;
             }
             if (CanOffset) return;
             float t = startIsB ? Parts[LastSelected].Range.y : Parts[SelectedParts[0]].Range.x;
             start = Anchors.FindIndex(anchor => anchor.Hits.Exists(hit => hit.Line == m_SelLine && hit.T == t));
+        }
+
+        private static void GetStopLineView(NodePoint a, NodePoint b, out bool startIsB, out float sign)
+        {
+            startIsB = MarkingStrokes.StopLineStartsAtB(a.Point, b.Point, a.SideDistance, b.SideDistance);
+            sign = MarkingStrokes.IsLeftOf(a.Point, b.Point) != startIsB ? -1f : 1f;
         }
 
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
@@ -226,8 +221,6 @@ namespace IMT.Systems
         private bool m_SelCrosswalk;
         private float2 m_SelRange;
         private int m_SelLine = -1;
-        // EndOffsets of the pending new line, taken by ToggleLine.
-        private float4 m_NewOffsets;
         private int m_SelLookPart = -1;
         private int m_LastClickLine = -1;
         private float m_LastClickTime;
@@ -265,7 +258,7 @@ namespace IMT.Systems
             if (SelectedNode != Entity.Null) EntityManager.RemoveComponent(SelectedNode, new ComponentTypeSet(ComponentType.ReadWrite<MarkingLine>(), ComponentType.ReadWrite<MarkingSegment>(),
                 ComponentType.ReadWrite<MarkingPointOffset>(), ComponentType.ReadWrite<MarkingFiller>(), ComponentType.ReadWrite<MarkingFillerVertex>()));
             Contour.Clear();
-            FirstPoint = FirstAnchor = NewLineA = NewLineB = -1;
+            FirstPoint = FirstAnchor = -1;
             ClearSelection();
         }
 
@@ -326,7 +319,7 @@ namespace IMT.Systems
         private void SelectNode(Entity node)
         {
             SelectedNode = node;
-            FirstPoint = FirstAnchor = NewLineA = NewLineB = m_PressAnchor = -1;
+            FirstPoint = FirstAnchor = m_PressAnchor = -1;
             IsDragging = false;
             Contour.Clear();
             ClearSelection();
@@ -406,15 +399,12 @@ namespace IMT.Systems
             bool crosswalk = !filler && hasKeys && keyboard.shiftKey.isPressed;
             if (crosswalk != CrosswalkMode || filler != FillerMode)
             {
-                // Alt alone (Alt+Tab) keeps the selection and the pending line: the first corner drops them.
-                if (crosswalk != CrosswalkMode) NewLineA = NewLineB = -1;
                 CrosswalkMode = crosswalk;
                 FillerMode = filler;
                 FirstPoint = FirstAnchor = m_PressAnchor = -1;
                 IsDragging = false;
             }
             if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
-            if (NewLineA >= Points.Count || NewLineB >= Points.Count) NewLineA = NewLineB = -1;
             ResolveSelection();
             if (FillerMode) FindCandidates();
 
@@ -593,7 +583,7 @@ namespace IMT.Systems
             if (!IsDragging)
             {
                 IsDragging = true;
-                FirstAnchor = NewLineA = NewLineB = -1;
+                FirstAnchor = -1;
             }
             float offset = math.clamp(m_PressOffset + moved, p.Limits.x, p.Limits.y);
             if (math.abs(offset) < kDragSnap) offset = 0f;
@@ -621,7 +611,6 @@ namespace IMT.Systems
                 if (HoveredAnchor >= 0)
                 {
                     ClearSelection();
-                    NewLineA = NewLineB = -1;
                     // The first corner is only a candidate when it closes the area.
                     if (Contour.Count > 0 && HoveredAnchor == Contour[0]) CreateFiller();
                     else Contour.Add(HoveredAnchor);
@@ -630,8 +619,6 @@ namespace IMT.Systems
             }
             else if (!CrosswalkMode)
             {
-                // Clicks only select; lines are created and deleted from the panel.
-                NewLineA = NewLineB = -1;
                 if (HoveredAnchor >= 0)
                 {
                     // A new pair of markers replaces the current selection.
@@ -648,10 +635,7 @@ namespace IMT.Systems
                     }
                     else if (FirstAnchor < Points.Count && HoveredAnchor < Points.Count)
                     {
-                        ClearSelection();
-                        NewLineA = FirstAnchor;
-                        NewLineB = HoveredAnchor;
-                        m_NewOffsets = float4.zero;
+                        if (ToggleLine(Points[FirstAnchor], Points[HoveredAnchor], false)) SelectLastLine();
                         FirstAnchor = -1;
                     }
                     else FirstAnchor = HoveredAnchor;
@@ -691,7 +675,6 @@ namespace IMT.Systems
         {
             if (Contour.Count > 0) Contour.RemoveAt(Contour.Count - 1);
             else if (FirstAnchor >= 0) FirstAnchor = -1;
-            else if (HasNewLine) NewLineA = NewLineB = -1;
             else if (HasSelection || HasFiller) ClearSelection();
             else if (FirstPoint >= 0) FirstPoint = -1;
             else if (SelectedNode != Entity.Null) SelectNode(Entity.Null);
@@ -733,16 +716,6 @@ namespace IMT.Systems
             MarkingFiller filler = fillers[SelectedFiller];
             filler.m_BaseSide = shape.BaseSide + 1;
             fillers[SelectedFiller] = filler;
-        }
-
-        /// <summary>Draws the pending new line with NewLook and selects it whole.</summary>
-        public void CreateNewLine()
-        {
-            if (!HasNewLine) return;
-            NodePoint a = Points[NewLineA], b = Points[NewLineB];
-            NewLineA = NewLineB = -1;
-            ToggleLine(a, b, false);
-            SelectLastLine();
         }
 
         /// <summary>Selects the whole line added last, from the next frame, once the layout has it.</summary>
@@ -815,8 +788,8 @@ namespace IMT.Systems
         }
 
         /// <summary>
-        /// Removes the line (crosswalk or not, as asked) between two points, or draws it with the next line's settings (a crosswalk
-        /// with NewCrosswalk); true when it drew one.
+        /// Removes the line (crosswalk or not, as asked) between two points, or draws it with the look set for new ones (NewLook,
+        /// NewStopLook or NewCrosswalk); true when it drew one.
         /// </summary>
         private bool ToggleLine(NodePoint a, NodePoint b, bool crosswalk)
         {
@@ -829,8 +802,14 @@ namespace IMT.Systems
             }
 
             var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index };
-            line.SetLook(crosswalk ? NewCrosswalk : NewLook);
-            if (!crosswalk) line.Offsets = m_NewOffsets;
+            bool stopLine = !crosswalk && a.Edge == b.Edge;
+            line.SetLook(crosswalk ? NewCrosswalk : stopLine ? NewStopLook : NewLook);
+            if (stopLine)
+            {
+                GetStopLineView(a, b, out bool startIsB, out float sign);
+                line.Offsets = SwapView(NewStopOffsets, startIsB, sign);
+            }
+            else if (!crosswalk) line.Offsets = NewOffsets;
             lines.Add(line);
             return true;
         }

@@ -41,7 +41,6 @@ namespace IMT.Systems
         private ValueBinding<float> m_EndCut;
         private ValueBinding<bool> m_PartSelected;
         private ValueBinding<bool> m_PartHidden;
-        private ValueBinding<bool> m_NewLine;
         private ValueBinding<bool> m_WholeLine;
         private ValueBinding<bool> m_StopLine;
         private ValueBinding<bool> m_CrosswalkMode;
@@ -82,7 +81,6 @@ namespace IMT.Systems
 
             AddBinding(m_PartSelected = new ValueBinding<bool>(kGroup, "partSelected", false));
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
-            AddBinding(m_NewLine = new ValueBinding<bool>(kGroup, "newLine", false));
             AddBinding(m_WholeLine = new ValueBinding<bool>(kGroup, "wholeLine", false));
             AddBinding(m_StopLine = new ValueBinding<bool>(kGroup, "stopLine", false));
             AddBinding(m_CrosswalkMode = new ValueBinding<bool>(kGroup, "crosswalkMode", false));
@@ -107,13 +105,13 @@ namespace IMT.Systems
             AddBinding(new TriggerBinding<double>(kGroup, "setOffsetAfter", SetOffsetAfter));
             AddBinding(new TriggerBinding<double>(kGroup, "setAngle", SetAngle));
             AddBinding(new TriggerBinding<double>(kGroup, "stepBaseSide", step => Guard(() => m_Tool.StepBaseSide((int)step))));
+            AddBinding(new TriggerBinding<bool, string>(kGroup, "setNewLine", SetNewLine));
             AddBinding(new TriggerBinding<string>(kGroup, "setNewCrosswalk", fields => m_Tool.NewCrosswalk = ParseNewLook(fields, MarkingStrokes.DefaultCrosswalk, MarkingStrokes.IsCrosswalk)));
             AddBinding(new TriggerBinding<string>(kGroup, "setNewFiller", fields => m_Tool.NewFiller = ParseNewLook(fields, MarkingStrokes.DefaultFiller(LineStyle.FillerStripe), MarkingStrokes.IsFiller)));
             AddBinding(new TriggerBinding<bool>(kGroup, "setInvert", invert => EditLook(l => { l.Invert = invert; return l; })));
             // Index in MarkingToolSystem.Offsets: the two shifts, then the two cuts.
-            AddBinding(new TriggerBinding<double, double>(kGroup, "setEndOffset", (index, value) => Guard(() => m_Tool.SetOffset((int)index, index < 2 ? math.clamp((float)value, -10f, 10f) : math.clamp((float)value, 0f, 100f)))));
+            AddBinding(new TriggerBinding<double, double>(kGroup, "setEndOffset", (index, value) => Guard(() => m_Tool.SetOffset((int)index, ClampOffset((int)index, (float)value)))));
             AddBinding(new TriggerBinding(kGroup, "deleteLine", () => Guard(() => m_Tool.DeleteSelectedLine())));
-            AddBinding(new TriggerBinding(kGroup, "createLine", () => Guard(() => m_Tool.CreateNewLine())));
             AddBinding(new TriggerBinding<bool>(kGroup, "setPartHidden", hidden => Guard(() => m_Tool.EditSelection(l => { l.Hidden = hidden; return l; }))));
         }
 
@@ -135,7 +133,6 @@ namespace IMT.Systems
             LineLook look = part ? m_Tool.SelectedLook : m_Tool.NewLook;
             m_PartSelected.Update(part);
             m_PartHidden.Update(part && m_Tool.SelectionHasHidden);
-            m_NewLine.Update(m_Tool.HasNewLine);
             m_WholeLine.Update(m_Tool.SelectionIsWholeLine || m_Tool.HasFiller);
             m_StopLine.Update(m_Tool.IsStopLine);
             m_Style.Update((int)look.Style);
@@ -170,12 +167,8 @@ namespace IMT.Systems
 
         private bool PartOrFiller => m_Tool.HasSelection || m_Tool.HasFiller;
 
-        /// <summary>Applies a change to the look of every selected part or of the selected filler, else to the next line's.</summary>
-        private void EditLook(Func<LineLook, LineLook> change)
-        {
-            if (PartOrFiller) Guard(() => m_Tool.EditSelection(change));
-            else m_Tool.NewLook = change(m_Tool.NewLook);
-        }
+        /// <summary>Applies a change to the look of every selected part or of the selected filler.</summary>
+        private void EditLook(Func<LineLook, LineLook> change) => Guard(() => m_Tool.EditSelection(change));
 
         private void SetStyle(double value)
         {
@@ -224,16 +217,35 @@ namespace IMT.Systems
         // Between the two arms of a chevron, else from the side the pattern is laid on.
         private static float ClampAngle(LineStyle style, float angle) => style == LineStyle.FillerChevron ? math.clamp(angle, 30f, 150f) : math.clamp(angle, -90f, 90f);
 
+        private static float ClampOffset(int index, float value) => index < 2 ? math.clamp(value, -10f, 10f) : math.clamp(value, 0f, 100f);
+
+        /// <summary>The look and offsets of new lines, or of new stop lines; fields as ParseNewLook.</summary>
+        private void SetNewLine(bool stopLine, string fields)
+        {
+            LineLook look = ParseNewLook(fields, MarkingStrokes.DefaultLine(stopLine), style => !MarkingStrokes.IsCrosswalk(style) && !MarkingStrokes.IsFiller(style));
+            // Crosswalk and filler settings: a line has none, whatever its template carries.
+            look.Offset = look.LineWidth = look.OffsetAfter = look.Angle = 0f;
+            string[] f = (fields ?? "").Split('|');
+            float4 offsets = float4.zero;
+            for (int i = 0; f.Length == kNewLookFields && i < 4; i++) offsets[i] = ClampOffset(i, ParseNumber(f[10 + i], 0f));
+            if (stopLine) { m_Tool.NewStopLook = look; m_Tool.NewStopOffsets = offsets; }
+            else { m_Tool.NewLook = look; m_Tool.NewOffsets = offsets; }
+        }
+
+        private static float ParseNumber(string text, float fallback) =>
+            float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : fallback;
+
+        private const int kNewLookFields = 14;
+
         /// <summary>
-        /// A default template as "style|#RRGGBBAA|width|dash|gap|offset|line|after|angle|invert" (bindings.ts newLookFields): new crosswalks
-        /// or fillers, and their preview, take its look. "" for none, or a style outside the family, gives the mod's own.
+        /// A default template as "style|#RRGGBBAA|width|dash|gap|offset|line|after|angle|invert|startShift|endShift|startCut|endCut"
+        /// (bindings.ts newLookFields): new lines, crosswalks or fillers, and the crosswalk preview, take its look. "" for none, or a style outside the family, gives the mod's own.
         /// </summary>
         private static LineLook ParseNewLook(string fields, LineLook look, Func<LineStyle, bool> inFamily)
         {
             string[] f = (fields ?? "").Split('|');
-            float Number(int i, float min, float max, float fallback) =>
-                float.TryParse(f[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? math.clamp(v, min, max) : fallback;
-            if (f.Length != 10 || !int.TryParse(f[0], out int style) || !Enum.IsDefined(typeof(LineStyle), (LineStyle)style) || !inFamily((LineStyle)style)) return look;
+            float Number(int i, float min, float max, float fallback) => math.clamp(ParseNumber(f[i], fallback), min, max);
+            if (f.Length != kNewLookFields || !int.TryParse(f[0], out int style) || !Enum.IsDefined(typeof(LineStyle), (LineStyle)style) || !inFamily((LineStyle)style)) return look;
             look.Style = (LineStyle)style;
             if (ColorUtility.TryParseHtmlString(f[1], out Color color)) look.Color = color;
             look.Width = Number(2, 0.05f, 10f, look.Width);
