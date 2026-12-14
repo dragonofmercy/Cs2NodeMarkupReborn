@@ -513,7 +513,8 @@ export const MarkingPanel = () => {
     }, [raw]);
     if (!active) return null;
 
-    const save = (p: b.Presets) => b.savePresets(JSON.stringify(p, null, 2));
+    // Rounded: the look comes from C# floats, 0.35 arrives as 0.3499999940395355.
+    const save = (p: b.Presets) => b.savePresets(JSON.stringify(p, (_, v) => typeof v === "number" ? Math.round(v * 1000) / 1000 : v, 2));
     const hint = tab === "colors"
         ? "Quick colors of the Marking tab, shared by all your cities."
         : tab === "styles"
