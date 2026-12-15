@@ -413,6 +413,9 @@ namespace IMT.Systems
             if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
             ResolveSelection();
             if (FillerMode) FindCandidates();
+            // The panel's Delete button and Visibility switch, from the keyboard.
+            if (hasKeys && keyboard.deleteKey.wasPressedThisFrame) DeleteSelectedLine();
+            if (hasKeys && keyboard.hKey.wasPressedThisFrame) ToggleSelectionHidden();
 
             HoveredNode = Entity.Null;
             HoveredPoint = -1;
@@ -738,6 +741,14 @@ namespace IMT.Systems
             m_SelCrosswalk = line.IsCrosswalk;
             m_SelRange = new float2(0f, 1f);
             m_HasSelection = true;
+        }
+
+        /// <summary>Hides the selected line or span, or shows it when part of it is hidden. Crosswalks and fillers have no visibility.</summary>
+        public void ToggleSelectionHidden()
+        {
+            if (!HasSelection || m_SelCrosswalk) return;
+            bool hidden = !SelectionHasHidden;
+            EditSelection(l => { l.Hidden = hidden; return l; });
         }
 
         public void DeleteSelectedLine()

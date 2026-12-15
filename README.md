@@ -28,7 +28,7 @@ Not there yet compared to NodeMarkup: raised fillers (grass, pavement...), copy/
 Press Ctrl+L or the button at the top left to open the tool, then click an intersection.
 
 - Click two road points with no line between them to draw one. It is selected whole, ready to be edited in the panel.
-- Click two markers on an existing line to select the segments between them. A click on a segment selects it alone, a double click selects its whole line. The panel edits the selection, and "Delete line" removes the line when all of it is selected.
+- Click two markers on an existing line to select the segments between them. A click on a segment selects it alone, a double click selects its whole line. The panel edits the selection, and "Delete line" removes the line when all of it is selected. The Delete key does the same, and H hides the selection or shows it again.
 - "Side offset" moves the two ends of a whole line sideways, and "End trim" draws a line or a segment shorter at each end. The first value is for the start, shown by the orange marker, the second for the other end.
 - Hold Shift to show the crosswalk points. Two points of the same road end create or delete a crosswalk. Click a crosswalk to edit it in the panel.
 - Hold Alt to fill an area: click its corners (road points and line crossings) one after the other, then the first one again. Right click removes the last corner. Click inside a filler to edit it in the panel; where several overlap the newest is on top, and clicking again takes the one below. "Rails" picks the two sides chevrons run between, and "Base side" the side the angle of stripes and grids is measured from: they are shown in orange.

@@ -473,6 +473,7 @@ const HELP: Record<"start" | "crosswalk" | "filler" | "marking", [string, string
         ["Click", "Select a marking"],
         ["Double click", "Select the whole line"],
         ["Drag a point", "Move it"],
+        ["Delete / H", "Delete or hide the selection"],
         ["Hold Shift", "Crosswalks"],
         ["Hold Alt", "Fill an area"],
         ["Right click", "Go back"],
