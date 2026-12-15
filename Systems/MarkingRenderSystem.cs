@@ -576,7 +576,7 @@ namespace IMT.Systems
                 // First, under everything else: a thin rail across the driving lanes of each road end, so a point past a parking lane reads as the kerb.
                 for (int i = 1; i < points.Count; i++)
                 {
-                    if (points[i].Edge != points[i - 1].Edge || !points[i].Driving || !points[i - 1].Driving) continue;
+                    if (points[i].Edge != points[i - 1].Edge || !points[i].Driving || !points[i - 1].Driving || OnStopLine(points[i - 1], points[i])) continue;
                     buffer.DrawCurve(s_DrivingRail, s_DrivingRail, 0f, kAbsolute, surface.Lift(MarkingStrokes.Straight(points[i - 1].Point.Position, points[i].Point.Position)), 0.08f);
                 }
             }
@@ -659,6 +659,20 @@ namespace IMT.Systems
                 color.a *= 0.6f;
                 DrawStrokes(buffer, color, surface);
             }
+        }
+
+        /// <summary>A stop line of the selected node runs over the road end between these two neighbouring points: the rail would cover its paint.</summary>
+        private bool OnStopLine(NodePoint a, NodePoint b)
+        {
+            Entity node = m_Tool.SelectedNode;
+            if (node == Entity.Null || !EntityManager.HasBuffer<MarkingLine>(node)) return false;
+            foreach (MarkingLine line in EntityManager.GetBuffer<MarkingLine>(node, true))
+            {
+                if (line.m_EdgeA != a.Edge || line.m_EdgeB != a.Edge || line.IsCrosswalk) continue;
+                int from = math.min((int)line.m_IndexA, line.m_IndexB), to = math.max((int)line.m_IndexA, line.m_IndexB);
+                if (from <= math.min(a.Index, b.Index) && math.max(a.Index, b.Index) <= to) return true;
+            }
+            return false;
         }
 
         /// <summary>The sides a pattern is laid on. Chevrons run between two rails, as in NodeMarkup: the sides next to the base. The other patterns have the base itself.</summary>
