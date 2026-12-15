@@ -577,6 +577,8 @@ namespace IMT.Systems
                 DrawContour(buffer);
                 return;
             }
+            // The free area a click would fill (ContourCurves holds it while no corner is picked).
+            for (int i = 0; m_Tool.FillerMode && i < m_Tool.ContourCurves.Count; i++) buffer.DrawCurve(s_PointHover, s_PointHover, 0f, kAbsolute, surface.Lift(m_Tool.ContourCurves[i]), 0.2f);
             for (int i = 0; i < m_Tool.FillerShapes.Count; i++)
             {
                 FillerShape shape = m_Tool.FillerShapes[i];

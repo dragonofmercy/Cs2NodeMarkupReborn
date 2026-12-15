@@ -464,6 +464,7 @@ const HELP: Record<"start" | "crosswalk" | "filler" | "marking", [string, string
     start: [["Click", "Choose an intersection"]],
     crosswalk: [["Click 2 points", "Add or remove a crosswalk"]],
     filler: [
+        ["Click inside", "Fill the area"],
         ["Click", "Add a corner"],
         ["First corner", "Close the area"],
         ["Right click", "Remove the last corner"],

@@ -102,6 +102,138 @@ namespace IMT.Markings
 
         private static bool OnRoadEnd(ContourVertex u, ContourVertex v) => u.Road >= 0 && u.Road == v.Road;
 
+        // Reused by FindArea, which runs every frame; main thread only.
+        private static readonly List<int2> s_Edges = new List<int2>();
+        private static readonly HashSet<long> s_EdgeKeys = new HashSet<long>();
+        private static readonly Dictionary<int, List<float2>> s_OnLine = new Dictionary<int, List<float2>>();
+        private static readonly List<int> s_Ring = new List<int>();
+        private static readonly List<float> s_Angles = new List<float>();
+        private static readonly List<List<int>> s_Outgoing = new List<List<int>>();
+        private static readonly List<int> s_Face = new List<int>();
+        private static readonly List<Bezier4x3> s_FaceCurves = new List<Bezier4x3>();
+        private static readonly List<Bezier4x3> s_Pair = new List<Bezier4x3>();
+        private static readonly List<ContourVertex> s_PairVertices = new List<ContourVertex>();
+
+        /// <summary>
+        /// The smallest area around p closed by the pieces of lines between markers, the road ends and the kerbs between neighbouring
+        /// roads (indices into vertices, which holds every marker of the intersection, in order), with its curves. False when p is in none.
+        /// </summary>
+        public static bool FindArea(List<ContourVertex> vertices, Dictionary<int, Bezier4x3> axes, float2 p, List<int> area, List<Bezier4x3> curves)
+        {
+            area.Clear();
+            curves.Clear();
+            s_Edges.Clear();
+            s_EdgeKeys.Clear();
+
+            // Pieces of lines: neighbouring markers along each line.
+            foreach (List<float2> list in s_OnLine.Values) list.Clear();
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                foreach (AnchorHit hit in vertices[i].Anchor.Hits)
+                {
+                    if (!s_OnLine.TryGetValue(hit.Line, out List<float2> list)) s_OnLine[hit.Line] = list = new List<float2>();
+                    list.Add(new float2(hit.T, i));
+                }
+            }
+            foreach (List<float2> list in s_OnLine.Values)
+            {
+                list.Sort((a, b) => a.x.CompareTo(b.x));
+                for (int i = 1; i < list.Count; i++) AddEdge((int)list[i - 1].y, (int)list[i].y);
+            }
+
+            // Road ends and kerbs: the ring of road points around the intersection.
+            s_Ring.Clear();
+            float2 centre = 0f;
+            int roads = 0, firstRoad = -1;
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                if (vertices[i].Road < 0) continue;
+                s_Ring.Add(i);
+                centre += vertices[i].Anchor.Position.xz;
+                if (firstRoad != vertices[i].Road) roads++;
+                if (firstRoad < 0) firstRoad = vertices[i].Road;
+            }
+            if (roads > 1)
+            {
+                centre /= s_Ring.Count;
+                s_Ring.Sort((a, b) => Angle(vertices[a].Anchor.Position.xz - centre).CompareTo(Angle(vertices[b].Anchor.Position.xz - centre)));
+                for (int i = 0; i < s_Ring.Count; i++) AddEdge(s_Ring[i], s_Ring[(i + 1) % s_Ring.Count]);
+            }
+
+            // Half-edges 2e (x to y) and 2e + 1 (y to x), around each vertex by the angle they leave it at.
+            s_Angles.Clear();
+            while (s_Outgoing.Count < vertices.Count) s_Outgoing.Add(new List<int>());
+            for (int i = 0; i < vertices.Count; i++) s_Outgoing[i].Clear();
+            for (int e = 0; e < s_Edges.Count; e++)
+            {
+                int2 edge = s_Edges[e];
+                s_PairVertices.Clear();
+                s_PairVertices.Add(vertices[edge.x]);
+                s_PairVertices.Add(vertices[edge.y]);
+                bool joined = TryGetCurves(s_PairVertices, axes, false, s_Pair, out _);
+                Bezier4x3 curve = joined ? s_Pair[0] : MarkingStrokes.Straight(vertices[edge.x].Anchor.Position, vertices[edge.y].Anchor.Position);
+                s_Angles.Add(Angle(MathUtils.StartTangent(curve).xz));
+                s_Angles.Add(Angle(-MathUtils.EndTangent(curve).xz));
+                if (!joined) continue;
+                s_Outgoing[edge.x].Add(2 * e);
+                s_Outgoing[edge.y].Add(2 * e + 1);
+            }
+            for (int i = 0; i < vertices.Count; i++) s_Outgoing[i].Sort((a, b) => s_Angles[a].CompareTo(s_Angles[b]));
+
+            // Each face: from a half-edge, turn at each vertex onto the half-edge next round from the way back.
+            float best = float.MaxValue;
+            var used = new bool[s_Edges.Count * 2];
+            for (int start = 0; start < used.Length; start++)
+            {
+                if (used[start] || !s_Outgoing[Tail(start)].Contains(start)) continue;
+                s_Face.Clear();
+                bool simple = true;
+                for (int h = start; !used[h]; )
+                {
+                    used[h] = true;
+                    if (s_Face.Contains(Tail(h))) simple = false;
+                    s_Face.Add(Tail(h));
+                    List<int> around = s_Outgoing[Head(h)];
+                    int back = around.IndexOf(h ^ 1);
+                    h = around[(back + around.Count - 1) % around.Count];
+                }
+                if (!simple || s_Face.Count < 3) continue;
+                s_PairVertices.Clear();
+                foreach (int i in s_Face) s_PairVertices.Add(vertices[i]);
+                if (!TryGetCurves(s_PairVertices, axes, true, s_FaceCurves, out _)) continue;
+                GetPolygon(s_FaceCurves, s_Polygon);
+                float size = Area(s_Polygon);
+                if (size < kMinArea || size >= best || !Contains(s_Polygon, p)) continue;
+                best = size;
+                area.Clear();
+                area.AddRange(s_Face);
+                curves.Clear();
+                curves.AddRange(s_FaceCurves);
+            }
+            return area.Count > 0;
+
+            void AddEdge(int a, int b)
+            {
+                if (a == b || !s_EdgeKeys.Add((long)math.min(a, b) << 32 | (uint)math.max(a, b))) return;
+                s_Edges.Add(new int2(a, b));
+            }
+            int Tail(int h) => (h & 1) == 0 ? s_Edges[h >> 1].x : s_Edges[h >> 1].y;
+            int Head(int h) => (h & 1) == 0 ? s_Edges[h >> 1].y : s_Edges[h >> 1].x;
+        }
+
+        private static float Angle(float2 v) => math.atan2(v.y, v.x);
+
+        /// <summary>The shortest side: the base of a pattern laid on an area found by FindArea (chevrons then run along the long sides).</summary>
+        public static int ShortestSide(List<Bezier4x3> curves)
+        {
+            int shortest = 0;
+            for (int i = 1; i < curves.Count; i++)
+            {
+                if (MathUtils.Length(curves[i]) < MathUtils.Length(curves[shortest])) shortest = i;
+            }
+            return shortest;
+        }
+
         /// <summary>
         /// The closed outline of the curves: the start of each, samples along those that are not straight, and the end of those the
         /// next one does not start from (lines shifted beside a shared point).

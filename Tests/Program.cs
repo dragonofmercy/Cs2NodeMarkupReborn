@@ -375,6 +375,24 @@ internal static class Program
         Check(MarkingContour.TryGetCurves(new List<ContourVertex> { square[0], square[2] }, axes, false, curves, out _) && Near(curves[0].b.x, 0f) && curves[0].b.z > 1f, "no line between two roads: the curve it would have");
         Check(!MarkingContour.TryGetCurves(new List<ContourVertex> { square[0], Vertex(4f, 4f, -1, new AnchorHit { Line = 7, T = 0.5f }) }, axes, false, curves, out _), "a crossing with no line in common is no side");
 
+        // The area under the pointer: the square split in two by line 5 from the middle of one road end to the middle of the other.
+        var split = new List<ContourVertex>(square) { Vertex(5f, 0f, 1, new AnchorHit { Line = 5, T = 0f }), Vertex(5f, 10f, 2, new AnchorHit { Line = 5, T = 1f }) };
+        var splitAxes = new Dictionary<int, Colossal.Mathematics.Bezier4x3>(axes) { [5] = MarkingStrokes.Straight(new float3(5f, 0f, 0f), new float3(5f, 0f, 10f)) };
+        var found = new List<int>();
+        var foundCurves = new List<Colossal.Mathematics.Bezier4x3>();
+        string AreaAt(float x)
+        {
+            if (!MarkingContour.FindArea(split, splitAxes, new float2(x, 5f), found, foundCurves)) return "none";
+            var sorted = new List<int>(found);
+            sorted.Sort();
+            return string.Join(",", sorted);
+        }
+        Check(AreaAt(2f) == "0,1,4,5", "the left half under the pointer: " + AreaAt(2f));
+        Check(AreaAt(8f) == "2,3,4,5", "the right half under the pointer: " + AreaAt(8f));
+        Check(AreaAt(-3f) == "none", "outside the intersection, no area: " + AreaAt(-3f));
+        MarkingContour.FindArea(split, splitAxes, new float2(2f, 5f), found, foundCurves);
+        Check(math.abs(MathUtils.Length(foundCurves[MarkingContour.ShortestSide(foundCurves)]) - 5f) < 0.01f, "the base is a short side, on a road end");
+
         // A started contour offers the vertices joined to its last one, and its first one once that closes an area.
         var markers = new List<ContourVertex>(square) { Vertex(0f, 5f, -1, new AnchorHit { Line = 0, T = 0.5f }), Vertex(4f, 4f, -1, new AnchorHit { Line = 7, T = 0.5f }) };
         string Next(params int[] picked)

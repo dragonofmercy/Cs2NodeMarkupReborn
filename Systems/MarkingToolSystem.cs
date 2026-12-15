@@ -90,6 +90,9 @@ namespace IMT.Systems
         public readonly List<int> Candidates = new List<int>();
         /// <summary>The sides between the corners picked so far, then the one to the hovered marker.</summary>
         public readonly List<Bezier4x3> ContourCurves = new List<Bezier4x3>();
+        /// <summary>The free area under the pointer with Alt held (indices into Anchors), filled by a click; empty when there is none.</summary>
+        public readonly List<int> AutoArea = new List<int>();
+        private readonly List<Bezier4x3> m_AutoCurves = new List<Bezier4x3>();
         /// <summary>The fillers of the selected intersection, refreshed every frame like Parts.</summary>
         public readonly List<FillerShape> FillerShapes = new List<FillerShape>();
         /// <summary>Index in FillerShapes.</summary>
@@ -393,6 +396,8 @@ namespace IMT.Systems
             Candidates.Clear();
             ContourCurves.Clear();
             HoveredFiller = -1;
+            AutoArea.Clear();
+            m_AutoCurves.Clear();
             Surface.Clear();
             if (SelectedNode != Entity.Null) MarkingPoints.GetNodePoints(EntityManager, SelectedNode, Points, Surface);
             if (FirstPoint >= Points.Count) FirstPoint = -1;
@@ -431,6 +436,12 @@ namespace IMT.Systems
                 if (!CrosswalkMode)
                 {
                     HoveredAnchor = FindMarker(position);
+                    if (FillerMode && HoveredAnchor < 0 && Contour.Count == 0)
+                    {
+                        // Off the markers, the area under the pointer: an existing filler there is picked, else the free area is offered.
+                        HoveredFiller = MarkingContour.Pick(FillerShapes.Count, FillerShapes.FindIndex(shape => shape.Index == SelectedFiller), i => MarkingContour.Contains(FillerShapes[i].Polygon, position));
+                        if (HoveredFiller < 0) MarkingContour.FindArea(m_ContourVertices, m_Axes, position, AutoArea, m_AutoCurves);
+                    }
                     if (!FillerMode && HoveredAnchor < 0 && FirstAnchor < 0)
                     {
                         // Lines win, but from closer inside a filler: those around a narrow one would leave nothing of it to click.
@@ -448,7 +459,7 @@ namespace IMT.Systems
                         if (distance < best) { best = distance; HoveredPoint = i; }
                     }
                 }
-                if (HoveredPoint < 0 && HoveredAnchor < 0 && HoveredPart < 0 && HoveredFiller < 0 && Contour.Count == 0)
+                if (HoveredPoint < 0 && HoveredAnchor < 0 && HoveredPart < 0 && HoveredFiller < 0 && AutoArea.Count == 0 && Contour.Count == 0)
                 {
                     Entity node = MarkingPoints.GetNode(EntityManager, hitEntity, hit.m_HitPosition);
                     if (node != SelectedNode) HoveredNode = node;
@@ -486,7 +497,12 @@ namespace IMT.Systems
 
         private void BuildContourCurves()
         {
-            if (Contour.Count == 0) return;
+            if (Contour.Count == 0)
+            {
+                ContourCurves.Clear();
+                ContourCurves.AddRange(m_AutoCurves);
+                return;
+            }
             bool closing = HoveredAnchor == Contour[0];
             m_ContourVertices.Clear();
             foreach (int anchor in Contour) m_ContourVertices.Add(MarkingLayout.GetVertex(Points, Anchors, anchor));
@@ -625,6 +641,17 @@ namespace IMT.Systems
                     if (Contour.Count > 0 && HoveredAnchor == Contour[0]) CreateFiller();
                     else Contour.Add(HoveredAnchor);
                 }
+                else if (HoveredFiller >= 0)
+                {
+                    ClearSelection();
+                    SelectedFiller = FillerShapes[HoveredFiller].Index;
+                }
+                else if (AutoArea.Count > 0)
+                {
+                    ClearSelection();
+                    Contour.AddRange(AutoArea);
+                    CreateFiller(MarkingContour.ShortestSide(m_AutoCurves));
+                }
                 else if (HoveredNode != Entity.Null) SelectNode(HoveredNode);
             }
             else if (!CrosswalkMode)
@@ -692,7 +719,8 @@ namespace IMT.Systems
         }
 
         /// <summary>Saves the closed contour with NewFiller and selects it.</summary>
-        private void CreateFiller()
+        /// <param name="baseSide">The side its pattern is laid from, the default one when -1.</param>
+        private void CreateFiller(int baseSide = -1)
         {
             var corners = new List<MarkingFillerVertex>();
             DynamicBuffer<MarkingLine> lines = LineCount > 0 ? EntityManager.GetBuffer<MarkingLine>(SelectedNode, true) : default;
@@ -704,7 +732,7 @@ namespace IMT.Systems
             if (!EntityManager.HasBuffer<MarkingFillerVertex>(SelectedNode)) EntityManager.AddBuffer<MarkingFillerVertex>(SelectedNode);
             DynamicBuffer<MarkingFiller> fillers = EntityManager.GetBuffer<MarkingFiller>(SelectedNode);
             DynamicBuffer<MarkingFillerVertex> vertices = EntityManager.GetBuffer<MarkingFillerVertex>(SelectedNode);
-            var filler = new MarkingFiller { m_VertexCount = corners.Count };
+            var filler = new MarkingFiller { m_VertexCount = corners.Count, m_BaseSide = baseSide + 1 };
             filler.SetLook(NewFiller);
             fillers.Add(filler);
             foreach (MarkingFillerVertex corner in corners) vertices.Add(corner);
