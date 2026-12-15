@@ -52,7 +52,7 @@ namespace IMT.Systems
         private static readonly Color s_PointStart = new Color(1f, 0.5f, 0.15f, 1f);
         /// <summary>Selection highlight: a light blue border around a darkened band, as in NodeMarkup.</summary>
         private static readonly Color s_SelectionBorder = new Color(0.6f, 0.85f, 1f, 1f);
-        private static readonly Color s_DrivingRail = new Color(0.6f, 0.85f, 1f, 0.6f);
+        private static readonly Color s_DrivingRail = new Color(s_SelectionBorder.r, s_SelectionBorder.g, s_SelectionBorder.b, 0.6f);
         private static readonly Color s_SelectionFill = new Color(0f, 0f, 0f, 0f); // outline only: a fill would tint the selected line
         /// <summary>Crosswalk point colours, by the point's place on its road end, as in NodeMarkup.</summary>
         private static readonly Color[] s_CrosswalkColors =
@@ -578,7 +578,7 @@ namespace IMT.Systems
                 return;
             }
             // The free area a click would fill (ContourCurves holds it while no corner is picked).
-            for (int i = 0; m_Tool.FillerMode && i < m_Tool.ContourCurves.Count; i++) buffer.DrawCurve(s_PointHover, s_PointHover, 0f, kAbsolute, surface.Lift(m_Tool.ContourCurves[i]), 0.2f);
+            for (int i = 0; i < m_Tool.ContourCurves.Count; i++) buffer.DrawCurve(s_PointHover, s_PointHover, 0f, kAbsolute, surface.Lift(m_Tool.ContourCurves[i]), 0.2f);
             for (int i = 0; i < m_Tool.FillerShapes.Count; i++)
             {
                 FillerShape shape = m_Tool.FillerShapes[i];

@@ -92,7 +92,6 @@ namespace IMT.Systems
         public readonly List<Bezier4x3> ContourCurves = new List<Bezier4x3>();
         /// <summary>The free area under the pointer with Alt held (indices into Anchors), filled by a click; empty when there is none.</summary>
         public readonly List<int> AutoArea = new List<int>();
-        private readonly List<Bezier4x3> m_AutoCurves = new List<Bezier4x3>();
         /// <summary>The fillers of the selected intersection, refreshed every frame like Parts.</summary>
         public readonly List<FillerShape> FillerShapes = new List<FillerShape>();
         /// <summary>Index in FillerShapes.</summary>
@@ -397,7 +396,6 @@ namespace IMT.Systems
             ContourCurves.Clear();
             HoveredFiller = -1;
             AutoArea.Clear();
-            m_AutoCurves.Clear();
             Surface.Clear();
             if (SelectedNode != Entity.Null) MarkingPoints.GetNodePoints(EntityManager, SelectedNode, Points, Surface);
             if (FirstPoint >= Points.Count) FirstPoint = -1;
@@ -439,13 +437,14 @@ namespace IMT.Systems
                     if (FillerMode && HoveredAnchor < 0 && Contour.Count == 0)
                     {
                         // Off the markers, the area under the pointer: an existing filler there is picked, else the free area is offered.
-                        HoveredFiller = MarkingContour.Pick(FillerShapes.Count, FillerShapes.FindIndex(shape => shape.Index == SelectedFiller), i => MarkingContour.Contains(FillerShapes[i].Polygon, position));
-                        if (HoveredFiller < 0) MarkingContour.FindArea(m_ContourVertices, m_Axes, position, AutoArea, m_AutoCurves);
+                        HoveredFiller = PickFiller(position);
+                        // Its outline in ContourCurves, as a started contour's: no corner is picked yet.
+                        if (HoveredFiller < 0) MarkingContour.FindArea(m_ContourVertices, m_Axes, position, AutoArea, ContourCurves);
                     }
                     if (!FillerMode && HoveredAnchor < 0 && FirstAnchor < 0)
                     {
                         // Lines win, but from closer inside a filler: those around a narrow one would leave nothing of it to click.
-                        int inside = MarkingContour.Pick(FillerShapes.Count, FillerShapes.FindIndex(shape => shape.Index == SelectedFiller), i => MarkingContour.Contains(FillerShapes[i].Polygon, position));
+                        int inside = PickFiller(position);
                         HoveredPart = FindPart(position, inside >= 0 ? 0.3f : 1f);
                         if (HoveredPart < 0) HoveredFiller = inside;
                     }
@@ -495,14 +494,15 @@ namespace IMT.Systems
             MarkingContour.GetCandidates(m_ContourVertices, Contour, m_Axes, Candidates);
         }
 
+        /// <summary>The filler under the pointer (index into FillerShapes), the next one down when the selected one is there; -1 if none.</summary>
+        private int PickFiller(float2 position)
+        {
+            return MarkingContour.Pick(FillerShapes.Count, FillerShapes.FindIndex(shape => shape.Index == SelectedFiller), i => MarkingContour.Contains(FillerShapes[i].Polygon, position));
+        }
+
         private void BuildContourCurves()
         {
-            if (Contour.Count == 0)
-            {
-                ContourCurves.Clear();
-                ContourCurves.AddRange(m_AutoCurves);
-                return;
-            }
+            if (Contour.Count == 0) return;
             bool closing = HoveredAnchor == Contour[0];
             m_ContourVertices.Clear();
             foreach (int anchor in Contour) m_ContourVertices.Add(MarkingLayout.GetVertex(Points, Anchors, anchor));
@@ -650,7 +650,7 @@ namespace IMT.Systems
                 {
                     ClearSelection();
                     Contour.AddRange(AutoArea);
-                    CreateFiller(MarkingContour.ShortestSide(m_AutoCurves));
+                    CreateFiller(MarkingContour.ShortestSide(ContourCurves));
                 }
                 else if (HoveredNode != Entity.Null) SelectNode(HoveredNode);
             }

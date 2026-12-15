@@ -387,9 +387,11 @@ internal static class Program
             sorted.Sort();
             return string.Join(",", sorted);
         }
-        Check(AreaAt(2f) == "0,1,4,5", "the left half under the pointer: " + AreaAt(2f));
-        Check(AreaAt(8f) == "2,3,4,5", "the right half under the pointer: " + AreaAt(8f));
-        Check(AreaAt(-3f) == "none", "outside the intersection, no area: " + AreaAt(-3f));
+        foreach ((float x, string expected, string name) in new[] { (2f, "0,1,4,5", "the left half"), (8f, "2,3,4,5", "the right half"), (-3f, "none", "outside the intersection, none") })
+        {
+            string area = AreaAt(x);
+            Check(area == expected, name + " under the pointer: " + area);
+        }
         MarkingContour.FindArea(split, splitAxes, new float2(2f, 5f), found, foundCurves);
         Check(math.abs(MathUtils.Length(foundCurves[MarkingContour.ShortestSide(foundCurves)]) - 5f) < 0.01f, "the base is a short side, on a road end");
 

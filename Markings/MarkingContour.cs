@@ -113,6 +113,7 @@ namespace IMT.Markings
         private static readonly List<Bezier4x3> s_FaceCurves = new List<Bezier4x3>();
         private static readonly List<Bezier4x3> s_Pair = new List<Bezier4x3>();
         private static readonly List<ContourVertex> s_PairVertices = new List<ContourVertex>();
+        private static bool[] s_Used = new bool[64];
 
         /// <summary>
         /// The smallest area around p closed by the pieces of lines between markers, the road ends and the kerbs between neighbouring
@@ -182,8 +183,10 @@ namespace IMT.Markings
 
             // Each face: from a half-edge, turn at each vertex onto the half-edge next round from the way back.
             float best = float.MaxValue;
-            var used = new bool[s_Edges.Count * 2];
-            for (int start = 0; start < used.Length; start++)
+            if (s_Used.Length < s_Edges.Count * 2) s_Used = new bool[s_Edges.Count * 4];
+            bool[] used = s_Used;
+            Array.Clear(used, 0, s_Edges.Count * 2);
+            for (int start = 0; start < s_Edges.Count * 2; start++)
             {
                 if (used[start] || !s_Outgoing[Tail(start)].Contains(start)) continue;
                 s_Face.Clear();
