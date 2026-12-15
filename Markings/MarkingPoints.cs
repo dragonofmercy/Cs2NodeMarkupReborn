@@ -18,6 +18,8 @@ namespace IMT.Markings
         public float Offset;
         /// <summary>Offsets that keep the point between the road end's sides.</summary>
         public float2 Limits;
+        /// <summary>The point borders a driving lane (not only a parking lane or the kerb).</summary>
+        public bool Driving;
 
         /// <summary>Distance to the nearest side of the road, on its sidewalk.</summary>
         public float SideDistance => math.min(Offset - Limits.x, Limits.y - Offset);
@@ -29,12 +31,14 @@ namespace IMT.Markings
         private static readonly List<float> s_Borders = new List<float>();
 
         /// <summary>
-        /// Appends the points where <paramref name="edge"/> meets <paramref name="node"/>: one per border of a driving lane,
-        /// ordered from the edge's left side to its right side. Appends nothing when the edge does not end at the node.
+        /// Appends the points where <paramref name="edge"/> meets <paramref name="node"/>: one per border of a driving or parking lane,
+        /// ordered from the edge's left side to its right side, so the kerb has a point past a parking lane. The appended points from
+        /// <paramref name="driving"/>.x to .y border driving lanes. Appends nothing when the edge does not end at the node.
         /// </summary>
-        public static void GetPoints(EntityManager em, Entity node, Entity edge, List<MarkingPoint> points, out float3 left, out float3 right)
+        public static void GetPoints(EntityManager em, Entity node, Entity edge, List<MarkingPoint> points, out float3 left, out float3 right, out int2 driving)
         {
             left = right = default;
+            driving = new int2(0, -1);
             if (!em.HasComponent<Edge>(edge) || !em.HasComponent<EdgeGeometry>(edge) || !em.HasComponent<Composition>(edge)) return;
             Edge ends = em.GetComponentData<Edge>(edge);
             bool isStart = ends.m_Start == node;
@@ -45,17 +49,25 @@ namespace IMT.Markings
             float width = math.max(1f, em.GetComponentData<NetCompositionData>(composition).m_Width);
 
             s_Borders.Clear();
+            var road = new float2(float.MaxValue, float.MinValue);
             DynamicBuffer<NetCompositionLane> lanes = em.GetBuffer<NetCompositionLane>(composition, true);
             for (int i = 0; i < lanes.Length; i++)
             {
                 NetCompositionLane lane = lanes[i];
                 // Master lanes only group their slave lanes: counting both would double every border.
-                if ((lane.m_Flags & LaneFlags.Road) == 0 || (lane.m_Flags & LaneFlags.Master) != 0 || !em.HasComponent<NetLaneData>(lane.m_Lane)) continue;
+                if ((lane.m_Flags & (LaneFlags.Road | LaneFlags.Parking)) == 0 || (lane.m_Flags & LaneFlags.Master) != 0 || !em.HasComponent<NetLaneData>(lane.m_Lane)) continue;
                 float half = em.GetComponentData<NetLaneData>(lane.m_Lane).m_Width * 0.5f;
                 s_Borders.Add(lane.m_Position.x - half);
                 s_Borders.Add(lane.m_Position.x + half);
+                if ((lane.m_Flags & LaneFlags.Road) != 0) road = new float2(math.min(road.x, lane.m_Position.x - half), math.max(road.y, lane.m_Position.x + half));
             }
             MarkingStrokes.MergeBorders(s_Borders);
+            for (int i = 0; i < s_Borders.Count; i++)
+            {
+                if (s_Borders[i] < road.x - MarkingStrokes.kMergeDistance || s_Borders[i] > road.y + MarkingStrokes.kMergeDistance) continue;
+                if (driving.y < driving.x) driving.x = i;
+                driving.y = i;
+            }
 
             EdgeGeometry geometry = em.GetComponentData<EdgeGeometry>(edge);
             float3 direction;
@@ -128,7 +140,7 @@ namespace IMT.Markings
             {
                 Entity edge = edges[i].m_Edge;
                 s_Points.Clear();
-                GetPoints(em, node, edge, s_Points, out float3 left, out float3 right);
+                GetPoints(em, node, edge, s_Points, out float3 left, out float3 right, out int2 driving);
                 float3 across = math.normalizesafe(new float3(right.x - left.x, 0f, right.z - left.z));
                 float length = math.dot(right - left, across);
                 for (int j = 0; j < s_Points.Count; j++)
@@ -143,7 +155,7 @@ namespace IMT.Markings
                     }
                     point.Position += across * offset;
                     if (lift != null) point.Position = lift.Snap(point.Position);
-                    result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Limits = limits });
+                    result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Limits = limits, Driving = j >= driving.x && j <= driving.y });
                 }
             }
         }

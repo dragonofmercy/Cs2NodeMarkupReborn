@@ -52,6 +52,7 @@ namespace IMT.Systems
         private static readonly Color s_PointStart = new Color(1f, 0.5f, 0.15f, 1f);
         /// <summary>Selection highlight: a light blue border around a darkened band, as in NodeMarkup.</summary>
         private static readonly Color s_SelectionBorder = new Color(0.6f, 0.85f, 1f, 1f);
+        private static readonly Color s_DrivingRail = new Color(0.6f, 0.85f, 1f, 0.6f);
         private static readonly Color s_SelectionFill = new Color(0f, 0f, 0f, 0f); // outline only: a fill would tint the selected line
         /// <summary>Crosswalk point colours, by the point's place on its road end, as in NodeMarkup.</summary>
         private static readonly Color[] s_CrosswalkColors =
@@ -615,6 +616,13 @@ namespace IMT.Systems
                     buffer.DrawCurve(s_SelectionBorder, s_SelectionFill, kOutlineWidth, kAbsolute, surface.Lift(band), DrawnWidth(look) + 2f * kOutlineDistance + kOutlineWidth, new float2(1f, 1f));
                 }
                 if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, surface, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
+
+                // A thin rail across the driving lanes of each road end, so a point past a parking lane reads as the kerb.
+                for (int i = 1; i < points.Count; i++)
+                {
+                    if (points[i].Edge != points[i - 1].Edge || !points[i].Driving || !points[i - 1].Driving) continue;
+                    buffer.DrawCurve(s_DrivingRail, s_DrivingRail, 0f, kAbsolute, surface.Lift(MarkingStrokes.Straight(points[i - 1].Point.Position, points[i].Point.Position)), 0.08f);
+                }
 
                 // Edge markers as the drawing points, crossings smaller; the rounded ends of the selection band circle its two markers.
                 List<Anchor> anchors = m_Tool.Anchors;
