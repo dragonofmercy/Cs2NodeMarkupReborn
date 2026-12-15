@@ -79,6 +79,8 @@ namespace IMT.Systems
         public readonly List<Anchor> Anchors = new List<Anchor>();
         public int HoveredAnchor { get; private set; } = -1;
         public int FirstAnchor { get; private set; } = -1;
+        /// <summary>Where the pointer is on the road, when it is on one.</summary>
+        public float3? Cursor { get; private set; }
 
         /// <summary>While Alt is held or a contour is started: only the markers that can be its next corner are shown and picked.</summary>
         public bool FillerMode { get; private set; }
@@ -417,6 +419,7 @@ namespace IMT.Systems
             HoveredPart = -1;
             HoveredAnchor = -1;
             bool hasHit = GetRaycastResult(out Entity hitEntity, out RaycastHit hit);
+            Cursor = hasHit ? hit.m_HitPosition : (float3?)null;
             Mouse mouse = Mouse.current;
             if (m_PressAnchor >= 0 && UpdateDrag(mouse, hasHit, hit.m_HitPosition)) return;
             if (hasHit)

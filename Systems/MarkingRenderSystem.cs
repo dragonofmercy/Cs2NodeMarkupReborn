@@ -624,6 +624,7 @@ namespace IMT.Systems
                     Color color = i == start ? s_PointStart : i == m_Tool.FirstAnchor ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
                     DrawMarker(buffer, color, i);
                 }
+                DrawNewLine(buffer, points, surface);
                 return;
             }
 
@@ -696,6 +697,24 @@ namespace IMT.Systems
                 bool picked = m_Tool.Contour.Contains(i);
                 if (picked || m_Tool.Candidates.Contains(i)) DrawMarker(buffer, i == m_Tool.HoveredAnchor ? s_PointHover : picked ? s_PointFirst : s_Point, i);
             }
+        }
+
+        /// <summary>From a road point picked first, the line a second one would draw: to the hovered road point, else to the pointer.</summary>
+        private void DrawNewLine(OverlayRenderSystem.Buffer buffer, List<NodePoint> points, MarkingSurface surface)
+        {
+            int first = m_Tool.FirstAnchor, hovered = m_Tool.HoveredAnchor;
+            if (first < 0 || first >= points.Count || hovered == first) return;
+            MarkingPoint a = points[first].Point;
+            Bezier4x3 curve;
+            if (hovered >= 0 && hovered < points.Count) curve = MarkingStrokes.GetCurve(a, points[hovered].Point, points[hovered].Edge == points[first].Edge);
+            else if (hovered < 0 && m_Tool.Cursor is float3 cursor)
+            {
+                // The pointer as a point facing back to the start: the curve leaves the road as a line would.
+                var end = new MarkingPoint { Position = cursor, Direction = math.normalizesafe(a.Position - cursor) };
+                curve = MarkingStrokes.GetCurve(a, end, false);
+            }
+            else return;
+            buffer.DrawCurve(s_PointFirst, s_PointFirst, 0f, kAbsolute, surface.Lift(curve), 0.2f);
         }
 
         private static void DrawPartOutline(OverlayRenderSystem.Buffer buffer, MarkingSurface surface, Bezier4x3 axis, float2 range, LineLook look, Color color)
