@@ -571,6 +571,15 @@ namespace IMT.Systems
 
             List<NodePoint> points = m_Tool.Points;
             MarkingSurface surface = m_Tool.Surface;
+            if (!m_Tool.CrosswalkMode)
+            {
+                // First, under everything else: a thin rail across the driving lanes of each road end, so a point past a parking lane reads as the kerb.
+                for (int i = 1; i < points.Count; i++)
+                {
+                    if (points[i].Edge != points[i - 1].Edge || !points[i].Driving || !points[i - 1].Driving) continue;
+                    buffer.DrawCurve(s_DrivingRail, s_DrivingRail, 0f, kAbsolute, surface.Lift(MarkingStrokes.Straight(points[i - 1].Point.Position, points[i].Point.Position)), 0.08f);
+                }
+            }
             // Before the first corner any marker can be clicked, and the selection is still there: drawn as usual.
             if (m_Tool.Contour.Count > 0)
             {
@@ -618,13 +627,6 @@ namespace IMT.Systems
                     buffer.DrawCurve(s_SelectionBorder, s_SelectionFill, kOutlineWidth, kAbsolute, surface.Lift(band), DrawnWidth(look) + 2f * kOutlineDistance + kOutlineWidth, new float2(1f, 1f));
                 }
                 if (m_Tool.HoveredPart >= 0 && m_Tool.HoveredPart < parts.Count) DrawPartOutline(buffer, surface, parts[m_Tool.HoveredPart].Axis, parts[m_Tool.HoveredPart].Range, parts[m_Tool.HoveredPart].Look, s_PointHover);
-
-                // A thin rail across the driving lanes of each road end, so a point past a parking lane reads as the kerb.
-                for (int i = 1; i < points.Count; i++)
-                {
-                    if (points[i].Edge != points[i - 1].Edge || !points[i].Driving || !points[i - 1].Driving) continue;
-                    buffer.DrawCurve(s_DrivingRail, s_DrivingRail, 0f, kAbsolute, surface.Lift(MarkingStrokes.Straight(points[i - 1].Point.Position, points[i].Point.Position)), 0.08f);
-                }
 
                 // Edge markers as the drawing points, crossings smaller; the rounded ends of the selection band circle its two markers.
                 List<Anchor> anchors = m_Tool.Anchors;
