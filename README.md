@@ -14,9 +14,9 @@ This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cit
 - Each end of a line can be moved sideways from its road point, to start on either side of a double line, and a line or any of its segments can be drawn shorter at each end.
 - Crosswalks across a road end: zebra, double zebra, solid, parallel solid or dashed lines, ladder, chessboard, with their depth, stripes and offset from the road. Lines starting or ending in a crosswalk stop at its border.
 - Stop lines across a road end, in the same styles. Shark teeth point at the arriving cars there.
-- Fillers: areas painted solid or with stripes, chevrons or a grid, with their width, spacing, angle and inset from the border. Their sides follow the lines and the road ends, and move with them.
+- Fillers: areas painted solid or with stripes, chevrons or a grid, with their width, spacing, angle and inset from the border. An area closed by lines can be filled in one click. Their sides follow the lines and the road ends, and move with them.
 - Style, colour and sizes for each line, and for each segment of a line between two crossings, which can also be hidden.
-- Road points can be dragged along their road end, and their lines follow.
+- Road points on every lane border, and at the kerb past a parking lane. A thin blue line on each road end shows the driving lanes. Road points can be dragged along their road end, and their lines follow.
 - Quick colours and style templates, shared by every city. Line and stop line templates also hold the side offset and the trim of both ends.
 - The game's own markings of an intersection (lane lines, crosswalks, stop and yield lines of the roads reaching it) can be hidden so they do not show under yours.
 - Markings are decals, projected on the road with the game's decal shader like its own markings, under vehicles.
