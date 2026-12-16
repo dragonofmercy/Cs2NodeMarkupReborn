@@ -66,7 +66,9 @@ namespace IMT.Markings
         }
 
         /// <summary>A crosswalk style joins two points of one road end; between two roads it is drawn as a line.</summary>
-        public bool IsCrosswalk => MarkingStrokes.IsCrosswalk(m_Style) && m_EdgeA == m_EdgeB;
+        public bool IsCrosswalk => MarkingStrokes.IsCrosswalk(m_Style) && IsAcrossEnd;
+        /// <summary>Both points on one road end (or one row of a roundabout's ring): a straight line across it.</summary>
+        public bool IsAcrossEnd => MarkingPoints.SameEnd(m_EdgeA, m_IndexA, m_EdgeB, m_IndexB);
 
         public bool IsFrom(Entity edgeA, int indexA, Entity edgeB, int indexB) => m_EdgeA == edgeA && m_IndexA == indexA && m_EdgeB == edgeB && m_IndexB == indexB;
 

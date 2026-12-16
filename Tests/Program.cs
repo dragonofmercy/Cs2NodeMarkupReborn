@@ -572,6 +572,14 @@ internal static class Program
         }
         Check(above, "the plane lies over the bumps");
 
+        // Ring points: tangents either way round, the line still follows the ring's arc (radius 10, 45 degrees apart).
+        var ringA = new MarkingPoint { Position = new float3(10f, 0f, 0f), Direction = new float3(0f, 0f, -1f), Ring = true };
+        var ringB = new MarkingPoint { Position = new float3(10f * math.cos(math.PI / 4f), 0f, 10f * math.sin(math.PI / 4f)), Direction = new float3(-math.sin(math.PI / 4f), 0f, math.cos(math.PI / 4f)), Ring = true };
+        Bezier4x3 arc = MarkingStrokes.GetCurve(ringA, ringB, false);
+        bool onRing = true;
+        for (int i = 1; i < 8; i++) onRing &= math.abs(math.length(MathUtils.Position(arc, i / 8f).xz) - 10f) < 0.05f;
+        Check(onRing, "a line between two ring points follows the ring");
+
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;
     }

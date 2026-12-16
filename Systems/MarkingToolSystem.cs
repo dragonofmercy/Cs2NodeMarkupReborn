@@ -112,7 +112,7 @@ namespace IMT.Systems
         private int LastSelected => SelectedParts[SelectedParts.Count - 1];
         public bool SelectionIsWholeLine => HasSelection && Parts[SelectedParts[0]].Range.x <= 1e-3f && Parts[LastSelected].Range.y >= 1f - 1e-3f;
         /// <summary>The selection joins two points of one road end: a stop line (its own templates).</summary>
-        public bool IsStopLine => HasSelection && m_SelEdgeA == m_SelEdgeB;
+        public bool IsStopLine => HasSelection && MarkingPoints.SameEnd(m_SelEdgeA, m_SelIndexA, m_SelEdgeB, m_SelIndexB);
         /// <summary>Look shown in the panel: the selected part closest to the start of the range, or the selected filler.</summary>
         public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : HasFiller ? EntityManager.GetBuffer<MarkingFiller>(SelectedNode, true)[SelectedFiller].Look : default;
         /// <summary>The selection is a crosswalk (always whole): it takes crosswalk styles only.</summary>
@@ -212,7 +212,7 @@ namespace IMT.Systems
         {
             startIsB = false;
             sign = 1f;
-            if (a.Edge != b.Edge) return;
+            if (!a.SameEnd(b)) return;
             startIsB = MarkingStrokes.StopLineStartsAtB(a.Point, b.Point, a.SideDistance, b.SideDistance);
             sign = MarkingStrokes.IsLeftOf(a.Point, b.Point) != startIsB ? -1f : 1f;
         }
@@ -696,7 +696,7 @@ namespace IMT.Systems
             else if (HoveredPoint >= 0)
             {
                 // A crosswalk spans one road end: a point of another road starts over from there.
-                if (FirstPoint < 0 || Points[FirstPoint].Edge != Points[HoveredPoint].Edge) FirstPoint = HoveredPoint;
+                if (FirstPoint < 0 || !Points[FirstPoint].SameEnd(Points[HoveredPoint])) FirstPoint = HoveredPoint;
                 else if (FirstPoint == HoveredPoint) FirstPoint = -1;
                 else
                 {
@@ -848,7 +848,7 @@ namespace IMT.Systems
             }
 
             var line = new MarkingLine { m_EdgeA = a.Edge, m_IndexA = (byte)a.Index, m_EdgeB = b.Edge, m_IndexB = (byte)b.Index };
-            bool stopLine = a.Edge == b.Edge;
+            bool stopLine = a.SameEnd(b);
             line.SetLook(crosswalk ? NewCrosswalk : stopLine ? NewStopLook : NewLook);
             if (!crosswalk)
             {

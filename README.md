@@ -17,6 +17,7 @@ This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cit
 - Fillers: areas painted solid or with stripes, chevrons or a grid, with their width, spacing, angle and inset from the border. An area closed by lines can be filled in one click. Their sides follow the lines and the road ends, and move with them.
 - Style, colour and sizes for each line, and for each segment of a line between two crossings, which can also be hidden.
 - Road points on every lane border, and at the kerb past a parking lane. A thin blue line on each road end shows the driving lanes. Road points can be dragged along their road end, and their lines follow.
+- Roundabouts: points on every lane border of the ring, in rows on each road's axis and between roads. A line between two rows follows the ring.
 - Quick colours and style templates, shared by every city. Line and stop line templates also hold the side offset and the trim of both ends.
 - The game's own markings of an intersection (lane lines, crosswalks, stop and yield lines of the roads reaching it) can be hidden so they do not show under yours.
 - Markings are decals, projected on the road with the game's decal shader like its own markings, under vehicles.

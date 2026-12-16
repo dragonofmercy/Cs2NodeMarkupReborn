@@ -23,6 +23,9 @@ namespace IMT.Markings
 
         /// <summary>Distance to the nearest side of the road, on its sidewalk.</summary>
         public float SideDistance => math.min(Offset - Limits.x, Limits.y - Offset);
+
+        public bool SameEnd(NodePoint other) => MarkingPoints.SameEnd(Edge, Index, other.Edge, other.Index);
+        public int EndId => MarkingPoints.EndId(Edge, Index);
     }
 
     /// <summary>Reads the marking points of an intersection from the game's road geometry.</summary>
@@ -158,6 +161,7 @@ namespace IMT.Markings
                     result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Limits = limits, Driving = j >= driving.x && j <= driving.y });
                 }
             }
+            GetRingPoints(em, node, result, lift);
         }
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
@@ -203,6 +207,90 @@ namespace IMT.Markings
                 {
                     Segment end = isStart ? em.GetComponentData<EdgeGeometry>(edge).m_Start : em.GetComponentData<EdgeGeometry>(edge).m_End;
                     surface.AddStrip(end.m_Left, end.m_Right, em.GetComponentData<NetCompositionData>(composition.m_Edge).m_SurfaceHeight.min);
+                }
+            }
+        }
+
+        // Ring point index (saved as a byte): kRingIndex + row x kRingSlots + slot, above any road end's points.
+        private const int kRingIndex = 96, kRingSlots = 8, kRingRows = (256 - kRingIndex) / kRingSlots;
+
+        private static int RingRow(int index) => index >= kRingIndex ? (index - kRingIndex) / kRingSlots : -1;
+
+        /// <summary>Two points on one road end, or on one row of a ring: a line between them runs straight across.</summary>
+        public static bool SameEnd(Entity edgeA, int indexA, Entity edgeB, int indexB) => edgeA == edgeB && RingRow(indexA) == RingRow(indexB);
+
+        /// <summary>Id of the road end or ring row a point lies on, unique in the node (MarkingContour's Road).</summary>
+        public static int EndId(Entity edge, int index) => RingRow(index) < 0 ? edge.Index : int.MaxValue - RingRow(index);
+
+        private static readonly List<float> s_Angles = new List<float>();
+        private static readonly List<float> s_Radii = new List<float>();
+
+        /// <summary>
+        /// Appends the rows of points across the ring of a roundabout node, saved with the node as their edge (index: kRingIndex +
+        /// row x kRingSlots + slot): one per lane border, from the island out.
+        /// A row on each road's axis, then the gap to the next road split in equal arcs of at most 90 degrees (at least one middle row).
+        /// Lane borders come from the game's own ring lanes: centres at middle radius + (i + 0.5) x pitch (LaneSystem.CreateRoundaboutCarLanes).
+        /// </summary>
+        private static void GetRingPoints(EntityManager em, Entity node, List<NodePoint> result, MarkingSurface lift)
+        {
+            if (!em.HasComponent<Node>(node) || !em.HasBuffer<ConnectedEdge>(node) || !em.HasBuffer<Game.Net.SubLane>(node)) return;
+            float3 center = em.GetComponentData<Node>(node).m_Position;
+            float inner = 0f;
+            s_Angles.Clear();
+            DynamicBuffer<ConnectedEdge> edges = em.GetBuffer<ConnectedEdge>(node, true);
+            for (int i = 0; i < edges.Length; i++)
+            {
+                Entity edge = edges[i].m_Edge;
+                if (!em.HasComponent<Edge>(edge) || !em.HasComponent<EdgeGeometry>(edge)) continue;
+                bool isStart = em.GetComponentData<Edge>(edge).m_Start == node;
+                if (isStart ? em.HasComponent<StartNodeGeometry>(edge) : em.HasComponent<EndNodeGeometry>(edge))
+                    inner = math.max(inner, isStart ? em.GetComponentData<StartNodeGeometry>(edge).m_Geometry.m_MiddleRadius : em.GetComponentData<EndNodeGeometry>(edge).m_Geometry.m_MiddleRadius);
+                Segment end = isStart ? em.GetComponentData<EdgeGeometry>(edge).m_Start : em.GetComponentData<EdgeGeometry>(edge).m_End;
+                float3 mid = isStart ? (end.m_Left.a + end.m_Right.a) * 0.5f : (end.m_Left.d + end.m_Right.d) * 0.5f;
+                s_Angles.Add(math.atan2(mid.z - center.z, mid.x - center.x));
+            }
+            if (inner <= 0f || s_Angles.Count == 0) return;
+
+            s_Radii.Clear();
+            DynamicBuffer<Game.Net.SubLane> lanes = em.GetBuffer<Game.Net.SubLane>(node, true);
+            for (int i = 0; i < lanes.Length; i++)
+            {
+                Entity lane = lanes[i].m_SubLane;
+                if (em.HasComponent<MasterLane>(lane) || !em.HasComponent<Game.Net.CarLane>(lane) || !em.HasComponent<Curve>(lane)) continue;
+                if ((em.GetComponentData<Game.Net.CarLane>(lane).m_Flags & CarLaneFlags.Roundabout) == 0) continue;
+                Bezier4x3 curve = em.GetComponentData<Curve>(lane).m_Bezier;
+                float a = math.distance(curve.a.xz, center.xz), d = math.distance(curve.d.xz, center.xz);
+                // Ring lanes only: entries, exits and lane changes run between two radii.
+                if (math.abs(a - d) > 0.1f) continue;
+                bool known = false;
+                foreach (float r in s_Radii) known |= math.abs(r - a) < 0.3f;
+                if (!known) s_Radii.Add(a);
+            }
+            if (s_Radii.Count == 0) return;
+            s_Radii.Sort();
+            float pitch = 2f * (s_Radii[0] - inner);
+            if (pitch <= 0f) return;
+
+            s_Angles.Sort();
+            int row = 0;
+            for (int i = 0; i < s_Angles.Count; i++)
+            {
+                float from = s_Angles[i];
+                float gap = s_Angles.Count == 1 ? 2f * math.PI : (s_Angles[(i + 1) % s_Angles.Count] - from + 2f * math.PI) % (2f * math.PI);
+                int arcs = math.max(2, (int)math.ceil(gap / (0.5f * math.PI) - 0.003f));
+                for (int k = 0; k < arcs && row < kRingRows; k++, row++)
+                {
+                    float angle = from + gap * k / arcs;
+                    float3 radial = new float3(math.cos(angle), 0f, math.sin(angle));
+                    var point = new MarkingPoint { Direction = new float3(-radial.z, 0f, radial.x), Ring = true };
+                    // Slot 0 was the island kerb, 1 m inside the middle radius: left out, too close to the first lane border.
+                    for (int slot = 1; slot <= s_Radii.Count + 1 && slot < kRingSlots; slot++)
+                    {
+                        point.Position = center + radial * (inner + (slot - 1) * pitch);
+                        if (lift != null) point.Position = lift.Snap(point.Position);
+                        // shortcut: ring points are not dragged (no limits), add radial limits if offsets are wanted there.
+                        result.Add(new NodePoint { Edge = node, Index = kRingIndex + row * kRingSlots + slot, Point = point, Across = radial });
+                    }
                 }
             }
         }

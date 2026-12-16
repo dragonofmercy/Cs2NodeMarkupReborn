@@ -35,6 +35,8 @@ namespace IMT.Markings
     {
         public float3 Position;
         public float3 Direction;
+        /// <summary>On a roundabout's ring: Direction is the ring's tangent, either way round; a line leaves along it towards its other end.</summary>
+        public bool Ring;
     }
 
     /// <summary>One drawable piece of a marking. Dash == 0 means solid.</summary>
@@ -80,6 +82,10 @@ namespace IMT.Markings
         {
             if (sameEdge) return Straight(a.Position, b.Position);
             float reach = math.distance(a.Position, b.Position) * 0.35f;
+            // Tangents towards each other: between two points at the same distance from the centre, close to the ring's arc (0.35 x chord
+            // against 4/3 tan(angle / 4) x radius: 1 % off at 45 degrees, 10 % short at 90).
+            if (a.Ring && math.dot(b.Position - a.Position, a.Direction) < 0f) a.Direction = -a.Direction;
+            if (b.Ring && math.dot(a.Position - b.Position, b.Direction) < 0f) b.Direction = -b.Direction;
             return new Bezier4x3(a.Position, a.Position + a.Direction * reach, b.Position + b.Direction * reach, b.Position);
         }
 

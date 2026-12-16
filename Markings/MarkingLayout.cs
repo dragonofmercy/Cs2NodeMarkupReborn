@@ -94,7 +94,7 @@ namespace IMT.Markings
                 if (crosswalk[i]) continue;
                 pa[i] = MarkingStrokes.Shift(pa[i], line.m_ShiftA);
                 pb[i] = MarkingStrokes.Shift(pb[i], line.m_ShiftB);
-                axes[i] = MarkingStrokes.GetCurve(pa[i], pb[i], line.m_EdgeA == line.m_EdgeB);
+                axes[i] = MarkingStrokes.GetCurve(pa[i], pb[i], line.IsAcrossEnd);
             }
 
             // The ground of each crosswalk, by road end: lines starting or ending there are trimmed to it.
@@ -133,7 +133,7 @@ namespace IMT.Markings
                 MarkingParts.GetParts(crossings, spans);
                 float2 trim = MarkingParts.Cut(axes[i], line.m_CutA, line.m_CutB);
                 // Stop lines run along their road end: no crosswalk cuts them.
-                if (line.m_EdgeA != line.m_EdgeB && s_Walks.Count > 0)
+                if (!line.IsAcrossEnd && s_Walks.Count > 0)
                 {
                     GetCrosswalks(line.m_EdgeA, s_QuadsA);
                     GetCrosswalks(line.m_EdgeB, s_QuadsB);
@@ -165,7 +165,7 @@ namespace IMT.Markings
                     if (MarkingStrokes.IsCrosswalk(look.Style)) look.Style = LineStyle.Solid;
                     parts.Add(new LinePart
                     {
-                        Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, StopLine = line.m_EdgeA == line.m_EdgeB, Trim = drawn, A = pa[i], B = pb[i],
+                        Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, StopLine = line.IsAcrossEnd, Trim = drawn, A = pa[i], B = pb[i],
                     });
                 }
             }
@@ -209,7 +209,7 @@ namespace IMT.Markings
 
         public static ContourVertex GetVertex(List<NodePoint> points, List<Anchor> anchors, int anchor)
         {
-            if (anchor < points.Count) return new ContourVertex { Anchor = anchors[anchor], Road = points[anchor].Edge.Index, Point = points[anchor].Point };
+            if (anchor < points.Count) return new ContourVertex { Anchor = anchors[anchor], Road = points[anchor].EndId, Point = points[anchor].Point };
             return new ContourVertex { Anchor = anchors[anchor], Road = -1 };
         }
 

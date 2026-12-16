@@ -651,7 +651,7 @@ namespace IMT.Systems
 
             // Preview of the crosswalk the next click would toggle.
             int first = m_Tool.FirstPoint, hovered = m_Tool.HoveredPoint;
-            if (first >= 0 && hovered >= 0 && first != hovered && first < points.Count && points[first].Edge == points[hovered].Edge)
+            if (first >= 0 && hovered >= 0 && first != hovered && first < points.Count && points[first].SameEnd(points[hovered]))
             {
                 m_Strokes.Clear();
                 MarkingStrokes.GetStrokes(m_Tool.NewCrosswalk, points[first].Point, points[hovered].Point, true, m_Strokes);
@@ -732,7 +732,7 @@ namespace IMT.Systems
             if (first < 0 || first >= points.Count || hovered == first) return;
             MarkingPoint a = points[first].Point;
             Bezier4x3 curve;
-            if (hovered >= 0 && hovered < points.Count) curve = MarkingStrokes.GetCurve(a, points[hovered].Point, points[hovered].Edge == points[first].Edge);
+            if (hovered >= 0 && hovered < points.Count) curve = MarkingStrokes.GetCurve(a, points[hovered].Point, points[hovered].SameEnd(points[first]));
             else if (hovered < 0 && m_Tool.Cursor is float3 cursor)
             {
                 // The pointer as a point facing back to the start: the curve leaves the road as a line would.
