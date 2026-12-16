@@ -273,16 +273,16 @@ const BaseSideRow = ({ style }: { style: number }) => {
     );
 };
 
-/** Offsets of a line's two ends, start then end: across the line (not for segments), then along it (the line is drawn shorter, its points stay). */
-const OffsetRows = ({ values, segment, onChange }: { values: Partial<Record<b.EndOffset, number>>; segment?: boolean; onChange: (key: b.EndOffset, value: number) => void }) => {
+/** Offsets of a line's two ends, start then end: across the line (not for segments), then along it (not for crosswalks: the line is drawn shorter, its points stay). */
+const OffsetRows = ({ values, segment, crosswalk, onChange }: { values: Partial<Record<b.EndOffset, number>>; segment?: boolean; crosswalk?: boolean; onChange: (key: b.EndOffset, value: number) => void }) => {
     const stepper = (key: b.EndOffset) => {
         const [, step, min, max] = b.END_OFFSETS[key];
         return <Stepper value={values[key] ?? 0} step={step} onChange={(v) => onChange(key, Math.max(min, Math.min(max, v)))} />;
     };
     return (
         <>
-            {!segment && <Row label="Side offset" tooltip="Moves the start, then the end, to the right (towards the sidewalk for a stop line). The start is the first point picked, or the sidewalk end of a stop line: the orange marker on the road.">{stepper("startShift")}<div className={s.gap} />{stepper("endShift")}</Row>}
-            <Row label="End trim" tooltip="Draws the line shorter at its start, then at its end.">{stepper("startCut")}<div className={s.gap} />{stepper("endCut")}</Row>
+            {!segment && <Row label="Side offset" tooltip="Moves the start, then the end, to the right (towards the sidewalk for a stop line or a crosswalk). The start is the first point picked, or the sidewalk end of a stop line or a crosswalk: the orange marker on the road.">{stepper("startShift")}<div className={s.gap} />{stepper("endShift")}</Row>}
+            {!crosswalk && <Row label="End trim" tooltip="Draws the line shorter at its start, then at its end.">{stepper("startCut")}<div className={s.gap} />{stepper("endCut")}</Row>}
         </>
     );
 };
@@ -337,6 +337,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                     <Row label="Visibility"><Switch value={!partHidden} labels={["Visible", "Hidden"]} onChange={(visible) => b.setPartHidden(!visible)} /></Row>
                 </>
             )}
+            {group === "crosswalk" && <OffsetRows values={look} crosswalk onChange={b.setEndOffset} />}
             {wholeLine && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={b.deleteLine}>{group === "crosswalk" ? "Delete crosswalk" : group === "filler" ? "Delete filler" : "Delete line"}</Button></Row>}
         </div>
     );

@@ -93,10 +93,11 @@ namespace IMT.Markings
                 ok[i] = MarkingPoints.TryFind(points, line.m_EdgeA, line.m_IndexA, out pa[i])
                     && MarkingPoints.TryFind(points, line.m_EdgeB, line.m_IndexB, out pb[i]);
                 if (!ok[i]) continue;
-                crosswalk[i] = line.IsCrosswalk;
-                if (crosswalk[i]) continue;
+                // A crosswalk's points lie across its road end: a shift slides its ends along it.
                 pa[i] = MarkingStrokes.Shift(pa[i], line.m_ShiftA);
                 pb[i] = MarkingStrokes.Shift(pb[i], line.m_ShiftB);
+                crosswalk[i] = line.IsCrosswalk;
+                if (crosswalk[i]) continue;
                 axes[i] = MarkingStrokes.GetCurve(pa[i], pb[i], line.IsAcrossEnd);
             }
 

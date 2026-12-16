@@ -118,8 +118,8 @@ namespace IMT.Systems
         /// <summary>The selection is a crosswalk (always whole): it takes crosswalk styles only.</summary>
         public bool SelectionIsCrosswalk => HasSelection && Parts[m_SelLookPart].Crosswalk;
 
-        /// <summary>The ends of the selected whole line can be shifted sideways (not a crosswalk).</summary>
-        public bool CanOffset => CanTrim && SelectionIsWholeLine;
+        /// <summary>The ends of the selected whole line or crosswalk can be shifted sideways.</summary>
+        public bool CanOffset => HasSelection && SelectionIsWholeLine && m_SelLine < LineCount;
         /// <summary>
         /// The ends of the selection, whole line or not, can be cut (not a crosswalk). LineCount: the panel also asks
         /// while a city loads, when the node of the last selection is already destroyed.
@@ -133,15 +133,15 @@ namespace IMT.Systems
         {
             get
             {
-                if (!CanTrim) return float4.zero;
-                if (!CanOffset) return new float4(0f, 0f, Parts[SelectedParts[0]].Look.CutA, Parts[LastSelected].Look.CutB);
-                return EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Offsets;
+                if (CanOffset) return EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_SelLine].Offsets;
+                if (CanTrim) return new float4(0f, 0f, Parts[SelectedParts[0]].Look.CutA, Parts[LastSelected].Look.CutB);
+                return float4.zero;
             }
             set
             {
-                if (!CanTrim) return;
                 if (!CanOffset)
                 {
+                    if (!CanTrim) return;
                     int first = SelectedParts[0], last = LastSelected;
                     EditParts((index, look) =>
                     {
@@ -161,10 +161,10 @@ namespace IMT.Systems
         /// <summary>The same as the panel shows them: shifts of the start (x) and end (y), positive towards the sidewalk for a stop line, then their cuts (z, w).</summary>
         public float4 Offsets => SwapView(EndOffsets);
 
-        /// <param name="index">Component of <see cref="Offsets"/> to set; a shift (0 or 1) does nothing on segments.</param>
+        /// <param name="index">Component of <see cref="Offsets"/> to set; a shift (0 or 1) does nothing on segments, a cut (2 or 3) nothing on a crosswalk.</param>
         public void SetOffset(int index, float value)
         {
-            if (index < 2 && !CanOffset) return;
+            if (index < 2 ? !CanOffset : !CanTrim) return;
             float4 offsets = Offsets;
             offsets[index] = value;
             EndOffsets = SwapView(offsets);
@@ -191,7 +191,7 @@ namespace IMT.Systems
             start = -1;
             startIsB = false;
             sign = 1f;
-            if (!CanTrim) return;
+            if (!CanOffset && !CanTrim) return;
             int a = MarkingPoints.IndexOf(Points, m_SelEdgeA, m_SelIndexA), b = MarkingPoints.IndexOf(Points, m_SelEdgeB, m_SelIndexB);
             start = a;
             if (a >= 0 && b >= 0)
