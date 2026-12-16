@@ -304,8 +304,9 @@ namespace IMT.Systems
                 if (!part.Crosswalk) continue;
                 // The ground of the crosswalk, and what lies behind it up to the road and beyond.
                 Quad hole = MarkingStrokes.CrosswalkQuad(part.Look, part.A, part.B);
-                hole.A = part.A.Position.xz + hole.A - hole.D;
-                hole.B = part.B.Position.xz + hole.B - hole.C;
+                // On a ring row the back is more ring, not road: the hole stops at the row.
+                hole.A = part.A.Ring ? part.A.Position.xz : part.A.Position.xz + hole.A - hole.D;
+                hole.B = part.A.Ring ? part.B.Position.xz : part.B.Position.xz + hole.B - hole.C;
                 m_Holes.Add(hole);
             }
             m_KeptFillers.Clear();
@@ -481,9 +482,12 @@ namespace IMT.Systems
                 }
                 if (start >= 0)
                 {
-                    float3 from = (m_Vertices[start] + m_Vertices[start + 1]) * 0.5f, to = (m_Vertices[end] + m_Vertices[end + 1]) * 0.5f;
+                    float3 from = Centre(start), to = Centre(end);
+                    // Tilted as the ribbon is across (on a slope), as filler tiles are: paint is whole only near the box's middle height.
+                    float3 up = math.normalizesafe(math.cross(to - from, m_Vertices[start + 1] - m_Vertices[start] + m_Vertices[end + 1] - m_Vertices[end]), new float3(0f, 1f, 0f));
+                    if (up.y < 0f) up = -up;
                     var scale = new Vector3(math.distance(m_Vertices[start], m_Vertices[start + 1]), kDecalTop + kDecalBottom, math.distance(from, to));
-                    boxes.Add(Matrix4x4.TRS(origin + (from + to) * 0.5f + new float3(0f, (kDecalTop - kDecalBottom) * 0.5f, 0f), Quaternion.LookRotation(to - from, Vector3.up), scale));
+                    boxes.Add(Matrix4x4.TRS(origin + (from + to) * 0.5f + up * ((kDecalTop - kDecalBottom) * 0.5f), Quaternion.LookRotation(to - from, up), scale));
                 }
                 start = quad;
                 end = quad + 2;
@@ -491,18 +495,27 @@ namespace IMT.Systems
             return boxes;
         }
 
-        /// <summary>True when every ribbon centre point between the two vertex pairs is within <see cref="kMaxSag"/> of the line joining them.</summary>
+        /// <summary>
+        /// True when every ribbon point (both edges and the centre) between the two vertex pairs is within <see cref="kMaxSag"/> of the
+        /// line joining them: the edges catch a ribbon twisting with the road's cross slope along a straight axis.
+        /// </summary>
         private bool IsStraight(int from, int to)
         {
-            float3 a = Centre(from), direction = math.normalizesafe(Centre(to) - a);
-            for (int i = from + 2; i < to; i += 2)
+            for (int s = 0; s < 3; s++)
             {
-                if (math.length(math.cross(Centre(i) - a, direction)) > kMaxSag) return false;
+                float3 a = Across(from, s), direction = math.normalizesafe(Across(to, s) - a);
+                for (int i = from + 2; i < to; i += 2)
+                {
+                    if (math.length(math.cross(Across(i, s) - a, direction)) > kMaxSag) return false;
+                }
             }
             return true;
         }
 
-        private float3 Centre(int pair) => (m_Vertices[pair] + m_Vertices[pair + 1]) * 0.5f;
+        private float3 Centre(int pair) => Across(pair, 1);
+
+        /// <summary>A point across a vertex pair: 0 its left vertex, 1 the centre, 2 the right one.</summary>
+        private float3 Across(int pair, int s) => math.lerp(m_Vertices[pair], m_Vertices[pair + 1], s * 0.5f);
 
         /// <summary>
         /// A white triangle in the alpha channel: base on the whole u = 0 edge, point at (1, 0.5). In a decal box, u goes to the right of

@@ -483,8 +483,8 @@ namespace IMT.Systems
             bool overWorld = input != null && input.controlOverWorld;
             if (applyAction.WasPressedThisFrame() || (overWorld && mouse != null && mouse.leftButton.wasPressedThisFrame))
             {
-                // A road point waits for the release: the press may be the start of a drag.
-                if (!CrosswalkMode && !FillerMode && HoveredAnchor >= 0 && HoveredAnchor < Points.Count && mouse != null && mouse.leftButton.isPressed)
+                // A road point waits for the release: the press may be the start of a drag. Ring points have no limits: not dragged.
+                if (!CrosswalkMode && !FillerMode && HoveredAnchor >= 0 && HoveredAnchor < Points.Count && Points[HoveredAnchor].Limits.x < Points[HoveredAnchor].Limits.y && mouse != null && mouse.leftButton.isPressed)
                 {
                     m_PressAnchor = HoveredAnchor;
                     m_PressPosition = hit.m_HitPosition;
@@ -550,6 +550,8 @@ namespace IMT.Systems
                 }
             }
             if (SelectedParts.Count == 0) ClearSelection();
+            // Follow the parts: a dragged neighbour point moves the crossings, the band and next frame's pick stay on them.
+            else m_SelRange = new float2(Parts[SelectedParts[0]].Range.x, Parts[LastSelected].Range.y);
         }
 
         private int FindMarker(float2 position)

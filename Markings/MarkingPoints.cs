@@ -318,9 +318,29 @@ namespace IMT.Markings
             if (!em.HasComponent<Edge>(hit)) return Entity.Null;
             Edge ends = em.GetComponentData<Edge>(hit);
             if (!em.HasComponent<Node>(ends.m_Start) || !em.HasComponent<Node>(ends.m_End)) return Entity.Null;
-            float start = math.distancesq(em.GetComponentData<Node>(ends.m_Start).m_Position, position);
-            float end = math.distancesq(em.GetComponentData<Node>(ends.m_End).m_Position, position);
-            return start <= end ? ends.m_Start : ends.m_End;
+            return NearerStart(em, hit, position) ? ends.m_Start : ends.m_End;
+        }
+
+        /// <summary>
+        /// Whether a position on an edge lies nearer its start than its end, by the edge's own ends: a big roundabout's centre lies far
+        /// from where its roads meet it.
+        /// </summary>
+        public static bool NearerStart(EntityManager em, Entity edge, float3 position)
+        {
+            float3 start, end;
+            if (em.HasComponent<EdgeGeometry>(edge))
+            {
+                EdgeGeometry geometry = em.GetComponentData<EdgeGeometry>(edge);
+                start = (geometry.m_Start.m_Left.a + geometry.m_Start.m_Right.a) * 0.5f;
+                end = (geometry.m_End.m_Left.d + geometry.m_End.m_Right.d) * 0.5f;
+            }
+            else
+            {
+                Edge ends = em.GetComponentData<Edge>(edge);
+                start = em.GetComponentData<Node>(ends.m_Start).m_Position;
+                end = em.GetComponentData<Node>(ends.m_End).m_Position;
+            }
+            return math.distancesq(start, position) <= math.distancesq(end, position);
         }
     }
 }

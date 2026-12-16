@@ -4,7 +4,7 @@ using Unity.Mathematics;
 
 namespace IMT.Markings
 {
-    /// <summary>Turns strokes into flat ribbons of triangles (pure geometry, unit-checked by Tests/).</summary>
+    /// <summary>Turns strokes into ribbons of triangles (pure geometry, unit-checked by Tests/).</summary>
     public static class MarkingMesh
     {
         private const float kSampleLength = 0.5f;
@@ -12,6 +12,7 @@ namespace IMT.Markings
 
         private static readonly List<float3> s_Samples = new List<float3>();
         private static readonly List<float> s_Distances = new List<float>();
+        private static MarkingSurface s_Surface;
 
         /// <summary>
         /// Appends the ribbon(s) of a stroke: one for a solid stroke, one per dash otherwise. Dashes are whole and centred on the curve,
@@ -20,6 +21,7 @@ namespace IMT.Markings
         /// </summary>
         public static void AddStroke(Stroke stroke, float3 origin, List<float3> vertices, List<int> triangles, MarkingSurface surface = null)
         {
+            s_Surface = surface;
             float length = Sample(stroke.Curve, surface);
             if (length < 0.01f || stroke.Width <= 0f) return;
 
@@ -84,6 +86,13 @@ namespace IMT.Markings
             float3 position = math.lerp(a, b, span > 0.0001f ? math.saturate((distance - s_Distances[segment]) / span) : 0f);
             float2 forward = math.normalizesafe((b - a).xz, new float2(0f, 1f));
             float3 side = new float3(forward.y, 0f, -forward.x) * (width * 0.5f);
+            if (s_Surface != null)
+            {
+                // Tilted with the road across: edges on the surface, the middle raised to the higher of axis and edges (crown or gutter).
+                float3 left = s_Surface.Snap(position - side), right = s_Surface.Snap(position + side);
+                side = (right - left) * 0.5f;
+                position.y = math.max(position.y, (left.y + right.y) * 0.5f);
+            }
             position -= origin;
             vertices.Add(position - side);
             vertices.Add(position + side);

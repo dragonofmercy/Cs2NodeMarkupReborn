@@ -209,6 +209,16 @@ internal static class Program
         Check(onSurface, "line is laid on the intersection surface");
         Check(Near(surface.Snap(new float3(8f, 0f, 5f)).y, 0f), "outside the surface the height is kept");
 
+        // Across a slope (0.1), a wide ribbon tilts with it: both edges on the surface, not level with the axis.
+        var slope = new MarkingSurface();
+        slope.AddStrip(MarkingStrokes.Straight(new float3(-5f, 0f, 0f), new float3(-5f, 0f, 20f)), MarkingStrokes.Straight(new float3(5f, 1f, 0f), new float3(5f, 1f, 20f)));
+        vertices.Clear();
+        triangles.Clear();
+        MarkingMesh.AddStroke(new Stroke { Curve = MarkingStrokes.Straight(new float3(0f, 0f, 2f), new float3(0f, 0f, 18f)), Width = 2f }, float3.zero, vertices, triangles, slope);
+        bool tilted = vertices.Count > 0;
+        foreach (float3 v in vertices) tilted &= Near(v.y, 0.5f + 0.1f * v.x);
+        Check(tilted, "wide ribbon edges follow the cross slope");
+
         // Part layout: crossings between lines.
         var axis = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(10f, 0f, 0f));
         var hits = new List<float>();

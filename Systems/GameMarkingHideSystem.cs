@@ -11,6 +11,7 @@ using PrefabRef = Game.Prefabs.PrefabRef;
 using SecondaryNetLane = Game.Prefabs.SecondaryNetLane;
 using SecondaryNetLaneFlags = Game.Prefabs.SecondaryNetLaneFlags;
 using Game.Tools;
+using IMT.Markings;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -127,7 +128,6 @@ namespace IMT.Systems
         private void AddStopLines(Entity node, NativeList<Entity> lanes)
         {
             if (!EntityManager.HasBuffer<ConnectedEdge>(node)) return;
-            float3 position = EntityManager.GetComponentData<Node>(node).m_Position;
             foreach (ConnectedEdge connected in EntityManager.GetBuffer<ConnectedEdge>(node, true))
             {
                 Entity edge = connected.m_Edge;
@@ -135,7 +135,6 @@ namespace IMT.Systems
                 Edge ends = EntityManager.GetComponentData<Edge>(edge);
                 Entity other = ends.m_Start == node ? ends.m_End : ends.m_Start;
                 if (!EntityManager.HasComponent<Node>(other)) continue;
-                float3 otherPosition = EntityManager.GetComponentData<Node>(other).m_Position;
                 DynamicBuffer<SubLane> subLanes = EntityManager.GetBuffer<SubLane>(edge, true);
 
                 m_StopLinePrefabs.Clear();
@@ -158,7 +157,7 @@ namespace IMT.Systems
                     if (!m_StopLinePrefabs.Contains(EntityManager.GetComponentData<PrefabRef>(lane).m_Prefab)) continue;
                     // The road has one at each end: only the one at this intersection.
                     float3 middle = MathUtils.Position(EntityManager.GetComponentData<Curve>(lane).m_Bezier, 0.5f);
-                    if (math.distancesq(middle, position) <= math.distancesq(middle, otherPosition)) lanes.Add(lane);
+                    if (MarkingPoints.NearerStart(EntityManager, edge, middle) == (ends.m_Start == node)) lanes.Add(lane);
                 }
             }
         }
