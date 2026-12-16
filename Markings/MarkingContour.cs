@@ -139,7 +139,12 @@ namespace IMT.Markings
             foreach (List<float2> list in s_OnLine.Values)
             {
                 list.Sort((a, b) => a.x.CompareTo(b.x));
-                for (int i = 1; i < list.Count; i++) AddEdge((int)list[i - 1].y, (int)list[i].y);
+                for (int i = 1; i < list.Count; i++)
+                {
+                    int a = (int)list[i - 1].y, b = (int)list[i].y;
+                    // A line along a road end (stop line) would double the ring below, which links its points one by one.
+                    if (!OnRoadEnd(vertices[a], vertices[b]) || vertices[a].Point.Ring) AddEdge(a, b);
+                }
             }
 
             // Road ends and kerbs: the ring of road points around the intersection.
@@ -148,7 +153,8 @@ namespace IMT.Markings
             int roads = 0, firstRoad = -1;
             for (int i = 0; i < vertices.Count; i++)
             {
-                if (vertices[i].Road < 0) continue;
+                // Ring points have no kerb between them: they are linked by line pieces only.
+                if (vertices[i].Road < 0 || vertices[i].Point.Ring) continue;
                 s_Ring.Add(i);
                 centre += vertices[i].Anchor.Position.xz;
                 if (firstRoad != vertices[i].Road) roads++;
@@ -161,7 +167,8 @@ namespace IMT.Markings
                 for (int i = 0; i < s_Ring.Count; i++) AddEdge(s_Ring[i], s_Ring[(i + 1) % s_Ring.Count]);
             }
 
-            // Half-edges 2e (x to y) and 2e + 1 (y to x), around each vertex by the angle they leave it at.
+            // Half-edges 2e (x to y) and 2e + 1 (y to x), around each vertex by the angle they leave it at. Measured a step along the
+            // curve: every curve from a road point leaves along its direction, the tangents alone tie.
             s_Angles.Clear();
             while (s_Outgoing.Count < vertices.Count) s_Outgoing.Add(new List<int>());
             for (int i = 0; i < vertices.Count; i++) s_Outgoing[i].Clear();
@@ -173,8 +180,8 @@ namespace IMT.Markings
                 s_PairVertices.Add(vertices[edge.y]);
                 bool joined = TryGetCurves(s_PairVertices, axes, false, s_Pair, out _);
                 Bezier4x3 curve = joined ? s_Pair[0] : MarkingStrokes.Straight(vertices[edge.x].Anchor.Position, vertices[edge.y].Anchor.Position);
-                s_Angles.Add(Angle(MathUtils.StartTangent(curve).xz));
-                s_Angles.Add(Angle(-MathUtils.EndTangent(curve).xz));
+                s_Angles.Add(Angle((MathUtils.Position(curve, 1f / kCurveSteps) - curve.a).xz));
+                s_Angles.Add(Angle((MathUtils.Position(curve, 1f - 1f / kCurveSteps) - curve.d).xz));
                 if (!joined) continue;
                 s_Outgoing[edge.x].Add(2 * e);
                 s_Outgoing[edge.y].Add(2 * e + 1);
@@ -205,7 +212,8 @@ namespace IMT.Markings
                 foreach (int i in s_Face) s_PairVertices.Add(vertices[i]);
                 if (!TryGetCurves(s_PairVertices, axes, true, s_FaceCurves, out _)) continue;
                 GetPolygon(s_FaceCurves, s_Polygon);
-                float size = Area(s_Polygon);
+                // Inner faces turn from x towards z; the outer one, the other way round, is negative and never taken.
+                float size = SignedArea(s_Polygon);
                 if (size < kMinArea || size >= best || !Contains(s_Polygon, p)) continue;
                 best = size;
                 area.Clear();

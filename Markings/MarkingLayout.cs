@@ -52,7 +52,7 @@ namespace IMT.Markings
         private static readonly List<Quad> s_QuadsA = new List<Quad>();
         private static readonly List<Quad> s_QuadsB = new List<Quad>();
         private static readonly List<Quad> s_Walks = new List<Quad>();
-        private static readonly List<Entity> s_WalkEdges = new List<Entity>();
+        private static readonly List<int> s_WalkEnds = new List<int>();
         private static readonly Dictionary<int, Bezier4x3> s_FillerAxes = new Dictionary<int, Bezier4x3>();
         private static readonly List<ContourVertex> s_Contour = new List<ContourVertex>();
 
@@ -100,14 +100,14 @@ namespace IMT.Markings
                 axes[i] = MarkingStrokes.GetCurve(pa[i], pb[i], line.IsAcrossEnd);
             }
 
-            // The ground of each crosswalk, by road end: lines starting or ending there are trimmed to it.
+            // The ground of each crosswalk, by road end or ring row (EndId): lines starting or ending there are trimmed to it.
             s_Walks.Clear();
-            s_WalkEdges.Clear();
+            s_WalkEnds.Clear();
             for (int j = 0; j < count; j++)
             {
                 if (!ok[j] || !crosswalk[j]) continue;
                 s_Walks.Add(MarkingStrokes.CrosswalkQuad(lines[j].Look, pa[j], pb[j]));
-                s_WalkEdges.Add(lines[j].m_EdgeA);
+                s_WalkEnds.Add(MarkingPoints.EndId(lines[j].m_EdgeA, lines[j].m_IndexA));
             }
 
             List<float> crossings = s_Crossings;
@@ -138,8 +138,8 @@ namespace IMT.Markings
                 // Stop lines run along their road end: no crosswalk cuts them.
                 if (!line.IsAcrossEnd && s_Walks.Count > 0)
                 {
-                    GetCrosswalks(line.m_EdgeA, s_QuadsA);
-                    GetCrosswalks(line.m_EdgeB, s_QuadsB);
+                    GetCrosswalks(MarkingPoints.EndId(line.m_EdgeA, line.m_IndexA), s_QuadsA);
+                    GetCrosswalks(MarkingPoints.EndId(line.m_EdgeB, line.m_IndexB), s_QuadsB);
                     trim = new float2(math.max(trim.x, MarkingParts.Trim(axes[i], s_QuadsA, false)), math.min(trim.y, MarkingParts.Trim(axes[i], s_QuadsB, true)));
                 }
                 ranges.Clear();
@@ -174,12 +174,12 @@ namespace IMT.Markings
             }
         }
 
-        private static void GetCrosswalks(Entity edge, List<Quad> quads)
+        private static void GetCrosswalks(int end, List<Quad> quads)
         {
             quads.Clear();
             for (int j = 0; j < s_Walks.Count; j++)
             {
-                if (s_WalkEdges[j] == edge) quads.Add(s_Walks[j]);
+                if (s_WalkEnds[j] == end) quads.Add(s_Walks[j]);
             }
         }
 

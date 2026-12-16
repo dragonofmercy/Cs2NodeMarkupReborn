@@ -71,7 +71,8 @@ internal static class Program
                 if (denominator == 0f) continue;
                 float2 d = q - p;
                 float t = (d.x * s.y - d.y * s.x) / denominator, u = (d.x * r.y - d.y * r.x) / denominator;
-                if (t < -1e-4f || t > 1f + 1e-4f || u < -1e-4f || u > 1f + 1e-4f) continue;
+                float tt = 0.01f / math.length(r), tu = 0.01f / math.length(s);
+                if (t < -tt || t > 1f + tt || u < -tu || u > 1f + tu) continue;
                 t = math.clamp(t, 0f, 1f);
                 float2 hit = p + r * t;
                 bool nearAxisEnd = math.distance(hit, axis.a.xz) < MarkingParts.kEndDistance || math.distance(hit, axis.d.xz) < MarkingParts.kEndDistance;
@@ -255,6 +256,26 @@ internal static class Program
         parts.Clear();
         MarkingParts.GetParts(new List<float>(), parts);
         Check(parts.Count == 1 && Near(parts[0].x, 0f) && Near(parts[0].y, 1f), "no crossing gives one part");
+
+        // The stem of a T leaving a point under a stop line touches it at its very end: one part, no empty one.
+        hits.Clear();
+        MarkingParts.AddCrossings(MarkingStrokes.Straight(new float3(5f, 0f, 0f), new float3(5f, 0f, 10f)), axis, hits);
+        parts.Clear();
+        MarkingParts.GetParts(hits, parts);
+        Check(parts.Count == 1 && Near(parts[0].x, 0f) && Near(parts[0].y, 1f), "T stem is one part, got " + parts.Count);
+        hits.Clear();
+        MarkingParts.AddCrossings(MarkingStrokes.Straight(new float3(5f, 0f, 10f), new float3(5f, 0f, 0f)), axis, hits);
+        parts.Clear();
+        MarkingParts.GetParts(hits, parts);
+        Check(parts.Count == 1, "T stem ending on the stop line is one part, got " + parts.Count);
+
+        // Far from the map centre a road point lies on its stop line only up to float rounding: the stop line is still cut.
+        float3 farStart = new float3(3000.123f, 0f, -2987.456f);
+        float3 farEnd = farStart + new float3(14f, 0f, 3f);
+        float3 onStop = math.lerp(farStart, farEnd, 0.37f);
+        hits.Clear();
+        MarkingParts.AddCrossings(MarkingStrokes.Straight(farStart, farEnd), MarkingStrokes.Straight(onStop, onStop + new float3(-3f, 0f, 15f)), hits);
+        Check(hits.Count == 1 && math.abs(hits[0] - 0.37f) < 0.01f, "stop line cut 3 km away, got " + hits.Count);
 
         var partStrokes = new List<Stroke>();
         var partLook = new LineLook { Style = LineStyle.DoubleSolid, Width = 0.15f };
@@ -445,6 +466,50 @@ internal static class Program
         }
         MarkingContour.FindArea(split, splitAxes, new float2(2f, 5f), found, foundCurves);
         Check(math.abs(MathUtils.Length(foundCurves[MarkingContour.ShortestSide(foundCurves)]) - 5f) < 0.01f, "the base is a short side, on a road end");
+
+        // Stop line and fan, each also mirrored in x (the faces then run the other way round the vertices).
+        string FindAt(List<ContourVertex> vertices, Dictionary<int, Colossal.Mathematics.Bezier4x3> lineAxes, float x, float z)
+        {
+            if (!MarkingContour.FindArea(vertices, lineAxes, new float2(x, z), found, foundCurves)) return "none";
+            var sorted = new List<int>(found);
+            sorted.Sort();
+            return string.Join(",", sorted);
+        }
+        foreach (float m in new[] { 1f, -1f })
+        {
+            // The square, with a stop line 6 across road end 1 over a point (index 4) no line leaves.
+            var stopLine = new List<ContourVertex>
+            {
+                Vertex(0f, 0f, 1, new AnchorHit { Line = 0, T = 0f }, new AnchorHit { Line = 6, T = 0f }), Vertex(0f, 10f, 2, new AnchorHit { Line = 0, T = 1f }),
+                Vertex(10f * m, 10f, 2, new AnchorHit { Line = 1, T = 0f }), Vertex(10f * m, 0f, 1, new AnchorHit { Line = 1, T = 1f }, new AnchorHit { Line = 6, T = 1f }),
+                Vertex(5f * m, 0f, 1),
+            };
+            var stopAxes = new Dictionary<int, Colossal.Mathematics.Bezier4x3>
+            {
+                [0] = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 10f)),
+                [1] = MarkingStrokes.Straight(new float3(10f * m, 0f, 10f), new float3(10f * m, 0f, 0f)),
+                [6] = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(10f * m, 0f, 0f)),
+            };
+            string stopArea = FindAt(stopLine, stopAxes, 5f * m, 5f);
+            Check(stopArea == "0,1,2,3,4", "a stop line over a point closes the square, mirror " + m + ": " + stopArea);
+
+            // Two lines from one point of road 1 to two points of road 2: three faces, the middle one between the lines.
+            var fan = new List<ContourVertex>
+            {
+                Vertex(0f, 0f, 1), Vertex(5f * m, 0f, 1, new AnchorHit { Line = 0, T = 0f }, new AnchorHit { Line = 1, T = 0f }), Vertex(10f * m, 0f, 1),
+                Vertex(0f, 10f, 2), Vertex(3f * m, 10f, 2, new AnchorHit { Line = 0, T = 1f }), Vertex(7f * m, 10f, 2, new AnchorHit { Line = 1, T = 1f }), Vertex(10f * m, 10f, 2),
+            };
+            var fanAxes = new Dictionary<int, Colossal.Mathematics.Bezier4x3>
+            {
+                [0] = MarkingStrokes.GetCurve(fan[1].Point, fan[4].Point, false),
+                [1] = MarkingStrokes.GetCurve(fan[1].Point, fan[5].Point, false),
+            };
+            foreach ((float x, string expected, string name) in new[] { (5f, "1,4,5", "between the lines"), (1f, "0,1,3,4", "beside line 0"), (9f, "1,2,5,6", "beside line 1"), (-3f, "none", "outside") })
+            {
+                string fanArea = FindAt(fan, fanAxes, x * m, 5f);
+                Check(fanArea == expected, "fan, " + name + ", mirror " + m + ": " + fanArea);
+            }
+        }
 
         // A started contour offers the vertices joined to its last one, and its first one once that closes an area.
         var markers = new List<ContourVertex>(square) { Vertex(0f, 5f, -1, new AnchorHit { Line = 0, T = 0.5f }), Vertex(4f, 4f, -1, new AnchorHit { Line = 7, T = 0.5f }) };

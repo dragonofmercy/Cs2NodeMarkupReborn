@@ -106,7 +106,11 @@ namespace IMT.Markings
         public const float kEndDistance = 0.3f;
 
         private const int kSegments = 32;
-        private const float kTolerance = 1e-4f; // a contact exactly on an end or vertex may land a hair outside [0,1]
+        /// <summary>
+        /// In metres: a contact exactly on an end or vertex may land a hair outside a piece (a road point lies on its stop line only
+        /// up to float rounding, about 5e-4 m far from the map centre). Must stay within kBoundsMargin.
+        /// </summary>
+        private const float kTolerance = 0.01f;
 
         /// <summary>Segments are tested by runs of this many: a run whose bounds miss the other's is skipped whole.</summary>
         private const int kRun = 8;
@@ -141,6 +145,7 @@ namespace IMT.Markings
                     for (int i = runA * kRun; i < (runA + 1) * kRun; i++)
                     {
                         float2 p = s_PolyA[i], r = s_PolyA[i + 1] - p;
+                        float toleranceT = kTolerance / math.length(r);
                         for (int j = runB * kRun; j < (runB + 1) * kRun; j++)
                         {
                             float2 q = s_PolyB[j], s = s_PolyB[j + 1] - q;
@@ -149,7 +154,8 @@ namespace IMT.Markings
                             float2 d = q - p;
                             float t = (d.x * s.y - d.y * s.x) / denominator;
                             float u = (d.x * r.y - d.y * r.x) / denominator;
-                            if (t < -kTolerance || t > 1f + kTolerance || u < -kTolerance || u > 1f + kTolerance) continue;
+                            float toleranceU = kTolerance / math.length(s);
+                            if (t < -toleranceT || t > 1f + toleranceT || u < -toleranceU || u > 1f + toleranceU) continue;
                             t = math.clamp(t, 0f, 1f);
                             float2 hit = p + r * t;
                             bool nearAxisEnd = math.distance(hit, axisStart) < kEndDistance || math.distance(hit, axisEnd) < kEndDistance;
@@ -200,10 +206,11 @@ namespace IMT.Markings
         {
             crossings.Sort();
             float start = 0f;
-            float last = float.NegativeInfinity;
+            // A contact at an end (a line leaving a point under a stop line) makes no part; the stop line is still cut by it.
+            float last = 0f;
             foreach (float c in crossings)
             {
-                if (c - last < 1e-3f) continue;
+                if (c - last < 1e-3f || c > 1f - 1e-3f) continue;
                 parts.Add(new float2(start, c));
                 start = c;
                 last = c;
