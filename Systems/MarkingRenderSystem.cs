@@ -69,9 +69,17 @@ namespace IMT.Systems
         {
             public int Hash;
             public bool Seen;
-            /// <summary>Parent of the projection boxes, one renderer per straight piece of each line.</summary>
+            /// <summary>Parent of the projection boxes of the lines, one renderer per straight piece of each line.</summary>
             public GameObject Root;
-            /// <summary>The filler masks, which nothing else destroys.</summary>
+            /// <summary>Tiles of each filler, kept while its shape and look stay the same.</summary>
+            public readonly List<FillerTiles> Fillers = new List<FillerTiles>();
+        }
+
+        private sealed class FillerTiles
+        {
+            public uint Key;
+            public GameObject Root;
+            /// <summary>The masks, which nothing else destroys.</summary>
             public readonly List<Texture2D> Textures = new List<Texture2D>();
         }
 
@@ -93,6 +101,7 @@ namespace IMT.Systems
         private readonly List<Quad> m_Holes = new List<Quad>();
         private readonly byte[] m_Alpha = new byte[kTilePixels * kTilePixels];
         private readonly Color32[] m_Pixels = new Color32[kTilePixels * kTilePixels];
+        private readonly List<FillerTiles> m_KeptFillers = new List<FillerTiles>();
         private readonly MarkingSurface m_Surface = new MarkingSurface();
         private readonly Dictionary<Entity, NodeDecals> m_Cache = new Dictionary<Entity, NodeDecals>();
         private readonly List<Entity> m_Unseen = new List<Entity>();
@@ -278,19 +287,23 @@ namespace IMT.Systems
         {
             if (!m_Cache.TryGetValue(node, out NodeDecals decals)) m_Cache[node] = decals = new NodeDecals { Hash = int.MinValue };
             decals.Seen = true;
-            int hash = GetHash(node);
+            // The paint waits for the end of a drag: the tool's markers and outlines follow the pointer meanwhile.
+            if (m_Tool.IsDragging && node == m_Tool.SelectedNode && decals.Hash != int.MinValue) return;
+            int hash = MarkingLayout.GetHash(EntityManager, node, m_Points);
             if (hash == decals.Hash) return;
             decals.Hash = hash;
-            Release(decals);
+            if (decals.Root != null) UnityEngine.Object.Destroy(decals.Root);
+            decals.Root = null;
             MarkingPoints.GetSurface(EntityManager, node, m_Surface);
             MarkingLayout.Build(EntityManager, node, m_Points, m_Parts, m_Anchors, m_Shapes);
             foreach (LinePart part in m_Parts)
             {
                 m_Strokes.Clear();
                 MarkingLayout.GetStrokes(part, m_Strokes);
-                if (BuildRibbons(origin)) AddBoxes(decals, origin, part.Look.Color, part.Look.Style == LineStyle.SharkTeeth, material);
+                if (!BuildRibbons(origin)) continue;
+                if (decals.Root == null) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
+                AddBoxes(decals.Root.transform, origin, part.Look.Color, part.Look.Style == LineStyle.SharkTeeth, material);
             }
-            if (m_Shapes.Count == 0) return;
             m_Holes.Clear();
             foreach (LinePart part in m_Parts)
             {
@@ -301,13 +314,46 @@ namespace IMT.Systems
                 hole.B = part.B.Position.xz + hole.B - hole.C;
                 m_Holes.Add(hole);
             }
-            // Asked to draw under the lines (0), the newest on top as it is the one picked first.
-            for (int i = 0; i < m_Shapes.Count; i++) AddTiles(decals, m_Shapes[i], material, i - m_Shapes.Count);
+            m_KeptFillers.Clear();
+            for (int i = 0; i < m_Shapes.Count; i++)
+            {
+                // Asked to draw under the lines (0), the newest on top as it is the one picked first.
+                int order = i - m_Shapes.Count;
+                uint key = GetKey(m_Shapes[i], order);
+                int same = decals.Fillers.FindIndex(tiles => tiles.Key == key);
+                if (same >= 0)
+                {
+                    m_KeptFillers.Add(decals.Fillers[same]);
+                    decals.Fillers.RemoveAt(same);
+                }
+                else m_KeptFillers.Add(AddTiles(m_Shapes[i], material, order, key));
+            }
+            foreach (FillerTiles tiles in decals.Fillers) Release(tiles);
+            decals.Fillers.Clear();
+            decals.Fillers.AddRange(m_KeptFillers);
+        }
+
+        /// <summary>
+        /// Everything the tiles of a filler are made from. shortcut: the road surface is left out, a road reshaped under an unchanged filler
+        /// keeps its old tile heights until the next edit of the node.
+        /// </summary>
+        private uint GetKey(FillerShape shape, int order)
+        {
+            unchecked
+            {
+                uint key = MarkingLayout.GetHash(shape.Look);
+                key = key * 31 + (uint)shape.BaseSide;
+                key = key * 31 + (uint)order;
+                foreach (Bezier4x3 curve in shape.Curves) key = key * 31 + math.hash(new float3x4(curve.a, curve.b, curve.c, curve.d));
+                foreach (Quad hole in m_Holes) key = key * 31 + math.hash(new float4x2(new float4(hole.A, hole.B), new float4(hole.C, hole.D)));
+                return key;
+            }
         }
 
         /// <summary>The boxes of a filler: square tiles over its bounds, each along the slope of the road, those without paint left out.</summary>
-        private void AddTiles(NodeDecals decals, FillerShape shape, Material material, int order)
+        private FillerTiles AddTiles(FillerShape shape, Material material, int order, uint key)
         {
+            var tiles = new FillerTiles { Key = key, Root = new GameObject("IMT filler") { hideFlags = HideFlags.HideAndDontSave } };
             var mask = new FillerMask(shape.Look, shape.Polygon, shape.Curves[shape.BaseSide], m_Holes);
             float2 min = float.MaxValue, max = float.MinValue;
             foreach (float2 corner in shape.Polygon)
@@ -328,13 +374,14 @@ namespace IMT.Systems
                 var centre = new Vector3(corner.x + kTileSize * 0.5f, y, corner.y + kTileSize * 0.5f) + up * ((kDecalTop - kDecalBottom) * 0.5f);
                 // Longer along the slope, to cover the same ground.
                 var scale = new Vector3(kTileSize * math.sqrt(1f + slope.x * slope.x), kDecalTop + kDecalBottom, kTileSize * math.sqrt(1f + slope.y * slope.y));
-                SetBlock(shape.Look.Color, GetMask(decals));
-                AddBox(decals, Matrix4x4.TRS(centre, Quaternion.LookRotation(new Vector3(0f, slope.y, 1f), up), scale), material, order);
+                SetBlock(shape.Look.Color, GetMask(tiles.Textures));
+                AddBox(tiles.Root.transform, Matrix4x4.TRS(centre, Quaternion.LookRotation(new Vector3(0f, slope.y, 1f), up), scale), material, order);
             }
+            return tiles;
         }
 
         /// <summary>The tile just rasterized as a texture: white, its paint in the alpha channel. In its box, u goes along x and v along z.</summary>
-        private Texture2D GetMask(NodeDecals decals)
+        private Texture2D GetMask(List<Texture2D> textures)
         {
             bool full = true;
             for (int i = 0; i < m_Alpha.Length; i++)
@@ -344,7 +391,7 @@ namespace IMT.Systems
             }
             if (full) return Texture2D.whiteTexture;
             Texture2D texture = CreateMask("IMT filler", kTilePixels, m_Pixels);
-            decals.Textures.Add(texture);
+            textures.Add(texture);
             texture.Compress(false);
             texture.Apply(false, true);
             return texture;
@@ -362,10 +409,10 @@ namespace IMT.Systems
         }
 
         /// <summary>One renderer per projection box of the line just built, set up as road decals.</summary>
-        private void AddBoxes(NodeDecals decals, float3 origin, Color color, bool teeth, Material material)
+        private void AddBoxes(Transform parent, float3 origin, Color color, bool teeth, Material material)
         {
             SetBlock(color, teeth ? GetTooth() : Texture2D.whiteTexture);
-            foreach (Matrix4x4 box in GetBoxes(origin)) AddBox(decals, box, material, 0);
+            foreach (Matrix4x4 box in GetBoxes(origin)) AddBox(parent, box, material, 0);
         }
 
         /// <summary>The paint of the next boxes.</summary>
@@ -377,11 +424,10 @@ namespace IMT.Systems
             m_Block.SetTexture(s_MainTex, texture);
         }
 
-        private void AddBox(NodeDecals decals, Matrix4x4 box, Material material, int order)
+        private void AddBox(Transform parent, Matrix4x4 box, Material material, int order)
         {
-            if (decals.Root == null) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
             var go = new GameObject("IMT decal") { hideFlags = HideFlags.HideAndDontSave };
-            go.transform.SetParent(decals.Root.transform, false);
+            go.transform.SetParent(parent, false);
             go.transform.SetPositionAndRotation(box.GetColumn(3), box.rotation);
             go.transform.localScale = box.lossyScale;
             go.AddComponent<MeshFilter>().sharedMesh = GetCube();
@@ -398,65 +444,6 @@ namespace IMT.Systems
             renderer.sortingOrder = order;
         }
 
-        /// <summary>Changes whenever a line, a filler or a point of the intersection changes.</summary>
-        private int GetHash(Entity node)
-        {
-            unchecked
-            {
-                NativeArray<MarkingLine> lines = Read<MarkingLine>(node);
-                uint hash = (uint)lines.Length;
-                foreach (MarkingLine line in lines)
-                {
-                    hash = hash * 31 + (uint)line.m_EdgeA.Index;
-                    hash = hash * 31 + (uint)line.m_EdgeB.Index;
-                    hash = hash * 31 + (uint)(line.m_IndexA | (line.m_IndexB << 8));
-                    hash = hash * 31 + GetHash(line.Look);
-                    hash = hash * 31 + math.hash(line.Offsets);
-                }
-                foreach (MarkingSegment segment in Read<MarkingSegment>(node))
-                {
-                    hash = hash * 31 + (uint)segment.m_EdgeA.Index;
-                    hash = hash * 31 + (uint)segment.m_EdgeB.Index;
-                    hash = hash * 31 + (uint)(segment.m_IndexA | (segment.m_IndexB << 8));
-                    hash = hash * 31 + GetHash(segment.Range.Look);
-                    hash = hash * 31 + math.hash(new float2(segment.m_From, segment.m_To));
-                }
-                foreach (MarkingFiller filler in Read<MarkingFiller>(node))
-                {
-                    hash = hash * 31 + GetHash(filler.Look);
-                    hash = hash * 31 + (uint)filler.m_VertexCount;
-                    hash = hash * 31 + (uint)filler.m_BaseSide;
-                }
-                foreach (MarkingFillerVertex v in Read<MarkingFillerVertex>(node))
-                {
-                    hash = hash * 31 + math.hash(new int4(v.m_EdgeA.Index, v.m_EdgeB.Index, v.m_EdgeC.Index, v.m_EdgeD.Index));
-                    hash = hash * 31 + (uint)(v.m_IndexA | (v.m_IndexB << 8) | (v.m_IndexC << 16) | (v.m_IndexD << 24));
-                    hash = hash * 31 + math.asuint(v.m_T);
-                }
-                foreach (NodePoint point in m_Points) hash = hash * 31 + math.hash(point.Point.Position);
-                return (int)hash;
-            }
-        }
-
-        /// <summary>Every field of a look but the opacity: decals are drawn opaque.</summary>
-        private static uint GetHash(LineLook look)
-        {
-            unchecked
-            {
-                uint hash = (uint)((int)look.Style | (look.Hidden ? 1 << 8 : 0) | (look.Invert ? 1 << 9 : 0));
-                hash = hash * 31 + (uint)(look.Color.r | (look.Color.g << 8) | (look.Color.b << 16));
-                hash = hash * 31 + math.hash(new float4(look.Width, look.Dash, look.Gap, look.Angle));
-                hash = hash * 31 + math.hash(new float3(look.Offset, look.LineWidth, look.OffsetAfter));
-                return hash * 31 + math.hash(new float2(look.CutA, look.CutB));
-            }
-        }
-
-        /// <summary>A buffer of the node, empty when it has none.</summary>
-        private NativeArray<T> Read<T>(Entity node) where T : unmanaged, IBufferElementData
-        {
-            return EntityManager.HasBuffer<T>(node) ? EntityManager.GetBuffer<T>(node, true).AsNativeArray() : default;
-        }
-
         /// <summary>Ribbons of the current strokes (relative to the origin, laid on the surface); false when there is nothing to draw.</summary>
         private bool BuildRibbons(float3 origin)
         {
@@ -470,8 +457,14 @@ namespace IMT.Systems
         {
             if (decals.Root != null) UnityEngine.Object.Destroy(decals.Root);
             decals.Root = null;
-            foreach (Texture2D texture in decals.Textures) UnityEngine.Object.Destroy(texture);
-            decals.Textures.Clear();
+            foreach (FillerTiles tiles in decals.Fillers) Release(tiles);
+            decals.Fillers.Clear();
+        }
+
+        private static void Release(FillerTiles tiles)
+        {
+            UnityEngine.Object.Destroy(tiles.Root);
+            foreach (Texture2D texture in tiles.Textures) UnityEngine.Object.Destroy(texture);
         }
 
         /// <summary>
