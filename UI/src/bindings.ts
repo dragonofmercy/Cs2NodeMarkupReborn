@@ -175,20 +175,27 @@ export interface NamedColor {
 export interface Presets {
     colors: NamedColor[];
     templates: Template[];
+    broken?: boolean; // the file does not parse: never save over it
 }
 
 export const DEFAULT_COLORS: NamedColor[] = [{ name: "White", color: "#FFFFFFE6" }, { name: "Yellow", color: "#FFD21EE6" }];
 
 export const parsePresets = (json: string): Presets => {
+    if (!json) return { colors: DEFAULT_COLORS, templates: [] };
     try {
         const p = JSON.parse(json);
         // Files saved before colours had names hold bare "#RRGGBBAA" strings.
         const colors = Array.isArray(p.colors)
             ? p.colors.map((c: string | NamedColor, i: number) => typeof c === "string" ? { name: "Color " + (i + 1), color: c } : c)
+                .filter((c: NamedColor) => typeof c?.color === "string")
             : DEFAULT_COLORS;
-        return { colors, templates: Array.isArray(p.templates) ? p.templates : [] };
+        // A hand edit can leave null or Infinity (saved as null): drop what would crash the panel.
+        const templates = Array.isArray(p.templates)
+            ? p.templates.filter((t: Template) => typeof t?.color === "string" && Number.isInteger(t.style) && [t.width, t.dash, t.gap].every(Number.isFinite))
+            : [];
+        return { colors, templates };
     } catch {
-        return { colors: DEFAULT_COLORS, templates: [] };
+        return { colors: DEFAULT_COLORS, templates: [], broken: true };
     }
 };
 

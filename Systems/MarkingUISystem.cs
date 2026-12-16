@@ -274,7 +274,11 @@ namespace IMT.Systems
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(PresetsPath));
-                File.WriteAllText(PresetsPath, json);
+                // Through a temporary file: a crash mid-write must not leave a truncated presets.json.
+                string tmp = PresetsPath + ".tmp";
+                File.WriteAllText(tmp, json);
+                if (File.Exists(PresetsPath)) File.Replace(tmp, PresetsPath, null);
+                else File.Move(tmp, PresetsPath);
             }
             catch (Exception e)
             {

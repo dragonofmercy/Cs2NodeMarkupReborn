@@ -105,7 +105,7 @@ const NumberInput = ({ value, step, decimals, className, onChange }: { value: nu
             className={className}
             onCommit={(text) => {
                 const parsed = parseFloat(text.replace(",", "."));
-                if (!isNaN(parsed) && parsed.toFixed(decimals) !== shown) onChange(parsed);
+                if (Number.isFinite(parsed) && parsed.toFixed(decimals) !== shown) onChange(parsed);
             }}
             onWheel={(up) => onChange(Math.round((value + (up ? step : -step)) * 1000) / 1000)}
         />
@@ -218,7 +218,7 @@ const ColorRows = ({ color, onChange }: { color: string; onChange: (hex: string)
 };
 
 const Item = ({ selected, onSelect, children }: { selected: boolean; onSelect: () => void; children: React.ReactNode }) => DropdownItem
-    ? <DropdownItem theme={dropdownTheme} className={s.selectItem} value={children} selected={selected} closeOnSelect={true} onChange={onSelect}>{children}</DropdownItem>
+    ? <DropdownItem theme={dropdownTheme} className={s.selectItem} value={children} selected={selected} closeOnSelect={true} onChange={onSelect} onToggleSelected={onSelect}>{children}</DropdownItem>
     : <Button variant="flat" className={s.selectItem} selected={selected} onSelect={onSelect}>{children}</Button>;
 
 /** The styles of the same family as the current one: line, crosswalk or filler. */
@@ -516,7 +516,8 @@ export const MarkingPanel = () => {
     if (!active) return null;
 
     // Rounded: the look comes from C# floats, 0.35 arrives as 0.3499999940395355.
-    const save = (p: b.Presets) => b.savePresets(JSON.stringify(p, (_, v) => typeof v === "number" ? Math.round(v * 1000) / 1000 : v, 2));
+    // A presets.json that does not parse (hand edit) is left as is rather than replaced by the defaults.
+    const save = (p: b.Presets) => !presets.broken && b.savePresets(JSON.stringify(p, (_, v) => typeof v === "number" ? Math.round(v * 1000) / 1000 : v, 2));
     const hint = tab === "colors"
         ? "Quick colors of the Marking tab, shared by all your cities."
         : tab === "styles"
