@@ -112,6 +112,21 @@ namespace IMT.Markings
         /// A stop line starts at b: the end nearest to a side of the road (sideA, sideB: their distances to it), the left one when
         /// the line runs from side to side.
         /// </summary>
+        /// <summary>A line's offsets from its A/B ends to the panel's start/end: swapped when the start is B, then signed (start x, end y).</summary>
+        public static float4 ToEndView(float4 offsets, bool startIsB, float2 sign)
+        {
+            if (startIsB) offsets = offsets.yxwz;
+            offsets.xy *= sign;
+            return offsets;
+        }
+
+        /// <summary>The inverse of <see cref="ToEndView"/>: signed first, then swapped back.</summary>
+        public static float4 FromEndView(float4 view, bool startIsB, float2 sign)
+        {
+            view.xy *= sign;
+            return startIsB ? view.yxwz : view;
+        }
+
         public static bool StopLineStartsAtB(MarkingPoint a, MarkingPoint b, float sideA, float sideB)
         {
             return math.abs(sideA - sideB) > 0.1f ? sideB < sideA : IsLeftOf(b, a);

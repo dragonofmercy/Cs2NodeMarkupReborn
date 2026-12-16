@@ -329,6 +329,11 @@ internal static class Program
         Check(MarkingStrokes.IsLeftOf(a, aRight) && !MarkingStrokes.IsLeftOf(aRight, a) && MarkingStrokes.IsLeftOf(b, bRight) && !MarkingStrokes.IsLeftOf(bRight, b), "left of a road end, seen from the road");
 
         // A stop line starts at the end nearest to a side of the road, whichever was picked first; at the left one when it spans the road.
+        // Start/end view of the offsets: the ends of a stop line take opposite signs, and writing what was read changes nothing.
+        var abOffsets = new float4(0.1f, 0.2f, 1f, 2f);
+        float4 view = MarkingStrokes.ToEndView(abOffsets, true, new float2(-1f, 1f));
+        Check(Near(view.x, -0.2f) && Near(view.y, 0.1f) && Near(view.z, 2f) && Near(view.w, 1f), "offsets view: start is B, inward signs");
+        Check(math.all(MarkingStrokes.FromEndView(view, true, new float2(-1f, 1f)) == abOffsets), "offsets view: round trip");
         Check(MarkingStrokes.StopLineStartsAtB(a, aRight, 6f, 2f) && !MarkingStrokes.StopLineStartsAtB(aRight, a, 2f, 6f), "stop line starts on the sidewalk side");
         Check(!MarkingStrokes.StopLineStartsAtB(a, aRight, 2f, 2f) && MarkingStrokes.StopLineStartsAtB(aRight, a, 2f, 2f), "stop line across the whole road starts on the left");
 
