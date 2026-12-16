@@ -173,11 +173,11 @@ namespace IMT.Systems
         /// <summary>From A/B ends to the panel's start/end, and back: it is its own inverse.</summary>
         private float4 SwapView(float4 offsets)
         {
-            GetStart(out _, out bool startIsB, out float sign);
+            GetStart(out _, out bool startIsB, out float2 sign);
             return SwapView(offsets, startIsB, sign);
         }
 
-        private static float4 SwapView(float4 offsets, bool startIsB, float sign)
+        private static float4 SwapView(float4 offsets, bool startIsB, float2 sign)
         {
             if (startIsB) offsets = offsets.yxwz;
             offsets.xy *= sign;
@@ -186,7 +186,7 @@ namespace IMT.Systems
 
         /// <summary>The start of the selection and how its offsets are shown, see GetLineView.</summary>
         /// <param name="start">Index in Anchors (road points lead it) of the start of the line or of the selected segments, -1 when there is none.</param>
-        public void GetStart(out int start, out bool startIsB, out float sign)
+        public void GetStart(out int start, out bool startIsB, out float2 sign)
         {
             start = -1;
             startIsB = false;
@@ -205,16 +205,19 @@ namespace IMT.Systems
         }
 
         /// <summary>
-        /// A line starts at its A end, the first point picked, and its offsets go right. A stop line starts at its sidewalk end
-        /// whatever the order, and its offsets go towards that sidewalk: a template gives the same line on both sides of a road.
+        /// A line starts at its A end, the first point picked, and its offsets (sign: start x, end y) go right. A stop line or a
+        /// crosswalk starts at its sidewalk end whatever the order, and its offsets go inwards, so positive shortens it at both
+        /// ends: a template gives the same line on both sides of a road.
         /// </summary>
-        private static void GetLineView(NodePoint a, NodePoint b, out bool startIsB, out float sign)
+        private static void GetLineView(NodePoint a, NodePoint b, out bool startIsB, out float2 sign)
         {
             startIsB = false;
             sign = 1f;
             if (!a.SameEnd(b)) return;
             startIsB = MarkingStrokes.StopLineStartsAtB(a.Point, b.Point, a.SideDistance, b.SideDistance);
-            sign = MarkingStrokes.IsLeftOf(a.Point, b.Point) != startIsB ? -1f : 1f;
+            // Seen from the start, the end lies towards the sidewalk when the start is not left of it: inwards is the other way.
+            float towardsSidewalk = MarkingStrokes.IsLeftOf(a.Point, b.Point) != startIsB ? -1f : 1f;
+            sign = new float2(-towardsSidewalk, towardsSidewalk);
         }
 
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
@@ -875,7 +878,7 @@ namespace IMT.Systems
             line.SetLook(crosswalk ? NewCrosswalk : stopLine ? NewStopLook : NewLook);
             if (!crosswalk)
             {
-                GetLineView(a, b, out bool startIsB, out float sign);
+                GetLineView(a, b, out bool startIsB, out float2 sign);
                 line.Offsets = SwapView(stopLine ? NewStopOffsets : NewOffsets, startIsB, sign);
             }
             lines.Add(line);

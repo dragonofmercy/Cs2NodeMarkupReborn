@@ -281,7 +281,7 @@ const OffsetRows = ({ values, segment, crosswalk, onChange }: { values: Partial<
     };
     return (
         <>
-            {!segment && <Row label="Side offset" tooltip="Moves the start, then the end, to the right (towards the sidewalk for a stop line or a crosswalk). The start is the first point picked, or the sidewalk end of a stop line or a crosswalk: the orange marker on the road.">{stepper("startShift")}<div className={s.gap} />{stepper("endShift")}</Row>}
+            {!segment && <Row label="Side offset" tooltip="Moves the start, then the end, to the right. On a stop line or a crosswalk, positive shortens it and negative widens it. The start is the first point picked, or the sidewalk end of a stop line or a crosswalk: the orange marker on the road.">{stepper("startShift")}<div className={s.gap} />{stepper("endShift")}</Row>}
             {!crosswalk && <Row label="End trim" tooltip="Draws the line shorter at its start, then at its end.">{stepper("startCut")}<div className={s.gap} />{stepper("endCut")}</Row>}
         </>
     );
