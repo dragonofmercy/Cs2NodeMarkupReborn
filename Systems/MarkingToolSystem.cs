@@ -179,9 +179,9 @@ namespace IMT.Systems
 
         private static float4 SwapView(float4 offsets, bool startIsB, float2 sign)
         {
-            if (startIsB) offsets = offsets.yxwz;
+            // Sign first, per A/B end, then the swap: the two then undo each other even when the ends take opposite signs.
             offsets.xy *= sign;
-            return offsets;
+            return startIsB ? offsets.yxwz : offsets;
         }
 
         /// <summary>The start of the selection and how its offsets are shown, see GetLineView.</summary>
@@ -205,7 +205,7 @@ namespace IMT.Systems
         }
 
         /// <summary>
-        /// A line starts at its A end, the first point picked, and its offsets (sign: start x, end y) go right. A stop line or a
+        /// A line starts at its A end, the first point picked, and its offsets (sign: A end x, B end y) go right. A stop line or a
         /// crosswalk starts at its sidewalk end whatever the order, and its offsets go inwards, so positive shortens it at both
         /// ends: a template gives the same line on both sides of a road.
         /// </summary>
@@ -217,7 +217,7 @@ namespace IMT.Systems
             startIsB = MarkingStrokes.StopLineStartsAtB(a.Point, b.Point, a.SideDistance, b.SideDistance);
             // Seen from the start, the end lies towards the sidewalk when the start is not left of it: inwards is the other way.
             float towardsSidewalk = MarkingStrokes.IsLeftOf(a.Point, b.Point) != startIsB ? -1f : 1f;
-            sign = new float2(-towardsSidewalk, towardsSidewalk);
+            sign = startIsB ? new float2(towardsSidewalk, -towardsSidewalk) : new float2(-towardsSidewalk, towardsSidewalk);
         }
 
         public bool SelectionHasHidden => SelectedParts.Exists(index => Parts[index].Look.Hidden);
