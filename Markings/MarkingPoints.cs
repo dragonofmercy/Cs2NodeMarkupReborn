@@ -157,8 +157,9 @@ namespace IMT.Markings
                     for (int k = 0; hasOffsets && k < offsets.Length; k++)
                     {
                         if (offsets[k].m_Edge != edge || offsets[k].m_Index != j) continue;
-                        offset = math.clamp(offsets[k].m_Offset, limits.x, limits.y);
                         back = math.clamp(offsets[k].m_Back, 0f, kMaxBack);
+                        // A point pulled back stays on its own lane border: no sideways offset then.
+                        offset = back > 0f ? 0f : math.clamp(offsets[k].m_Offset, limits.x, limits.y);
                     }
                     point.Position += across * offset;
                     if (back > 0f) point.Position = FollowBack(em, node, edge, point.Position, left, length, across, back, ref point.Direction);
