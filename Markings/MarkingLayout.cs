@@ -33,6 +33,8 @@ namespace IMT.Markings
         public readonly List<float2> Polygon = new List<float2>();
         /// <summary>The curve the pattern is measured from.</summary>
         public int BaseSide;
+        /// <summary>The selection border around it, laid on the road: built by the renderer the first time it is drawn.</summary>
+        public List<OutlinePiece> Outline;
     }
 
     /// <summary>Lays the lines of a node out in parts (spans between crossings) with their saved looks.</summary>

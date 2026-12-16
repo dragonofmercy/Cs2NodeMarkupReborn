@@ -92,12 +92,6 @@ namespace IMT.Systems
         private readonly List<Anchor> m_Anchors = new List<Anchor>();
         private readonly List<FillerShape> m_Shapes = new List<FillerShape>();
         private readonly List<Bezier4x3> m_Sides = new List<Bezier4x3>();
-        /// <summary>Outlines of the selected and hovered fillers, by their lifted sides: GetOutline is quadratic in the length of the area, too slow for every frame.</summary>
-        private readonly (List<Bezier4x3> Sides, List<OutlinePiece> Pieces)[] m_Outlines =
-        {
-            (new List<Bezier4x3>(), new List<OutlinePiece>()), (new List<Bezier4x3>(), new List<OutlinePiece>()),
-        };
-        private int m_NextOutline;
         private readonly List<Quad> m_Holes = new List<Quad>();
         private readonly byte[] m_Alpha = new byte[kTilePixels * kTilePixels];
         private readonly Color32[] m_Pixels = new Color32[kTilePixels * kTilePixels];
@@ -320,7 +314,8 @@ namespace IMT.Systems
                 // Asked to draw under the lines (0), the newest on top as it is the one picked first.
                 int order = i - m_Shapes.Count;
                 uint key = GetKey(m_Shapes[i], order);
-                int same = decals.Fillers.FindIndex(tiles => tiles.Key == key);
+                int same = decals.Fillers.Count - 1;
+                while (same >= 0 && decals.Fillers[same].Key != key) same--;
                 if (same >= 0)
                 {
                     m_KeptFillers.Add(decals.Fillers[same]);
@@ -593,9 +588,7 @@ namespace IMT.Systems
                 // A selected one keeps its colours under the pointer: the yellow would hide which sides are orange.
                 bool selected = shape.Index == m_Tool.SelectedFiller;
                 // Around the area, as the border of a selected line, at the height of the road.
-                m_Sides.Clear();
-                foreach (Bezier4x3 side in shape.Curves) m_Sides.Add(surface.Lift(side));
-                foreach (OutlinePiece piece in GetOutline(surface))
+                foreach (OutlinePiece piece in shape.Outline ??= GetOutline(shape, surface))
                 {
                     Color drawn = !selected ? s_PointHover : IsPatternSide(shape, piece.Side) ? s_PointStart : s_SelectionBorder;
                     buffer.DrawLine(drawn, drawn, 0f, kAbsolute, piece.Line, kOutlineWidth, new float2(1f, 1f));
@@ -657,36 +650,23 @@ namespace IMT.Systems
             }
         }
 
-        /// <summary>The outline of m_Sides, snapped onto the surface: from the cache while the sides stay the same.</summary>
-        private List<OutlinePiece> GetOutline(MarkingSurface surface)
+        /// <summary>
+        /// The border of a filler, at the height of the road. GetOutline is quadratic in the length of the area: the tool keeps its
+        /// shapes until the node changes, so this runs once per shape.
+        /// </summary>
+        private List<OutlinePiece> GetOutline(FillerShape shape, MarkingSurface surface)
         {
-            foreach ((List<Bezier4x3> sides, List<OutlinePiece> cached) in m_Outlines)
+            m_Sides.Clear();
+            foreach (Bezier4x3 side in shape.Curves) m_Sides.Add(surface.Lift(side));
+            var pieces = new List<OutlinePiece>();
+            MarkingContour.GetOutline(m_Sides, kOutlineDistance, pieces);
+            for (int i = 0; i < pieces.Count; i++)
             {
-                if (SameCurves(sides, m_Sides)) return cached;
-            }
-            (List<Bezier4x3> Sides, List<OutlinePiece> Pieces) entry = m_Outlines[m_NextOutline];
-            m_NextOutline = 1 - m_NextOutline;
-            entry.Sides.Clear();
-            entry.Sides.AddRange(m_Sides);
-            MarkingContour.GetOutline(m_Sides, kOutlineDistance, entry.Pieces);
-            for (int i = 0; i < entry.Pieces.Count; i++)
-            {
-                OutlinePiece piece = entry.Pieces[i];
+                OutlinePiece piece = pieces[i];
                 piece.Line = new Line3.Segment(surface.Snap(piece.Line.a), surface.Snap(piece.Line.b));
-                entry.Pieces[i] = piece;
+                pieces[i] = piece;
             }
-            return entry.Pieces;
-        }
-
-        private static bool SameCurves(List<Bezier4x3> a, List<Bezier4x3> b)
-        {
-            if (a.Count != b.Count) return false;
-            for (int i = 0; i < a.Count; i++)
-            {
-                Bezier4x3 x = a[i], y = b[i];
-                if (!math.all(x.a == y.a & x.b == y.b & x.c == y.c & x.d == y.d)) return false;
-            }
-            return true;
+            return pieces;
         }
 
         /// <summary>A stop line of the selected node runs over the road end between these two neighbouring points: the rail would cover its paint.</summary>
