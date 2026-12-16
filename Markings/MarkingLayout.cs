@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Colossal.Mathematics;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -195,6 +196,65 @@ namespace IMT.Markings
                 if (part.Range.y == 1f) MarkingAnchors.AddHit(anchors[MarkingPoints.IndexOf(points, line.m_EdgeB, line.m_IndexB)], part.Line, 1f);
                 else MarkingAnchors.Add(anchors, MathUtils.Position(part.Axis, part.Range.y), part.Line, part.Range.y);
             }
+        }
+
+        /// <summary>Changes whenever a line, a filler or a point of the intersection changes.</summary>
+        public static int GetHash(EntityManager em, Entity node, List<NodePoint> points)
+        {
+            unchecked
+            {
+                NativeArray<MarkingLine> lines = Read<MarkingLine>(em, node);
+                uint hash = (uint)lines.Length;
+                foreach (MarkingLine line in lines)
+                {
+                    hash = hash * 31 + (uint)line.m_EdgeA.Index;
+                    hash = hash * 31 + (uint)line.m_EdgeB.Index;
+                    hash = hash * 31 + (uint)(line.m_IndexA | (line.m_IndexB << 8));
+                    hash = hash * 31 + GetHash(line.Look);
+                    hash = hash * 31 + math.hash(line.Offsets);
+                }
+                foreach (MarkingSegment segment in Read<MarkingSegment>(em, node))
+                {
+                    hash = hash * 31 + (uint)segment.m_EdgeA.Index;
+                    hash = hash * 31 + (uint)segment.m_EdgeB.Index;
+                    hash = hash * 31 + (uint)(segment.m_IndexA | (segment.m_IndexB << 8));
+                    hash = hash * 31 + GetHash(segment.Range.Look);
+                    hash = hash * 31 + math.hash(new float2(segment.m_From, segment.m_To));
+                }
+                foreach (MarkingFiller filler in Read<MarkingFiller>(em, node))
+                {
+                    hash = hash * 31 + GetHash(filler.Look);
+                    hash = hash * 31 + (uint)filler.m_VertexCount;
+                    hash = hash * 31 + (uint)filler.m_BaseSide;
+                }
+                foreach (MarkingFillerVertex v in Read<MarkingFillerVertex>(em, node))
+                {
+                    hash = hash * 31 + math.hash(new int4(v.m_EdgeA.Index, v.m_EdgeB.Index, v.m_EdgeC.Index, v.m_EdgeD.Index));
+                    hash = hash * 31 + (uint)(v.m_IndexA | (v.m_IndexB << 8) | (v.m_IndexC << 16) | (v.m_IndexD << 24));
+                    hash = hash * 31 + math.asuint(v.m_T);
+                }
+                foreach (NodePoint point in points) hash = hash * 31 + math.hash(point.Point.Position);
+                return (int)hash;
+            }
+        }
+
+        /// <summary>Every field of a look.</summary>
+        public static uint GetHash(LineLook look)
+        {
+            unchecked
+            {
+                uint hash = (uint)((int)look.Style | (look.Hidden ? 1 << 8 : 0) | (look.Invert ? 1 << 9 : 0));
+                hash = hash * 31 + (uint)(look.Color.r | (look.Color.g << 8) | (look.Color.b << 16) | (look.Color.a << 24));
+                hash = hash * 31 + math.hash(new float4(look.Width, look.Dash, look.Gap, look.Angle));
+                hash = hash * 31 + math.hash(new float3(look.Offset, look.LineWidth, look.OffsetAfter));
+                return hash * 31 + math.hash(new float2(look.CutA, look.CutB));
+            }
+        }
+
+        /// <summary>A buffer of the node, empty when it has none.</summary>
+        private static NativeArray<T> Read<T>(EntityManager em, Entity node) where T : unmanaged, IBufferElementData
+        {
+            return em.HasBuffer<T>(node) ? em.GetBuffer<T>(node, true).AsNativeArray() : default;
         }
 
         /// <summary>The whole curve of each line, by its index.</summary>

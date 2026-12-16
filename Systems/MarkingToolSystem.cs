@@ -245,6 +245,9 @@ namespace IMT.Systems
         public int LineCount => SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode) ? EntityManager.GetBuffer<MarkingLine>(SelectedNode, true).Length : 0;
 
         private int m_ErrorCount;
+        /// <summary>The node Parts, Anchors and FillerShapes were built for, and its hash then.</summary>
+        private Entity m_LayoutNode;
+        private int m_LayoutHash;
 
         public void Toggle()
         {
@@ -356,6 +359,7 @@ namespace IMT.Systems
             FillerShapes.Clear();
             Candidates.Clear();
             ContourCurves.Clear();
+            m_LayoutNode = Entity.Null;
             base.OnStopRunning();
         }
 
@@ -387,11 +391,8 @@ namespace IMT.Systems
             if (SelectedNode != Entity.Null && (!EntityManager.Exists(SelectedNode) || EntityManager.HasComponent<Deleted>(SelectedNode))) SelectNode(Entity.Null);
 
             Points.Clear();
-            Parts.Clear();
             SelectedParts.Clear(); // indices into Parts: never left stale if this update throws
             int anchorCount = Anchors.Count;
-            Anchors.Clear();
-            FillerShapes.Clear();
             Candidates.Clear();
             ContourCurves.Clear();
             HoveredFiller = -1;
@@ -399,7 +400,17 @@ namespace IMT.Systems
             Surface.Clear();
             if (SelectedNode != Entity.Null) MarkingPoints.GetNodePoints(EntityManager, SelectedNode, Points, Surface);
             if (FirstPoint >= Points.Count) FirstPoint = -1;
-            if (SelectedNode != Entity.Null) MarkingLayout.Build(EntityManager, SelectedNode, Points, Parts, Anchors, FillerShapes);
+            // The layout finds every crossing of every pair of lines: too slow for every frame, it is built again only when the node changes.
+            int hash = SelectedNode != Entity.Null ? MarkingLayout.GetHash(EntityManager, SelectedNode, Points) : 0;
+            if (SelectedNode != m_LayoutNode || hash != m_LayoutHash)
+            {
+                m_LayoutNode = SelectedNode;
+                m_LayoutHash = hash;
+                Parts.Clear();
+                Anchors.Clear();
+                FillerShapes.Clear();
+                if (SelectedNode != Entity.Null) MarkingLayout.Build(EntityManager, SelectedNode, Points, Parts, Anchors, FillerShapes);
+            }
             if (Anchors.Count != anchorCount) Contour.Clear();
             Keyboard keyboard = Keyboard.current;
             // Not while typing in a panel field: Shift there is for capitals.
