@@ -625,6 +625,41 @@ internal static class Program
             float back = chevronLook.Invert ? 1f : -1f;
             Check(Near(chevron.Distance(new float2(5f, 5f)), chevron.Distance(new float2(6f, 5f + back))) && Near(chevron.Distance(new float2(5f, 5f)), chevron.Distance(new float2(4f, 5f + back))), "chevron arms at 45 degrees from the axis, invert " + chevronLook.Invert);
         }
+        // Chevrons follow curved rails: a quarter ring from radius 10 to 20, base side on z 0, its points on the circle of radius 15.
+        const float kappa = 0.5523f;
+        var ring = new List<Colossal.Mathematics.Bezier4x3>
+        {
+            MarkingStrokes.Straight(new float3(10f, 0f, 0f), new float3(20f, 0f, 0f)),
+            new Colossal.Mathematics.Bezier4x3(new float3(20f, 0f, 0f), new float3(20f, 0f, 20f * kappa), new float3(20f * kappa, 0f, 20f), new float3(0f, 0f, 20f)),
+            MarkingStrokes.Straight(new float3(0f, 0f, 20f), new float3(0f, 0f, 10f)),
+            new Colossal.Mathematics.Bezier4x3(new float3(0f, 0f, 10f), new float3(10f * kappa, 0f, 10f), new float3(10f, 0f, 10f * kappa), new float3(10f, 0f, 0f)),
+        };
+        var ringPolygon = new List<float2>();
+        MarkingContour.GetPolygon(ring, ringPolygon);
+        var curved = new FillerMask(chevronLook, ringPolygon, ring[0], noHoles, ring[3], ring[1]);
+        bool symmetric = true, curvedSmooth = true;
+        for (int i = 0; i < 9; i++)
+        {
+            math.sincos(math.radians(10f + i * 8.75f), out float sin, out float cos);
+            var dir = new float2(cos, sin);
+            symmetric &= math.abs(curved.Distance(dir * 13f) - curved.Distance(dir * 17f)) < 0.05f;
+            for (int j = 0; j < 40; j++)
+            {
+                var p = dir * (10.2f + j * 0.24f);
+                curvedSmooth &= math.abs(curved.Distance(p) - curved.Distance(p + new float2(0.07f, 0.04f))) <= 0.081f;
+            }
+        }
+        Check(symmetric, "chevrons on curved rails are symmetric about the middle arc");
+        Check(curvedSmooth, "curved chevrons: a distance never changes faster than the position");
+        curved.Rasterize(new float2(8f, 8f), 4f, 32, tile);
+        bool curvedExact = true;
+        for (int i = 0; i < tile.Length; i++)
+        {
+            float at = curved.Distance(new float2(8f + ((i % 32) + 0.5f) * 0.125f, 8f + ((i / 32) + 0.5f) * 0.125f));
+            curvedExact &= math.abs(tile[i] / 255f - math.saturate(at / 0.125f + 0.5f)) < 0.01f;
+        }
+        Check(curvedExact, "curved chevrons: raster matches the distance");
+
         LineLook across = MarkingStrokes.DefaultFiller(LineStyle.FillerStripe);
         across.Angle = 0f;
         var stripes = new FillerMask(across, plain, baseCurve, noHoles);

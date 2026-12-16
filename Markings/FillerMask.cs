@@ -32,8 +32,12 @@ namespace IMT.Markings
         private readonly float2 m_First, m_Second;
         private readonly Edge[] m_Edges;
         private readonly Side[] m_HoleSides; // four per crosswalk
+        // Chevrons along curved rails: the arc between them, around m_Centre, starting at angle m_Start from m_Middle (0 when straight).
+        private readonly float2 m_Centre, m_Middle;
+        private readonly float m_Radius, m_Start, m_Along, m_Across, m_Lipschitz;
 
-        public FillerMask(LineLook look, List<float2> polygon, Bezier4x3 baseSide, List<Quad> holes)
+        /// <summary>railBefore ends where the base side starts and railAfter starts where it ends: the sides chevrons run between.</summary>
+        public FillerMask(LineLook look, List<float2> polygon, Bezier4x3 baseSide, List<Quad> holes, Bezier4x3? railBefore = null, Bezier4x3? railAfter = null)
         {
             m_Style = look.Style;
             m_Inset = look.Offset;
@@ -66,6 +70,29 @@ namespace IMT.Markings
                 math.sincos(math.radians(math.clamp(look.Angle, 30f, 150f) * 0.5f), out float sin, out float cos);
                 m_First = axis * (look.Invert ? -sin : sin);
                 m_Second = MathUtils.Left(axis) * cos;
+                if (railBefore is Bezier4x3 before && railAfter is Bezier4x3 after)
+                {
+                    // shortcut: one circle through the middles of the base, of the rails and of their far ends; S-shaped rails get a straight or single arc.
+                    float2 middle = (MathUtils.Position(before, 0.5f).xz + MathUtils.Position(after, 0.5f).xz) * 0.5f - m_Origin;
+                    float2 end = (before.a.xz + after.d.xz) * 0.5f - m_Origin;
+                    float twice = 2f * (middle.x * end.y - middle.y * end.x);
+                    float2 centre = new float2(end.y * math.lengthsq(middle) - middle.y * math.lengthsq(end), middle.x * math.lengthsq(end) - end.x * math.lengthsq(middle)) / twice;
+                    float radius = math.length(centre), nearest = float.MaxValue;
+                    foreach (Edge edge in m_Edges) nearest = math.min(nearest, math.distance(edge.Start, centre));
+                    // Nearly straight rails keep the straight axis; so does an area reaching close to the centre, where the angle turns too fast.
+                    if (math.abs(twice) > 1e-4f && radius < 10f * math.length(end) && nearest > 0.25f * radius)
+                    {
+                        m_Centre = centre;
+                        m_Radius = radius;
+                        m_Middle = math.normalize(middle - centre);
+                        m_Start = Angle(-centre);
+                        float turn = Angle(end - centre) > m_Start ? radius : -radius;
+                        m_Along = (look.Invert ? -sin : sin) * turn;
+                        m_Across = cos;
+                        // The angle changes radius / distance times as fast as the position on the arc; polygon sides cut a little inside it.
+                        m_Lipschitz = radius / (0.95f * nearest);
+                    }
+                }
             }
             else
             {
@@ -132,10 +159,19 @@ namespace IMT.Markings
             {
                 case LineStyle.FillerStripe: return Band(math.dot(p, m_First));
                 case LineStyle.FillerGrid: return math.max(Band(math.dot(p, m_First)), Band(math.dot(p, m_Second)));
-                case LineStyle.FillerChevron: return Band(math.dot(p, m_First) + math.abs(math.dot(p, m_Second)));
+                case LineStyle.FillerChevron:
+                    if (m_Radius > 0f)
+                    {
+                        float2 v = p - m_Centre;
+                        return Band((Angle(v) - m_Start) * m_Along + math.abs(math.length(v) - m_Radius) * m_Across) / math.max(m_Lipschitz, 1f);
+                    }
+                    return Band(math.dot(p, m_First) + math.abs(math.dot(p, m_Second)));
                 default: return float.PositiveInfinity;
             }
         }
+
+        /// <summary>The angle of v from the middle of the arc: it jumps only on the far side of the centre, away from the area.</summary>
+        private float Angle(float2 v) => math.atan2(m_Middle.x * v.y - m_Middle.y * v.x, math.dot(m_Middle, v));
 
         private float Band(float at) => m_HalfWidth - math.abs(at - m_Period * math.round(at / m_Period));
 
