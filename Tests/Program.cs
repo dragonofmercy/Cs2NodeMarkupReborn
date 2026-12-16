@@ -56,6 +56,40 @@ internal static class Program
         return area;
     }
 
+    /// <summary>MarkingParts.AddCrossings before its culling: every piece of one curve against every piece of the other.</summary>
+    private static void BruteCrossings(Colossal.Mathematics.Bezier4x3 axis, Colossal.Mathematics.Bezier4x3 other, List<float> crossings)
+    {
+        const int segments = 32;
+        var found = new List<float>();
+        for (int i = 0; i < segments; i++)
+        {
+            float2 p = Colossal.Mathematics.MathUtils.Position(axis, i / (float)segments).xz, r = Colossal.Mathematics.MathUtils.Position(axis, (i + 1) / (float)segments).xz - p;
+            for (int j = 0; j < segments; j++)
+            {
+                float2 q = Colossal.Mathematics.MathUtils.Position(other, j / (float)segments).xz, s = Colossal.Mathematics.MathUtils.Position(other, (j + 1) / (float)segments).xz - q;
+                float denominator = r.x * s.y - r.y * s.x;
+                if (denominator == 0f) continue;
+                float2 d = q - p;
+                float t = (d.x * s.y - d.y * s.x) / denominator, u = (d.x * r.y - d.y * r.x) / denominator;
+                if (t < -1e-4f || t > 1f + 1e-4f || u < -1e-4f || u > 1f + 1e-4f) continue;
+                t = math.clamp(t, 0f, 1f);
+                float2 hit = p + r * t;
+                bool nearAxisEnd = math.distance(hit, axis.a.xz) < MarkingParts.kEndDistance || math.distance(hit, axis.d.xz) < MarkingParts.kEndDistance;
+                bool nearOtherEnd = math.distance(hit, other.a.xz) < MarkingParts.kEndDistance || math.distance(hit, other.d.xz) < MarkingParts.kEndDistance;
+                if (!(nearAxisEnd && nearOtherEnd)) found.Add((i + t) / segments);
+            }
+        }
+        found.Sort();
+        crossings.Clear();
+        float last = float.NegativeInfinity;
+        foreach (float t in found)
+        {
+            if (t - last < 1e-3f) continue;
+            crossings.Add(t);
+            last = t;
+        }
+    }
+
     private static int Main()
     {
         // Two 3 m lanes share their middle border: 4 raw borders become 3 points.
@@ -197,6 +231,23 @@ internal static class Program
         var diagonal = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(8f, 0f, 8f));
         MarkingParts.AddCrossings(diagonal, MarkingStrokes.Straight(new float3(1f, 0f, 7f), new float3(7f, 0f, 1f)), hits);
         Check(hits.Count == 1 && Near(hits[0], 0.5f), "angled crossing on a polyline vertex");
+
+        // The culled search finds what testing every piece against every piece finds.
+        var random = new Unity.Mathematics.Random(7);
+        int mismatches = 0;
+        var reference = new List<float>();
+        for (int n = 0; n < 2000; n++)
+        {
+            float3 P() => new float3(random.NextFloat(-15f, 15f), 0f, random.NextFloat(-15f, 15f));
+            var first = new Colossal.Mathematics.Bezier4x3(P(), P(), P(), P());
+            var second = n % 2 == 0 ? new Colossal.Mathematics.Bezier4x3(P(), P(), P(), P()) : MarkingStrokes.Straight(P(), P());
+            hits.Clear();
+            MarkingParts.AddCrossings(first, second, hits);
+            BruteCrossings(first, second, reference);
+            if (hits.Count != reference.Count) mismatches++;
+            else for (int k = 0; k < hits.Count; k++) if (math.abs(hits[k] - reference[k]) > 1e-5f) { mismatches++; break; }
+        }
+        Check(mismatches == 0, $"culled crossings match the brute force ({mismatches} of 2000 differ)");
 
         var parts = new List<float2>();
         MarkingParts.GetParts(new List<float> { 0.7f, 0.3f, 0.3001f }, parts);

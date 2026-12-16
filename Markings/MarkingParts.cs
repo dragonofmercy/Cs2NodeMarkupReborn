@@ -108,45 +108,56 @@ namespace IMT.Markings
         private const int kSegments = 32;
         private const float kTolerance = 1e-4f; // a contact exactly on an end or vertex may land a hair outside [0,1]
 
+        /// <summary>Segments are tested by runs of this many: a run whose bounds miss the other's is skipped whole.</summary>
+        private const int kRun = 8;
+        /// <summary>Bounds are grown by this much: a crossing exactly on a segment end must not be culled.</summary>
+        private const float kBoundsMargin = 0.01f;
+
         // Reused scratch buffers; main thread only.
         private static readonly List<float> s_Found = new List<float>();
-        private static readonly float2[] s_Polyline = new float2[kSegments + 1];
+        private static readonly float2[] s_PolyA = new float2[kSegments + 1];
+        private static readonly float2[] s_PolyB = new float2[kSegments + 1];
+        private static readonly float4[] s_RunsA = new float4[kSegments / kRun];
+        private static readonly float4[] s_RunsB = new float4[kSegments / kRun];
 
+        /// <summary>
+        /// Where axis crosses other, as t along axis. Both are cut in kSegments straight pieces; the curves are first checked by the
+        /// hull of their control points, then the pieces by runs, so that lines far apart cost almost nothing (as in NodeMarkup).
+        /// </summary>
         public static void AddCrossings(Bezier4x3 axis, Bezier4x3 other, List<float> crossings)
         {
+            // A Bezier curve stays inside the hull of its control points.
+            if (!Overlap(Hull(axis), Hull(other))) return;
             List<float> found = s_Found;
             found.Clear();
-            float2[] poly = s_Polyline;
-            poly[0] = other.a.xz;
-            for (int j = 1; j <= kSegments; j++) poly[j] = MathUtils.Position(other, j / (float)kSegments).xz;
-            float3 axisStart = axis.a, axisEnd = axis.d, otherStart = other.a, otherEnd = other.d;
-            float2 p = axis.a.xz;
-            for (int i = 0; i < kSegments; i++)
+            Sample(axis, s_PolyA, s_RunsA);
+            Sample(other, s_PolyB, s_RunsB);
+            float2 axisStart = axis.a.xz, axisEnd = axis.d.xz, otherStart = other.a.xz, otherEnd = other.d.xz;
+            for (int runA = 0; runA < s_RunsA.Length; runA++)
             {
-                float2 p1 = MathUtils.Position(axis, (i + 1) / (float)kSegments).xz;
-                float2 q = poly[0];
-                for (int j = 0; j < kSegments; j++)
+                for (int runB = 0; runB < s_RunsB.Length; runB++)
                 {
-                    float2 q1 = poly[j + 1];
-                    float2 r = p1 - p, s = q1 - q;
-                    float denominator = r.x * s.y - r.y * s.x;
-                    if (denominator != 0f)
+                    if (!Overlap(s_RunsA[runA], s_RunsB[runB])) continue;
+                    for (int i = runA * kRun; i < (runA + 1) * kRun; i++)
                     {
-                        float2 d = q - p;
-                        float t = (d.x * s.y - d.y * s.x) / denominator;
-                        float u = (d.x * r.y - d.y * r.x) / denominator;
-                        if (t >= -kTolerance && t <= 1f + kTolerance && u >= -kTolerance && u <= 1f + kTolerance)
+                        float2 p = s_PolyA[i], r = s_PolyA[i + 1] - p;
+                        for (int j = runB * kRun; j < (runB + 1) * kRun; j++)
                         {
+                            float2 q = s_PolyB[j], s = s_PolyB[j + 1] - q;
+                            float denominator = r.x * s.y - r.y * s.x;
+                            if (denominator == 0f) continue;
+                            float2 d = q - p;
+                            float t = (d.x * s.y - d.y * s.x) / denominator;
+                            float u = (d.x * r.y - d.y * r.x) / denominator;
+                            if (t < -kTolerance || t > 1f + kTolerance || u < -kTolerance || u > 1f + kTolerance) continue;
                             t = math.clamp(t, 0f, 1f);
                             float2 hit = p + r * t;
-                            bool nearAxisEnd = math.distance(hit, axisStart.xz) < kEndDistance || math.distance(hit, axisEnd.xz) < kEndDistance;
-                            bool nearOtherEnd = math.distance(hit, otherStart.xz) < kEndDistance || math.distance(hit, otherEnd.xz) < kEndDistance;
+                            bool nearAxisEnd = math.distance(hit, axisStart) < kEndDistance || math.distance(hit, axisEnd) < kEndDistance;
+                            bool nearOtherEnd = math.distance(hit, otherStart) < kEndDistance || math.distance(hit, otherEnd) < kEndDistance;
                             if (!(nearAxisEnd && nearOtherEnd)) found.Add((i + t) / kSegments);
                         }
                     }
-                    q = q1;
                 }
-                p = p1;
             }
 
             found.Sort();
@@ -158,6 +169,32 @@ namespace IMT.Markings
                 last = t;
             }
         }
+
+        /// <summary>The curve as kSegments + 1 points, and the bounds (min xy, max zw) of each run of kRun pieces.</summary>
+        private static void Sample(Bezier4x3 curve, float2[] poly, float4[] runs)
+        {
+            poly[0] = curve.a.xz;
+            for (int i = 1; i <= kSegments; i++) poly[i] = MathUtils.Position(curve, i / (float)kSegments).xz;
+            for (int run = 0; run < runs.Length; run++)
+            {
+                float2 min = poly[run * kRun], max = min;
+                for (int i = run * kRun + 1; i <= (run + 1) * kRun; i++)
+                {
+                    min = math.min(min, poly[i]);
+                    max = math.max(max, poly[i]);
+                }
+                runs[run] = new float4(min - kBoundsMargin, max + kBoundsMargin);
+            }
+        }
+
+        private static float4 Hull(Bezier4x3 curve)
+        {
+            float2 min = math.min(math.min(curve.a.xz, curve.b.xz), math.min(curve.c.xz, curve.d.xz));
+            float2 max = math.max(math.max(curve.a.xz, curve.b.xz), math.max(curve.c.xz, curve.d.xz));
+            return new float4(min - kBoundsMargin, max + kBoundsMargin);
+        }
+
+        private static bool Overlap(float4 a, float4 b) => math.all(a.xy <= b.zw & b.xy <= a.zw);
 
         public static void GetParts(List<float> crossings, List<float2> parts)
         {
