@@ -16,7 +16,7 @@ namespace IMT.Markings
         public float3 Across;
         /// <summary>Saved drag offset along Across, already applied to Point.Position.</summary>
         public float Offset;
-        /// <summary>Saved drag distance back into the road, against Direction, already applied to Point.Position.</summary>
+        /// <summary>Saved drag distance back into the road (negative: out into the intersection), already applied to Point.Position.</summary>
         public float Back;
         /// <summary>Offsets that keep the point between the road end's sides.</summary>
         public float2 Limits;
@@ -158,7 +158,7 @@ namespace IMT.Markings
                     {
                         if (offsets[k].m_Edge != edge || offsets[k].m_Index != j) continue;
                         offset = math.clamp(offsets[k].m_Offset, limits.x, limits.y);
-                        back = math.clamp(offsets[k].m_Back, 0f, kMaxBack);
+                        back = math.clamp(offsets[k].m_Back, -kMaxBack, kMaxBack);
                     }
                     point.Position += across * offset - Flat(point.Direction) * back;
                     if (lift != null) point.Position = lift.Snap(point.Position);
@@ -170,7 +170,7 @@ namespace IMT.Markings
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
 
-        /// <summary>How far a point can be dragged back into its road.</summary>
+        /// <summary>How far a point can be dragged back into its road, or out of it into the intersection.</summary>
         public const float kMaxBack = 10f;
 
         /// <summary>A direction made horizontal and unit.</summary>
