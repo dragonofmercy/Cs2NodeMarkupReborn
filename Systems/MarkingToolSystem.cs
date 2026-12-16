@@ -628,8 +628,9 @@ namespace IMT.Systems
             // The road end can be skewed: split the move between its two axes, along the road end and back into the road.
             float2 side = p.Across.xz, back = -MarkingPoints.Flat(p.Point.Direction).xz;
             float det = side.x * back.y - side.y * back.x;
-            float moved = math.abs(det) > 0.01f ? (delta.x * back.y - delta.y * back.x) / det : math.dot(delta, side);
-            float pulled = math.abs(det) > 0.01f ? (side.x * delta.y - side.y * delta.x) / det : 0f;
+            bool solvable = math.abs(det) > 0.01f;
+            float moved = solvable ? (delta.x * back.y - delta.y * back.x) / det : math.dot(delta, side);
+            float pulled = solvable ? (side.x * delta.y - side.y * delta.x) / det : 0f;
             // Either on the road end, sliding along it, or back on its own lane border, sliding along that line only: never both.
             float backBy = math.clamp(m_PressBack + pulled, -MarkingPoints.kMaxBack, MarkingPoints.kMaxBack);
             if (math.abs(backBy) < kDragSnap || (m_PressBack == 0f && math.abs(pulled) <= math.abs(moved))) backBy = 0f;

@@ -39,10 +39,12 @@ namespace IMT.Markings
         /// Appends the points where <paramref name="edge"/> meets <paramref name="node"/>: one per border of a driving or parking lane,
         /// ordered from the edge's left side to its right side, so the kerb has a point past a parking lane. The appended points from
         /// <paramref name="driving"/>.x to .y border driving lanes. Appends nothing when the edge does not end at the node.
+        /// <paramref name="endHalf"/> is the road's end half, its sides running from the node into the road.
         /// </summary>
-        public static void GetPoints(EntityManager em, Entity node, Entity edge, List<MarkingPoint> points, out float3 left, out float3 right, out int2 driving)
+        public static void GetPoints(EntityManager em, Entity node, Entity edge, List<MarkingPoint> points, out float3 left, out float3 right, out int2 driving, out Segment endHalf)
         {
             left = right = default;
+            endHalf = default;
             driving = new int2(0, -1);
             if (!em.HasComponent<Edge>(edge) || !em.HasComponent<EdgeGeometry>(edge) || !em.HasComponent<Composition>(edge)) return;
             Edge ends = em.GetComponentData<Edge>(edge);
@@ -80,15 +82,18 @@ namespace IMT.Markings
             {
                 left = geometry.m_Start.m_Left.a;
                 right = geometry.m_Start.m_Right.a;
+                endHalf = geometry.m_Start;
                 direction = -math.normalizesafe(MathUtils.StartTangent(geometry.m_Start.m_Left) + MathUtils.StartTangent(geometry.m_Start.m_Right));
             }
             else
             {
                 left = geometry.m_End.m_Left.d;
                 right = geometry.m_End.m_Right.d;
+                endHalf.m_Left = MathUtils.Invert(geometry.m_End.m_Left);
+                endHalf.m_Right = MathUtils.Invert(geometry.m_End.m_Right);
                 direction = math.normalizesafe(MathUtils.EndTangent(geometry.m_End.m_Left) + MathUtils.EndTangent(geometry.m_End.m_Right));
             }
-            float3 across = math.normalizesafe(new float3(right.x - left.x, 0f, right.z - left.z));
+            float3 across = Flat(right - left);
             foreach (float border in s_Borders)
             {
                 // Same mapping as the game's LaneSystem: lane offset across the composition width.
@@ -145,8 +150,8 @@ namespace IMT.Markings
             {
                 Entity edge = edges[i].m_Edge;
                 s_Points.Clear();
-                GetPoints(em, node, edge, s_Points, out float3 left, out float3 right, out int2 driving);
-                float3 across = math.normalizesafe(new float3(right.x - left.x, 0f, right.z - left.z));
+                GetPoints(em, node, edge, s_Points, out float3 left, out float3 right, out int2 driving, out Segment road);
+                float3 across = Flat(right - left);
                 float length = math.dot(right - left, across);
                 for (int j = 0; j < s_Points.Count; j++)
                 {
@@ -156,15 +161,13 @@ namespace IMT.Markings
                     float offset = 0f, back = 0f;
                     for (int k = 0; hasOffsets && k < offsets.Length; k++)
                     {
-                        if (offsets[k].m_Edge != edge || offsets[k].m_Index != j) continue;
-                        back = math.clamp(offsets[k].m_Back, -kMaxBack, kMaxBack);
-                        // A point moved along its line stays on it: no sideways offset then.
-                        offset = back != 0f ? 0f : math.clamp(offsets[k].m_Offset, limits.x, limits.y);
+                        MarkingPointOffset saved = offsets[k];
+                        if (saved.m_Edge != edge || saved.m_Index != j) continue;
+                        offset = math.clamp(saved.m_Offset, limits.x, limits.y);
+                        back = math.clamp(saved.m_Back, -kMaxBack, kMaxBack);
                     }
                     point.Position += across * offset;
-                    if (back > 0f) point.Position = FollowBack(em, node, edge, point.Position, left, length, across, back, ref point.Direction);
-                    // Out into the intersection the line has no curve to follow: it goes on straight.
-                    else if (back < 0f) point.Position -= Flat(point.Direction) * back;
+                    if (back != 0f && length > 0f) point.Position = FollowLine(road, (side + offset) / length, point.Position, back, ref point.Direction);
                     if (lift != null) point.Position = lift.Snap(point.Position);
                     result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Back = back, Limits = limits, Driving = j >= driving.x && j <= driving.y });
                 }
@@ -178,40 +181,21 @@ namespace IMT.Markings
         public const float kMaxBack = 10f;
 
         /// <summary>
-        /// A point moved <paramref name="back"/> metres into its road along the lane border it lies on, which curves with the road.
-        /// <paramref name="direction"/> turns with the border.
+        /// A point moved <paramref name="back"/> metres along its lane line: into the road along the lane border at
+        /// <paramref name="t"/> across <paramref name="road"/>, which curves with the road, or (negative) straight out into the
+        /// intersection, where the line has no curve to follow. <paramref name="direction"/> turns with the border.
         /// </summary>
-        private static float3 FollowBack(EntityManager em, Entity node, Entity edge, float3 position, float3 left, float length, float3 across, float back, ref float3 direction)
+        private static float3 FollowLine(Segment road, float t, float3 position, float back, ref float3 direction)
         {
-            if (!em.HasComponent<EdgeGeometry>(edge) || length <= 0f) return position;
-            bool isStart = em.GetComponentData<Edge>(edge).m_Start == node;
-            EdgeGeometry geometry = em.GetComponentData<EdgeGeometry>(edge);
-            // The same lerp as the game's lane curves (LaneSystem.CreateEdgeLane), run from the node into the road.
-            Segment end = isStart ? geometry.m_Start : geometry.m_End;
-            Bezier4x3 border = MathUtils.Lerp(end.m_Left, end.m_Right, math.dot(position - left, across) / length);
-            if (!isStart) border = MathUtils.Invert(border);
-            // Keep the sideways snap onto the game's line: the border curve runs on the lane border itself.
-            float3 shift = position - border.a;
-            float3 previous = border.a;
-            float walked = 0f;
-            for (int i = 1; i <= kFollowSteps; i++)
-            {
-                float3 next = MathUtils.Position(border, (float)i / kFollowSteps);
-                float step = math.distance(previous.xz, next.xz);
-                if (walked + step >= back)
-                {
-                    float t = (i - 1 + (back - walked) / math.max(step, 1e-4f)) / kFollowSteps;
-                    direction = -math.normalizesafe(MathUtils.Tangent(border, t));
-                    return MathUtils.Position(border, t) + shift;
-                }
-                walked += step;
-                previous = next;
-            }
-            direction = -math.normalizesafe(MathUtils.EndTangent(border));
-            return previous + shift;
+            if (back < 0f) return position - Flat(direction) * back;
+            // The same lerp as the game's lane curves (LaneSystem.CreateEdgeLane).
+            Bezier4x3 border = MathUtils.Lerp(road.m_Left, road.m_Right, t);
+            var range = new Bounds1(0f, 1f);
+            MathUtils.ClampLength(border.xz, ref range, back);
+            direction = -math.normalizesafe(MathUtils.Tangent(border, range.max));
+            // The point may sit off the border (snapped onto a game line, lifted): it keeps that gap.
+            return MathUtils.Position(border, range.max) + position - border.a;
         }
-
-        private const int kFollowSteps = 32;
 
         /// <summary>A direction made horizontal and unit.</summary>
         public static float3 Flat(float3 direction) => math.normalizesafe(new float3(direction.x, 0f, direction.z));
