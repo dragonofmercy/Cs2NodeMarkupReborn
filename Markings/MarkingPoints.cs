@@ -160,7 +160,9 @@ namespace IMT.Markings
                         offset = math.clamp(offsets[k].m_Offset, limits.x, limits.y);
                         back = math.clamp(offsets[k].m_Back, -kMaxBack, kMaxBack);
                     }
-                    point.Position += across * offset - Flat(point.Direction) * back;
+                    point.Position += across * offset;
+                    if (back > 0f) point.Position = FollowBack(em, node, edge, point.Position, left, length, across, back, ref point.Direction);
+                    else point.Position -= Flat(point.Direction) * back;
                     if (lift != null) point.Position = lift.Snap(point.Position);
                     result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Back = back, Limits = limits, Driving = j >= driving.x && j <= driving.y });
                 }
@@ -172,6 +174,42 @@ namespace IMT.Markings
 
         /// <summary>How far a point can be dragged back into its road, or out of it into the intersection.</summary>
         public const float kMaxBack = 10f;
+
+        /// <summary>
+        /// A point moved <paramref name="back"/> metres into its road along the lane border it lies on, which curves with the road.
+        /// Out into the intersection there is no lane: that move stays straight. <paramref name="direction"/> turns with the border.
+        /// </summary>
+        private static float3 FollowBack(EntityManager em, Entity node, Entity edge, float3 position, float3 left, float length, float3 across, float back, ref float3 direction)
+        {
+            if (!em.HasComponent<EdgeGeometry>(edge) || length <= 0f) return position;
+            bool isStart = em.GetComponentData<Edge>(edge).m_Start == node;
+            EdgeGeometry geometry = em.GetComponentData<EdgeGeometry>(edge);
+            // The same lerp as the game's lane curves (LaneSystem.CreateEdgeLane), run from the node into the road.
+            Segment end = isStart ? geometry.m_Start : geometry.m_End;
+            Bezier4x3 border = MathUtils.Lerp(end.m_Left, end.m_Right, math.dot(position - left, across) / length);
+            if (!isStart) border = MathUtils.Invert(border);
+            // Keep the sideways snap onto the game's line: the border curve runs on the lane border itself.
+            float3 shift = position - border.a;
+            float3 previous = border.a;
+            float walked = 0f;
+            for (int i = 1; i <= kFollowSteps; i++)
+            {
+                float3 next = MathUtils.Position(border, (float)i / kFollowSteps);
+                float step = math.distance(previous.xz, next.xz);
+                if (walked + step >= back)
+                {
+                    float t = (i - 1 + (back - walked) / math.max(step, 1e-4f)) / kFollowSteps;
+                    direction = -math.normalizesafe(MathUtils.Tangent(border, t));
+                    return MathUtils.Position(border, t) + shift;
+                }
+                walked += step;
+                previous = next;
+            }
+            direction = -math.normalizesafe(MathUtils.EndTangent(border));
+            return previous + shift;
+        }
+
+        private const int kFollowSteps = 32;
 
         /// <summary>A direction made horizontal and unit.</summary>
         public static float3 Flat(float3 direction) => math.normalizesafe(new float3(direction.x, 0f, direction.z));
