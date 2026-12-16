@@ -34,7 +34,7 @@ namespace IMT.Markings
         private readonly Side[] m_HoleSides; // four per crosswalk
         // Chevrons along curved rails: the arc between them, around m_Centre, starting at angle m_Start from m_Middle (0 when straight).
         private readonly float2 m_Centre, m_Middle;
-        private readonly float m_Radius, m_Start, m_Along, m_Across, m_Lipschitz;
+        private readonly float m_Radius, m_Start, m_Along, m_Across, m_Flatten;
 
         /// <summary>railBefore ends where the base side starts and railAfter starts where it ends: the sides chevrons run between.</summary>
         public FillerMask(LineLook look, List<float2> polygon, Bezier4x3 baseSide, List<Quad> holes, Bezier4x3? railBefore = null, Bezier4x3? railAfter = null)
@@ -78,7 +78,8 @@ namespace IMT.Markings
                     float twice = 2f * (middle.x * end.y - middle.y * end.x);
                     float2 centre = new float2(end.y * math.lengthsq(middle) - middle.y * math.lengthsq(end), middle.x * math.lengthsq(end) - end.x * math.lengthsq(middle)) / twice;
                     float radius = math.length(centre), nearest = float.MaxValue;
-                    foreach (Edge edge in m_Edges) nearest = math.min(nearest, math.distance(edge.Start, centre));
+                    foreach (Edge edge in m_Edges) nearest = math.min(nearest, math.distancesq(edge.Start, centre));
+                    nearest = math.sqrt(nearest);
                     // Nearly straight rails keep the straight axis; so does an area reaching close to the centre, where the angle turns too fast.
                     if (math.abs(twice) > 1e-4f && radius < 10f * math.length(end) && nearest > 0.25f * radius)
                     {
@@ -90,7 +91,7 @@ namespace IMT.Markings
                         m_Along = (look.Invert ? -sin : sin) * turn;
                         m_Across = cos;
                         // The angle changes radius / distance times as fast as the position on the arc; polygon sides cut a little inside it.
-                        m_Lipschitz = radius / (0.95f * nearest);
+                        m_Flatten = math.min(0.95f * nearest / radius, 1f);
                     }
                 }
             }
@@ -163,7 +164,7 @@ namespace IMT.Markings
                     if (m_Radius > 0f)
                     {
                         float2 v = p - m_Centre;
-                        return Band((Angle(v) - m_Start) * m_Along + math.abs(math.length(v) - m_Radius) * m_Across) / math.max(m_Lipschitz, 1f);
+                        return Band((Angle(v) - m_Start) * m_Along + math.abs(math.length(v) - m_Radius) * m_Across) * m_Flatten;
                     }
                     return Band(math.dot(p, m_First) + math.abs(math.dot(p, m_Second)));
                 default: return float.PositiveInfinity;

@@ -351,9 +351,9 @@ namespace IMT.Systems
         {
             var tiles = new FillerTiles { Key = key, Root = new GameObject("IMT filler") { hideFlags = HideFlags.HideAndDontSave } };
             int sides = shape.Curves.Count;
-            var mask = sides < 3
-                ? new FillerMask(shape.Look, shape.Polygon, shape.Curves[shape.BaseSide], m_Holes)
-                : new FillerMask(shape.Look, shape.Polygon, shape.Curves[shape.BaseSide], m_Holes, shape.Curves[(shape.BaseSide + sides - 1) % sides], shape.Curves[(shape.BaseSide + 1) % sides]);
+            bool rails = sides >= 3;
+            var mask = new FillerMask(shape.Look, shape.Polygon, shape.Curves[shape.BaseSide], m_Holes,
+                rails ? shape.Curves[(shape.BaseSide + sides - 1) % sides] : null, rails ? shape.Curves[(shape.BaseSide + 1) % sides] : null);
             float2 min = float.MaxValue, max = float.MinValue;
             foreach (float2 corner in shape.Polygon)
             {
