@@ -16,7 +16,7 @@ namespace IMT.Markings
         public float3 Across;
         /// <summary>Saved drag offset along Across, already applied to Point.Position.</summary>
         public float Offset;
-        /// <summary>Saved drag distance back into the road (negative: out into the intersection), already applied to Point.Position.</summary>
+        /// <summary>Saved drag distance back into the road along its lane border, already applied to Point.Position.</summary>
         public float Back;
         /// <summary>Offsets that keep the point between the road end's sides.</summary>
         public float2 Limits;
@@ -158,11 +158,10 @@ namespace IMT.Markings
                     {
                         if (offsets[k].m_Edge != edge || offsets[k].m_Index != j) continue;
                         offset = math.clamp(offsets[k].m_Offset, limits.x, limits.y);
-                        back = math.clamp(offsets[k].m_Back, -kMaxBack, kMaxBack);
+                        back = math.clamp(offsets[k].m_Back, 0f, kMaxBack);
                     }
                     point.Position += across * offset;
                     if (back > 0f) point.Position = FollowBack(em, node, edge, point.Position, left, length, across, back, ref point.Direction);
-                    else point.Position -= Flat(point.Direction) * back;
                     if (lift != null) point.Position = lift.Snap(point.Position);
                     result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Back = back, Limits = limits, Driving = j >= driving.x && j <= driving.y });
                 }
@@ -172,12 +171,12 @@ namespace IMT.Markings
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
 
-        /// <summary>How far a point can be dragged back into its road, or out of it into the intersection.</summary>
+        /// <summary>How far a point can be dragged back into its road. It never moves out into the intersection.</summary>
         public const float kMaxBack = 10f;
 
         /// <summary>
         /// A point moved <paramref name="back"/> metres into its road along the lane border it lies on, which curves with the road.
-        /// Out into the intersection there is no lane: that move stays straight. <paramref name="direction"/> turns with the border.
+        /// <paramref name="direction"/> turns with the border.
         /// </summary>
         private static float3 FollowBack(EntityManager em, Entity node, Entity edge, float3 position, float3 left, float length, float3 across, float back, ref float3 direction)
         {

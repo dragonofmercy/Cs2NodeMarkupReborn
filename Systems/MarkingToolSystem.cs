@@ -632,8 +632,8 @@ namespace IMT.Systems
             float pulled = math.abs(det) > 0.01f ? (side.x * delta.y - side.y * delta.x) / det : 0f;
             float offset = math.clamp(m_PressOffset + moved, p.Limits.x, p.Limits.y);
             if (math.abs(offset) < kDragSnap) offset = 0f;
-            float backBy = math.clamp(m_PressBack + pulled, -MarkingPoints.kMaxBack, MarkingPoints.kMaxBack);
-            if (math.abs(backBy) < kDragSnap) backBy = 0f;
+            float backBy = math.clamp(m_PressBack + pulled, 0f, MarkingPoints.kMaxBack);
+            if (backBy < kDragSnap) backBy = 0f;
             SetPointOffset(p.Edge, p.Index, offset, backBy);
             return true;
         }
