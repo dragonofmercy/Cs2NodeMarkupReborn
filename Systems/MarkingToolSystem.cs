@@ -631,9 +631,9 @@ namespace IMT.Systems
             float moved = math.abs(det) > 0.01f ? (delta.x * back.y - delta.y * back.x) / det : math.dot(delta, side);
             float pulled = math.abs(det) > 0.01f ? (side.x * delta.y - side.y * delta.x) / det : 0f;
             // Either on the road end, sliding along it, or back on its own lane border, sliding along that line only: never both.
-            float backBy = math.clamp(m_PressBack + pulled, 0f, MarkingPoints.kMaxBack);
-            if (backBy < kDragSnap || (m_PressBack == 0f && pulled <= math.abs(moved))) backBy = 0f;
-            float offset = backBy > 0f ? 0f : math.clamp(m_PressOffset + moved, p.Limits.x, p.Limits.y);
+            float backBy = math.clamp(m_PressBack + pulled, -MarkingPoints.kMaxBack, MarkingPoints.kMaxBack);
+            if (math.abs(backBy) < kDragSnap || (m_PressBack == 0f && math.abs(pulled) <= math.abs(moved))) backBy = 0f;
+            float offset = backBy != 0f ? 0f : math.clamp(m_PressOffset + moved, p.Limits.x, p.Limits.y);
             if (math.abs(offset) < kDragSnap) offset = 0f;
             SetPointOffset(p.Edge, p.Index, offset, backBy);
             return true;

@@ -5,7 +5,8 @@ namespace IMT.Markings
 {
     /// <summary>
     /// A dragged point: m_Offset metres along its road end from where the lane border puts it, towards the road's right side, and
-    /// m_Back metres back into the road along its lane border (the game ends its lines square to the road, behind a skewed road end).
+    /// m_Back metres along its lane line, back into the road or, negative, out into the intersection (the game ends its lines square
+    /// to the road, behind or past a skewed road end).
     /// Stored on the node entity next to the MarkingLine buffer.
     /// </summary>
     [InternalBufferCapacity(0)]

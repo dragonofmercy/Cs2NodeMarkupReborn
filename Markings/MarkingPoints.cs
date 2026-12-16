@@ -16,7 +16,7 @@ namespace IMT.Markings
         public float3 Across;
         /// <summary>Saved drag offset along Across, already applied to Point.Position.</summary>
         public float Offset;
-        /// <summary>Saved drag distance back into the road along its lane border, already applied to Point.Position.</summary>
+        /// <summary>Saved move along the point's line: back into the road (negative: out into the intersection), already applied.</summary>
         public float Back;
         /// <summary>Offsets that keep the point between the road end's sides.</summary>
         public float2 Limits;
@@ -157,12 +157,14 @@ namespace IMT.Markings
                     for (int k = 0; hasOffsets && k < offsets.Length; k++)
                     {
                         if (offsets[k].m_Edge != edge || offsets[k].m_Index != j) continue;
-                        back = math.clamp(offsets[k].m_Back, 0f, kMaxBack);
-                        // A point pulled back stays on its own lane border: no sideways offset then.
-                        offset = back > 0f ? 0f : math.clamp(offsets[k].m_Offset, limits.x, limits.y);
+                        back = math.clamp(offsets[k].m_Back, -kMaxBack, kMaxBack);
+                        // A point moved along its line stays on it: no sideways offset then.
+                        offset = back != 0f ? 0f : math.clamp(offsets[k].m_Offset, limits.x, limits.y);
                     }
                     point.Position += across * offset;
                     if (back > 0f) point.Position = FollowBack(em, node, edge, point.Position, left, length, across, back, ref point.Direction);
+                    // Out into the intersection the line has no curve to follow: it goes on straight.
+                    else if (back < 0f) point.Position -= Flat(point.Direction) * back;
                     if (lift != null) point.Position = lift.Snap(point.Position);
                     result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Back = back, Limits = limits, Driving = j >= driving.x && j <= driving.y });
                 }
@@ -172,7 +174,7 @@ namespace IMT.Markings
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
 
-        /// <summary>How far a point can be dragged back into its road. It never moves out into the intersection.</summary>
+        /// <summary>How far a point can be moved along its line, back into its road or out into the intersection.</summary>
         public const float kMaxBack = 10f;
 
         /// <summary>

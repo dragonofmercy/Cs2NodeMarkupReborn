@@ -16,7 +16,7 @@ This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cit
 - Stop lines across a road end, in the same styles. Shark teeth point at the arriving cars there.
 - Fillers: areas painted solid or with stripes, chevrons or a grid, with their width, spacing, angle and inset from the border. An area closed by lines can be filled in one click. Their sides follow the lines and the road ends, and move with them.
 - Style, colour and sizes for each line, and for each segment of a line between two crossings, which can also be hidden.
-- Road points on every lane border, and at the kerb past a parking lane. A thin blue line on each road end shows the driving lanes. Road points can be dragged along their road end, or back into their road along their own lane line, and their lines follow.
+- Road points on every lane border, and at the kerb past a parking lane. A thin blue line on each road end shows the driving lanes. Road points can be dragged along their road end, or along their own lane line, back into the road or out into the intersection, and their lines follow.
 - Roundabouts: points on every lane border of the ring, in rows on each road's axis and between roads. A line between two rows follows the ring.
 - Quick colours and style templates, shared by every city. Line and stop line templates also hold the side offset and the trim of both ends.
 - The game's own markings of an intersection (lane lines, crosswalks, stop and yield lines of the roads reaching it) can be hidden so they do not show under yours.
@@ -33,7 +33,7 @@ Press Ctrl+L or the button at the top left to open the tool, then click an inter
 - "Side offset" moves the two ends of a whole line sideways, and "End trim" draws a line or a segment shorter at each end. The first value is for the start, shown by the orange marker, the second for the other end.
 - Hold Shift to show the crosswalk points. Two points of the same road end create or delete a crosswalk. Click a crosswalk to edit it in the panel.
 - Hold Alt to fill an area: the area under the pointer, closed by lines, road ends and kerbs, is shown and a click fills it, its pattern laid from its shortest side. For another outline, click its corners (road points and line crossings) one after the other, then the first one again. Right click removes the last corner. Click inside a filler to edit it in the panel; where several overlap the newest is on top, and clicking again takes the one below. "Rails" picks the two sides chevrons run between, and "Base side" the side the angle of stripes and grids is measured from: they are shown in orange.
-- Drag a road point to slide it along its road end, or up to 10 m back into its road, staying on its lane line (where the game starts its lines on a skewed road end). It snaps back near its lane border and near the road end.
+- Drag a road point to slide it along its road end, or up to 10 m along its lane line, back into the road or out into the intersection (where the game starts its lines on a skewed road end). It snaps back near its lane border and near the road end.
 - The "Templates" button of the Marking tab applies a saved style to the selection. A template marked as default in the Styles tab is used for new markings of its type, and when its style is picked in the panel.
 - The Colors and Styles tabs edit the quick colours (typed, or set with hue, saturation and value sliders) and the style templates, stored in `ModsSettings/IMT/presets.json`.
 
