@@ -1,12 +1,12 @@
 // Gameface (the game's UI engine) is not a browser: flexbox only, no grid, rem units scale with the UI.
 
 // ---- Colours ------------------------------------------------------------
-$accent: #348eb6;         
-$accentHi: #63a4c5;         
-$fieldBg: #151e27;         
-$fieldBorder: #596974;     
+$accent: #348eb6;
+$accentHi: #63a4c5;
+$fieldBg: #151e27;
+$fieldBorder: #596974;
 $fieldBorderHover: #7A878F;
-$borderDr: #2C343A;        
+$borderDr: #2C343A;
 $panelBg: rgba(38, 52, 64, 1);
 $headerBg: rgba(20, 28, 36, 1);
 $titleColor: rgb(80, 180, 220);
@@ -89,12 +89,20 @@ $toggleOn: rgb(46, 102, 181);
     border: transparent;
 }
 
+.tab:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+}
+
 .tab:last-child {
     margin-right: 0;
 }
 
 .tabActive {
     background-color: $accent;
+}
+
+.tabActive:hover {
+    background-color: $accentHi;
 }
 
 // ---- Layout -------------------------------------------------------------
