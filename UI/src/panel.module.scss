@@ -336,13 +336,21 @@ $toggleOn: rgb(46, 102, 181);
     color: rgba(255, 255, 255, 0.6);
     background-color: transparent;
     border-width: 0;
-    border-radius: 3rem;
     box-shadow: none;
+}
+
+.toggleOption:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.toggleOption:active {
+    background-color: rgba(255, 255, 255, 0.2);
 }
 
 .toggleOptionActive {
     color: white;
     background-color: $toggleOn;
+    border-radius: 3rem;
 }
 
 // Four options (type of a template): the whole row, each option as wide as its text needs.
