@@ -16,6 +16,8 @@ namespace IMT.Markings
         public float3 Across;
         /// <summary>Saved drag offset along Across, already applied to Point.Position.</summary>
         public float Offset;
+        /// <summary>Saved drag distance back into the road, against Direction, already applied to Point.Position.</summary>
+        public float Back;
         /// <summary>Offsets that keep the point between the road end's sides.</summary>
         public float2 Limits;
         /// <summary>The point borders a driving lane (not only a parking lane or the kerb).</summary>
@@ -151,20 +153,28 @@ namespace IMT.Markings
                     MarkingPoint point = s_Points[j];
                     float side = math.dot(point.Position - left, across);
                     float2 limits = new float2(-side, length - side);
-                    float offset = 0f;
+                    float offset = 0f, back = 0f;
                     for (int k = 0; hasOffsets && k < offsets.Length; k++)
                     {
-                        if (offsets[k].m_Edge == edge && offsets[k].m_Index == j) offset = math.clamp(offsets[k].m_Offset, limits.x, limits.y);
+                        if (offsets[k].m_Edge != edge || offsets[k].m_Index != j) continue;
+                        offset = math.clamp(offsets[k].m_Offset, limits.x, limits.y);
+                        back = math.clamp(offsets[k].m_Back, 0f, kMaxBack);
                     }
-                    point.Position += across * offset;
+                    point.Position += across * offset - Flat(point.Direction) * back;
                     if (lift != null) point.Position = lift.Snap(point.Position);
-                    result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Limits = limits, Driving = j >= driving.x && j <= driving.y });
+                    result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Back = back, Limits = limits, Driving = j >= driving.x && j <= driving.y });
                 }
             }
             GetRingPoints(em, node, result, lift);
         }
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
+
+        /// <summary>How far a point can be dragged back into its road.</summary>
+        public const float kMaxBack = 10f;
+
+        /// <summary>A direction made horizontal and unit.</summary>
+        public static float3 Flat(float3 direction) => math.normalizesafe(new float3(direction.x, 0f, direction.z));
 
         /// <summary>
         /// Fills <paramref name="surface"/> with the road surface of the intersection: the strips each road end adds to the node, cut and

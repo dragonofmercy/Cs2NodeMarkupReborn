@@ -235,7 +235,7 @@ namespace IMT.Systems
         // A press on a road point, clicked on release unless dragged first.
         private int m_PressAnchor = -1;
         private float3 m_PressPosition;
-        private float m_PressOffset;
+        private float m_PressOffset, m_PressBack;
         private Entity m_PressEdge;
         private int m_PressIndex;
         public bool IsDragging { get; private set; }
@@ -491,6 +491,7 @@ namespace IMT.Systems
                     m_PressEdge = Points[HoveredAnchor].Edge;
                     m_PressIndex = Points[HoveredAnchor].Index;
                     m_PressOffset = Points[HoveredAnchor].Offset;
+                    m_PressBack = Points[HoveredAnchor].Back;
                 }
                 else OnClick();
             }
@@ -617,29 +618,36 @@ namespace IMT.Systems
             HoveredPart = -1;
             if (!hasHit) return true;
             NodePoint p = Points[point];
-            float moved = math.dot(position - m_PressPosition, p.Across);
-            if (!IsDragging && math.abs(moved) < kDragThreshold) return true;
+            float2 delta = (position - m_PressPosition).xz;
+            if (!IsDragging && math.length(delta) < kDragThreshold) return true;
             if (!IsDragging)
             {
                 IsDragging = true;
                 FirstAnchor = -1;
             }
+            // The road end can be skewed: split the move between its two axes, along the road end and back into the road.
+            float2 side = p.Across.xz, back = -MarkingPoints.Flat(p.Point.Direction).xz;
+            float det = side.x * back.y - side.y * back.x;
+            float moved = math.abs(det) > 0.01f ? (delta.x * back.y - delta.y * back.x) / det : math.dot(delta, side);
+            float pulled = math.abs(det) > 0.01f ? (side.x * delta.y - side.y * delta.x) / det : 0f;
             float offset = math.clamp(m_PressOffset + moved, p.Limits.x, p.Limits.y);
             if (math.abs(offset) < kDragSnap) offset = 0f;
-            SetPointOffset(p.Edge, p.Index, offset);
+            float backBy = math.clamp(m_PressBack + pulled, 0f, MarkingPoints.kMaxBack);
+            if (backBy < kDragSnap) backBy = 0f;
+            SetPointOffset(p.Edge, p.Index, offset, backBy);
             return true;
         }
 
-        private void SetPointOffset(Entity edge, int index, float offset)
+        private void SetPointOffset(Entity edge, int index, float offset, float back)
         {
             bool has = EntityManager.HasBuffer<MarkingPointOffset>(SelectedNode);
-            if (!has && offset == 0f) return;
+            if (!has && offset == 0f && back == 0f) return;
             DynamicBuffer<MarkingPointOffset> offsets = has ? EntityManager.GetBuffer<MarkingPointOffset>(SelectedNode) : EntityManager.AddBuffer<MarkingPointOffset>(SelectedNode);
             for (int i = offsets.Length - 1; i >= 0; i--)
             {
                 if (offsets[i].m_Edge == edge && offsets[i].m_Index == index) offsets.RemoveAt(i);
             }
-            if (offset != 0f) offsets.Add(new MarkingPointOffset { m_Edge = edge, m_Index = (byte)index, m_Offset = offset });
+            if (offset != 0f || back != 0f) offsets.Add(new MarkingPointOffset { m_Edge = edge, m_Index = (byte)index, m_Offset = offset, m_Back = back });
             if (offsets.Length == 0) EntityManager.RemoveComponent<MarkingPointOffset>(SelectedNode);
         }
 
