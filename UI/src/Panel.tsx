@@ -377,7 +377,7 @@ const StyleIcon = ({ style, color, turned }: { style: number; color: string; tur
 );
 
 const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets) => void }) => {
-    const [current, setCurrent] = React.useState(0);
+    const [current, setCurrent] = React.useState(-1); // No form until a name or add is clicked; the tab remounts on each visit.
     const colors = presets.colors;
     const setColors = (next: b.NamedColor[]) => save({ ...presets, colors: next });
     const selected = Math.min(current, colors.length - 1);
@@ -404,7 +404,7 @@ const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
 };
 
 const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets) => void }) => {
-    const [current, setCurrent] = React.useState(0);
+    const [current, setCurrent] = React.useState(-1); // No form until a name or add is clicked; the tab remounts on each visit.
     const look = useLook();
     const stop = useValue(b.stopLine$);
     const templates = presets.templates;
