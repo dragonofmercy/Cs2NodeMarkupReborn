@@ -35,7 +35,8 @@ Press Ctrl+L or the button at the top left to open the tool, then click an inter
 - Hold Alt to fill an area: the area under the pointer, closed by lines, road ends and kerbs, is shown and a click fills it, its pattern laid from its shortest side. For another outline, click its corners (road points and line crossings) one after the other, then the first one again. Right click removes the last corner. Click inside a filler to edit it in the panel; where several overlap the newest is on top, and clicking again takes the one below. "Rails" picks the two sides chevrons run between, and "Base side" the side the angle of stripes and grids is measured from: they are shown in orange.
 - Drag a road point to slide it along its road end, or up to 10 m along its lane line, back into the road or out into the intersection (where the game starts its lines on a skewed road end). It snaps back near its lane border and near the road end.
 - The "Templates" button of the Marking tab applies a saved style to the selection. A template marked as default in the Styles tab is used for new markings of its type, and when its style is picked in the panel.
-- The Colors and Styles tabs edit the quick colours (typed, or set with hue, saturation and value sliders) and the style templates, stored in `ModsSettings/IMT/presets.json`.
+- The first square of the "Color" row opens a colour picker, for a colour of its own. The next ones are the quick colours.
+- The Colors and Styles tabs edit the quick colours (typed, or chosen in the colour picker) and the style templates, stored in `ModsSettings/IMT/presets.json`.
 
 Right click steps back.
 

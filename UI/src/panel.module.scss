@@ -407,14 +407,62 @@ $toggleOn: rgb(46, 102, 181);
     border: 1rem solid rgba(255, 255, 255, 0.4);
 }
 
-// The game's sliders take the width they are given.
-.colorSliders {
+// ---- Colour picker: saturation and value square, hue bar, opacity bar ----
+.picker {
     flex: 1;
-    padding: 4rem 0;
+    display: flex;
+    flex-direction: row;
+    height: 130rem;
+    margin: 4rem 0;
+}
+
+.pickerSquare {
+    position: relative;
+    flex: 1;
+}
+
+// White to the left then black to the bottom, over the hue: exactly saturation and value.
+.pickerWhite,
+.pickerBlack {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    pointer-events: none;
+}
+
+.pickerWhite {
+    background-image: linear-gradient(to right, rgba(255, 255, 255, 1), rgba(255, 255, 255, 0));
+}
+
+.pickerBlack {
+    background-image: linear-gradient(to top, rgba(0, 0, 0, 1), rgba(0, 0, 0, 0));
+}
+
+.pickerBar {
+    position: relative;
+    width: 14rem;
+    margin-left: 10rem;
+}
+
+.pickerHue {
+    background-image: linear-gradient(to top, #FF0000 0%, #FFFF00 16.67%, #00FF00 33.33%, #00FFFF 50%, #0000FF 66.67%, #FF00FF 83.33%, #FF0000 100%);
+}
+
+.pickerThumb {
+    position: absolute;
+    width: 12rem;
+    height: 12rem;
+    border: 2rem solid white;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
 }
 
 // ---- Swatches (quick colours) -------------------------------------------
 .swatches {
+    flex: 1;
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
@@ -434,6 +482,14 @@ $toggleOn: rgb(46, 102, 181);
 
 .swatchActive {
     border-color: $fieldBorderHover;
+}
+
+// Between the current colour and the quick ones.
+.swatchSeparator {
+    width: 1rem;
+    height: 20rem;
+    margin: 0 8rem 2rem 4rem;
+    background-color: $fieldBorder;
 }
 
 .swatchColor {

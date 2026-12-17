@@ -29,11 +29,10 @@ import s from "./panel.module.scss";
 // Game modules outside the modding API, set at registration (see index.tsx); undefined when the game moved them.
 let DropdownItem: any;
 let dropdownTheme: any;
-let HsvSliders: any;
 let hsvaToRgba: any;
 let rgbaToHsva: any;
-export const setGameModules = (modules: Record<"DropdownItem" | "dropdownTheme" | "HsvSliders" | "hsvaToRgba" | "rgbaToHsva", any>) => {
-    ({ DropdownItem, dropdownTheme, HsvSliders, hsvaToRgba, rgbaToHsva } = modules);
+export const setGameModules = (modules: Record<"DropdownItem" | "dropdownTheme" | "hsvaToRgba" | "rgbaToHsva", any>) => {
+    ({ DropdownItem, dropdownTheme, hsvaToRgba, rgbaToHsva } = modules);
 };
 
 export const Launcher = () => {
@@ -192,14 +191,60 @@ const toHex = (color: Hsva) => {
     return "#" + [r, g, b, a].map((x) => byteHex(x * 255)).join("");
 };
 
-/** The fields chosen in the mod settings, and under them the game's hue, saturation and value sliders. */
-const ColorRows = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+/** Leaves the focused field, which commits its text. */
+const blurField = () => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); };
+
+/** An area with a thumb at (x, y), from 0 to 1 right and up; reports where the mouse drags it. */
+const DragArea = ({ className, style, x, y, thumb, onDrag, children }: { className: string; style?: React.CSSProperties; x: number; y: number; thumb: string; onDrag: (x: number, y: number) => void; children?: React.ReactNode }) => {
+    const start = (e: React.MouseEvent<HTMLDivElement>) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        blurField();
+        const rect = e.currentTarget.getBoundingClientRect();
+        const move = (m: { clientX: number; clientY: number }) => onDrag(clamp01((m.clientX - rect.left) / rect.width), clamp01(1 - (m.clientY - rect.top) / rect.height));
+        const stop = () => {
+            document.removeEventListener("mousemove", move);
+            document.removeEventListener("mouseup", stop);
+        };
+        document.addEventListener("mousemove", move);
+        document.addEventListener("mouseup", stop);
+        move(e);
+    };
+    return (
+        <div className={className} style={style} onMouseDown={start}>
+            {children}
+            <div className={s.pickerThumb} style={{ left: x * 100 + "%", top: (1 - y) * 100 + "%", backgroundColor: thumb }} />
+        </div>
+    );
+};
+
+/** The saturation and value square, then the hue and opacity bars. */
+const HsvaPicker = ({ color, onChange }: { color: Hsva; onChange: (color: Hsva) => void }) => {
+    const hue = toHex({ h: color.h, s: 1, v: 1, a: 1 }).substr(0, 7);
+    const rgb = toHex(color).substr(0, 7);
+    const clear = "rgba(" + [1, 3, 5].map((at) => toByte(rgb, at)).join(",") + ",0)";
+    return (
+        <div className={s.picker}>
+            <DragArea className={s.pickerSquare} style={{ backgroundColor: hue }} x={color.s} y={color.v} thumb={rgb} onDrag={(x, y) => onChange({ ...color, s: x, v: y })}>
+                <div className={s.pickerWhite} />
+                <div className={s.pickerBlack} />
+            </DragArea>
+            <DragArea className={cx(s.pickerBar, s.pickerHue)} x={0.5} y={color.h} thumb={hue} onDrag={(_, y) => onChange({ ...color, h: y })} />
+            <DragArea className={s.pickerBar} style={{ backgroundImage: "linear-gradient(to top, " + clear + ", " + rgb + ")" }} x={0.5} y={color.a} thumb={rgb} onDrag={(_, y) => onChange({ ...color, a: y })} />
+        </div>
+    );
+};
+
+/** The picker, and under it the fields chosen in the mod settings. */
+const ColorRows = ({ label, color, onChange }: { label: string; color: string; onChange: (hex: string) => void }) => {
     const Editor = useValue(b.colorInput$) === 1 ? RgbaEditor : HexEditor;
-    // The sliders' own colour: the saved one has no hue once it is grey, nor saturation once it is black.
+    // The picker's own colour: the saved one has no hue once it is grey, nor saturation once it is black.
     const [hsva, setHsva] = React.useState<Hsva>();
     React.useEffect(() => setHsva((x) => x && sameColor(toHex(x), color) ? x : undefined), [color]);
     const shown = hsva ? toHex(hsva) : color;
-    // Reported when the mouse is released: each report writes the presets file.
+    // Reported when the mouse is released: each report writes the presets file, or edits the selection.
     const report = React.useRef(() => {});
     report.current = () => { if (!sameColor(shown, color)) onChange(shown); };
     React.useEffect(() => {
@@ -209,11 +254,40 @@ const ColorRows = ({ color, onChange }: { color: string; onChange: (hex: string)
     }, []);
     return (
         <>
-            <Row label="Color"><Editor color={shown} onChange={onChange} /></Row>
-            {HsvSliders && hsvaToRgba && rgbaToHsva && (
-                <Row label=""><div className={s.colorSliders}><HsvSliders color={hsva ?? toHsva(color)} onChange={setHsva} textField={false} /></div></Row>
-            )}
+            {hsvaToRgba && rgbaToHsva && <Row label=""><HsvaPicker color={hsva ?? toHsva(color)} onChange={setHsva} /></Row>}
+            <Row label={label}><Editor color={shown} onChange={onChange} /></Row>
         </>
+    );
+};
+
+/** The current colour, which opens the picker under the row, then the quick colours. */
+const ColorPickerRow = ({ color, colors, onPick }: { color: string; colors: b.NamedColor[]; onPick: (hex: string) => void }) => {
+    const [open, setOpen] = React.useState(false);
+    const ref = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+        if (!open) return;
+        const closeOutside = (e: MouseEvent) => {
+            const rect = ref.current?.getBoundingClientRect();
+            if (!rect || (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom)) return;
+            blurField(); // Before the fields go: a removed field does not commit its text.
+            setOpen(false);
+        };
+        document.addEventListener("mousedown", closeOutside);
+        return () => document.removeEventListener("mousedown", closeOutside);
+    }, [open]);
+    return (
+        <div ref={ref}>
+            <Row label="Color">
+                <Tooltip tooltip="Pick a color">
+                    <Button variant="flat" className={cx(s.swatch, open && s.swatchActive)} onSelect={() => setOpen(!open)}>
+                        <div className={s.swatchColor} style={{ backgroundColor: color.substr(0, 7) }} />
+                    </Button>
+                </Tooltip>
+                <div className={s.swatchSeparator} />
+                <Swatches color={color} colors={colors} onPick={(hex) => { setOpen(false); onPick(hex); }} />
+            </Row>
+            {open && <ColorRows label="" color={color} onChange={onPick} />}
+        </div>
     );
 };
 
@@ -327,7 +401,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
                 {templates.length > 0 && <TemplateMenu templates={templates} segment={segment} />}
             </div>
             <Row label="Style"><StyleDropdown style={look.style} onStyle={(v) => { const t = b.defaultTemplate(presets.templates, v, group); if (t) b.applyTemplate(t, segment); else b.setStyle(v); }} /></Row>
-            <Row label="Color"><Swatches color={look.color} colors={presets.colors} onPick={b.setColor} /></Row>
+            <ColorPickerRow color={look.color} colors={presets.colors} onPick={b.setColor} />
             <StyleFields style={look.style} values={look} onChange={(field, v) => SETTERS[field](v)} />
             {group === "filler" && look.style !== b.FILLER_SOLID && <BaseSideRow style={look.style} />}
             <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
@@ -394,7 +468,7 @@ const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                 {c && (
                     <>
                         <Row label="Name"><TextInput value={c.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== c.name) edit({ name: name.trim() }); }} /></Row>
-                        <ColorRows key={selected} color={c.color} onChange={(color) => edit({ color })} />
+                        <ColorRows key={selected} label="Color" color={c.color} onChange={(color) => edit({ color })} />
                         {colors.length > 1 && <Row label=""><Button variant="flat" className={cx(s.button, s.buttonFill)} onSelect={() => setColors(colors.filter((_, i) => i !== selected))}>Delete</Button></Row>}
                     </>
                 )}
@@ -445,7 +519,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         </Row>
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
                         <Row label="Style"><StyleDropdown style={t.style} onStyle={(v) => edit({ style: v, ...b.sizesFor(v, t.style, !!t.stop) })} /></Row>
-                        <Row label="Color"><Swatches color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} /></Row>
+                        <ColorPickerRow key={selected} color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} />
                         <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: b.offsetOf(t), angle: b.angleOf(t), line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
                         {!b.isCrosswalk(t.style) && !b.isFiller(t.style) && <OffsetRows values={t} onChange={(key, v) => edit({ [key]: v })} />}
