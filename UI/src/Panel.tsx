@@ -124,9 +124,11 @@ const Stepper = ({ value, step, onChange }: { value: number; step: number; onCha
 
 const toByte = (hex: string, at: number) => parseInt(hex.substr(at, 2), 16);
 const byteHex = (value: number) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, "0").toUpperCase();
-const sameColor = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
+/** Ends every colour the panel writes: opacity is in the saved format, but decals are always drawn opaque. */
+const ALPHA = "E6";
+const sameColor = (a: string, b: string) => a.substr(0, 7).toUpperCase() === b.substr(0, 7).toUpperCase();
 
-/** The quick colours: picking one sets colour and opacity. */
+/** The quick colours. */
 const Swatches = ({ color, colors, onPick }: { color: string; colors: b.NamedColor[]; onPick: (hex: string) => void }) => (
     <div className={s.swatches}>
         {colors.map((c, index) => (
@@ -139,17 +141,17 @@ const Swatches = ({ color, colors, onPick }: { color: string; colors: b.NamedCol
     </div>
 );
 
-/** R, G, B, A fields (0-255) and a preview. */
-const RgbaEditor = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
-    const channels = [1, 3, 5, 7].map((at) => toByte(color, at));
+/** R, G, B fields (0-255) and a preview. */
+const RgbEditor = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
+    const channels = [1, 3, 5].map((at) => toByte(color, at));
     const setChannel = (index: number, value: number) => {
         const next = channels.slice();
         next[index] = value;
-        onChange("#" + next.map(byteHex).join(""));
+        onChange("#" + next.map(byteHex).join("") + ALPHA);
     };
     return (
         <div className={s.colorInput}>
-            {["R", "G", "B", "A"].map((name, index) => (
+            {["R", "G", "B"].map((name, index) => (
                 <React.Fragment key={name}>
                     <div className={s.colorInputLabel}>{name}</div>
                     <NumberInput value={channels[index]} step={5} decimals={0} className={cx(s.input, s.colorInputChannel)} onChange={(v) => setChannel(index, v)} />
@@ -160,10 +162,9 @@ const RgbaEditor = ({ color, onChange }: { color: string; onChange: (hex: string
     );
 };
 
-/** A preview, the colour as #RRGGBB and its opacity in percent; reports #RRGGBBAA. */
+/** A preview and the colour as #RRGGBB; reports #RRGGBBAA. */
 const HexEditor = ({ color, onChange }: { color: string; onChange: (hex: string) => void }) => {
     const rgb = color.substr(0, 7).toUpperCase();
-    const opacity = Math.round(toByte(color, 7) / 2.55);
     return (
         <div className={s.colorInput}>
             <div className={s.colorPreview} style={{ backgroundColor: rgb }} />
@@ -172,12 +173,9 @@ const HexEditor = ({ color, onChange }: { color: string; onChange: (hex: string)
                 className={cx(s.input, s.colorInputHex)}
                 onCommit={(text) => {
                     const hex = text.trim().replace(/^#?/, "#").toUpperCase();
-                    if (/^#[0-9A-F]{6}$/.test(hex) && hex !== rgb) onChange(hex + color.substr(7, 2));
+                    if (/^#[0-9A-F]{6}$/.test(hex) && hex !== rgb) onChange(hex + ALPHA);
                 }}
             />
-            <div className={s.colorInputLabel}>Opacity</div>
-            <NumberInput value={opacity} step={5} decimals={0} className={cx(s.input, s.colorInputOpacity)} onChange={(v) => onChange(rgb + byteHex(Math.max(0, Math.min(100, v)) * 2.55))} />
-            <div className={s.colorInputLabel}>%</div>
         </div>
     );
 };
@@ -185,10 +183,10 @@ const HexEditor = ({ color, onChange }: { color: string; onChange: (hex: string)
 /** A colour of the game's UI code, all from 0 to 1. */
 interface Hsva { h: number; s: number; v: number; a: number }
 
-const toHsva = (hex: string): Hsva => rgbaToHsva({ r: toByte(hex, 1) / 255, g: toByte(hex, 3) / 255, b: toByte(hex, 5) / 255, a: toByte(hex, 7) / 255 });
+const toHsva = (hex: string): Hsva => rgbaToHsva({ r: toByte(hex, 1) / 255, g: toByte(hex, 3) / 255, b: toByte(hex, 5) / 255, a: 1 });
 const toHex = (color: Hsva) => {
-    const { r, g, b, a } = hsvaToRgba(color);
-    return "#" + [r, g, b, a].map((x) => byteHex(x * 255)).join("");
+    const { r, g, b } = hsvaToRgba(color);
+    return "#" + [r, g, b].map((x) => byteHex(x * 255)).join("") + ALPHA;
 };
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -220,26 +218,24 @@ const DragArea = ({ className, style, x, y, thumb, onDrag, children }: { classNa
     );
 };
 
-/** The saturation and value square, then the hue and opacity bars. */
+/** The saturation and value square, then the hue bar. */
 const HsvaPicker = ({ color, onChange }: { color: Hsva; onChange: (color: Hsva) => void }) => {
     const hue = toHex({ h: color.h, s: 1, v: 1, a: 1 }).substr(0, 7);
     const rgb = toHex(color).substr(0, 7);
-    const clear = "rgba(" + [1, 3, 5].map((at) => toByte(rgb, at)).join(",") + ",0)";
     return (
         <div className={s.picker}>
             <DragArea className={s.pickerSquare} style={{ backgroundColor: hue }} x={color.s} y={color.v} thumb={rgb} onDrag={(x, y) => onChange({ ...color, s: x, v: y })}>
                 <div className={s.pickerWhite} />
                 <div className={s.pickerBlack} />
             </DragArea>
-            <DragArea className={cx(s.pickerBar, s.pickerHue)} x={0.5} y={color.h} thumb={hue} onDrag={(_, y) => onChange({ ...color, h: y })} />
-            <DragArea className={s.pickerBar} style={{ backgroundImage: "linear-gradient(to top, " + clear + ", " + rgb + ")" }} x={0.5} y={color.a} thumb={rgb} onDrag={(_, y) => onChange({ ...color, a: y })} />
+            <DragArea className={s.pickerHue} x={0.5} y={color.h} thumb={hue} onDrag={(_, y) => onChange({ ...color, h: y })} />
         </div>
     );
 };
 
 /** The picker, and under it the fields chosen in the mod settings. */
 const ColorRows = ({ label, color, onChange }: { label: string; color: string; onChange: (hex: string) => void }) => {
-    const Editor = useValue(b.colorInput$) === 1 ? RgbaEditor : HexEditor;
+    const Editor = useValue(b.colorInput$) === 1 ? RgbEditor : HexEditor;
     // The picker's own colour: the saved one has no hue once it is grey, nor saturation once it is black.
     const [hsva, setHsva] = React.useState<Hsva>();
     React.useEffect(() => setHsva((x) => x && sameColor(toHex(x), color) ? x : undefined), [color]);

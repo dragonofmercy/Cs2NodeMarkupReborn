@@ -661,7 +661,7 @@ namespace IMT.Systems
                 m_Strokes.Clear();
                 MarkingStrokes.GetStrokes(m_Tool.NewCrosswalk, points[first].Point, points[hovered].Point, true, m_Strokes);
                 Color color = m_Tool.NewCrosswalk.Color;
-                color.a *= 0.6f;
+                color.a = 0.55f; // Not the saved opacity: the panel no longer edits it.
                 DrawStrokes(buffer, color, surface);
             }
         }
