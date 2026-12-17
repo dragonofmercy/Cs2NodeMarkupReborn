@@ -91,6 +91,87 @@ internal static class Program
         }
     }
 
+    /// <summary>Whether a box paints a point of the ground.</summary>
+    private static bool Paints(PaintBox box, float3 p)
+    {
+        float3 right = math.cross(box.Up, box.Forward), d = p - (box.From + box.To) * 0.5f;
+        float u = math.dot(d, right) / box.Width + 0.5f, v = math.abs(math.dot(d, box.Forward)) / math.distance(box.From, box.To);
+        return u >= 0f && u <= 1f && v <= (box.Tooth ? (1f - u) * 0.5f : 0.5f);
+    }
+
+    /// <summary>
+    /// Two straight lines of half widths 0.1 and <paramref name="half"/> ending at the origin, <paramref name="angle"/> degrees apart: the
+    /// paint is their rectangles with the corner between the outer edges filled, and nothing else.
+    /// </summary>
+    private static void CheckCorner(float angle, float half, bool swap, bool backwards)
+    {
+        float3 Away(float degrees) => new float3(math.cos(math.radians(degrees)), 0f, math.sin(math.radians(degrees)));
+        var boxes = new List<PaintBox>();
+        var ends = new List<PaintEnd>();
+        float3[] away = { Away(20f), Away(20f + angle) };
+        float[] halves = { swap ? half : 0.1f, swap ? 0.1f : half };
+        for (int i = 0; i < 2; i++)
+        {
+            bool atTo = backwards == (i == 0);
+            boxes.Add(new PaintBox { From = atTo ? away[i] * 3f : float3.zero, To = atTo ? float3.zero : away[i] * 3f, Up = new float3(0f, 1f, 0f), Width = halves[i] * 2f });
+            ends.Add(MarkingBoxes.GetEnd(boxes, i, atTo, i));
+        }
+        MarkingBoxes.JoinEnds(boxes, ends);
+        int missing = 0, extra = 0;
+        for (int i = 0; i < 160 * 160; i++)
+        {
+            var p = new float3(i % 160 - 79.5f, 0f, i / 160 - 79.5f) * 0.01f;
+            // Past the outer edge of either line, or in one of them, or in the corner between the ends.
+            float2 x = new float2(math.dot(p, away[0]), math.dot(p, away[1]));
+            float2 outer = new float2(away[0].z * p.x - away[0].x * p.z, away[1].x * p.z - away[1].z * p.x);
+            bool inA = x.x >= 0f && math.abs(outer.x) <= halves[0], inB = x.y >= 0f && math.abs(outer.y) <= halves[1];
+            bool wanted = inA || inB || (outer.x <= halves[0] && outer.y <= halves[1] && math.all(x <= 0f));
+            // Not judged within 3 mm of a border.
+            if (math.any(math.abs(math.abs(outer) - new float2(halves[0], halves[1])) < 0.003f) || math.any(math.abs(x) < 0.003f)) continue;
+            bool painted = boxes.Exists(box => Paints(box, p));
+            if (wanted && !painted) missing++;
+            if (painted && !wanted) extra++;
+        }
+        Check(missing == 0 && extra == 0, "corner of " + angle + " degrees, half " + half + ", swap " + swap + ": missing " + missing + ", extra " + extra);
+    }
+
+    private static void CheckBend()
+    {
+        var vertices = new List<float3>();
+        var triangles = new List<int>();
+        var boxes = new List<PaintBox>();
+        var bend = new Colossal.Mathematics.Bezier4x3(new float3(0f, 0f, 0f), new float3(0f, 0f, 2.76f), new float3(2.24f, 0f, 5f), new float3(5f, 0f, 5f));
+        MarkingMesh.AddStroke(new Stroke { Curve = bend, Width = 0.4f }, float3.zero, vertices, triangles);
+        MarkingBoxes.Add(vertices, triangles, default, false, boxes);
+        bool closed = boxes.Count > 2;
+        for (int i = 0; i + 1 < boxes.Count; i++)
+        {
+            // The bend turns right: the left corners of its boxes meet.
+            float3 before = boxes[i].To - math.cross(boxes[i].Up, boxes[i].Forward) * 0.2f, after = boxes[i + 1].From - math.cross(boxes[i + 1].Up, boxes[i + 1].Forward) * 0.2f;
+            closed &= math.dot(boxes[i].Forward, boxes[i + 1].Forward) < 0.9999f && math.distance(before, after) < 0.001f;
+        }
+        Check(closed, "no notch between the " + boxes.Count + " boxes of a bend");
+    }
+
+    /// <summary>Ends that stay square: another colour, a third line through, two lines leaving almost together.</summary>
+    private static void CheckSquareEnds()
+    {
+        for (int kind = 0; kind < 3; kind++)
+        {
+            var boxes = new List<PaintBox>();
+            var ends = new List<PaintEnd>();
+            float3[] away = { new float3(3f, 0f, 0f), kind == 2 ? new float3(3f, 0f, 0.5f) : new float3(1f, 0f, 3f), new float3(-3f, 0f, 1f) };
+            for (int i = 0; i < (kind == 1 ? 3 : 2); i++)
+            {
+                boxes.Add(new PaintBox { To = away[i], Up = new float3(0f, 1f, 0f), Width = 0.2f, Color = new UnityEngine.Color32((byte)(kind == 0 ? i : 0), 0, 0, 255) });
+                ends.Add(MarkingBoxes.GetEnd(boxes, i, false, i));
+            }
+            int count = boxes.Count;
+            MarkingBoxes.JoinEnds(boxes, ends);
+            Check(boxes.Count == count && boxes.TrueForAll(box => math.all(box.From == float3.zero)), "ends left alone, case " + kind);
+        }
+    }
+
     private static int Main()
     {
         // Two 3 m lanes share their middle border: 4 raw borders become 3 points.
@@ -218,6 +299,19 @@ internal static class Program
         bool tilted = vertices.Count > 0;
         foreach (float3 v in vertices) tilted &= Near(v.y, 0.5f + 0.1f * v.x);
         Check(tilted, "wide ribbon edges follow the cross slope");
+
+        // Corners between lines, whatever their angle, widths and directions.
+        foreach (float angle in new[] { 35f, 60f, 75f, 90f, 120f, 150f, 175f })
+        {
+            foreach (bool flip in new[] { false, true }) CheckCorner(angle, 0.1f, false, flip);
+        }
+        foreach (float angle in new[] { 60f, 90f, 100f })
+        {
+            foreach (bool flip in new[] { false, true }) CheckCorner(angle, 0.2f, flip, false);
+        }
+
+        CheckBend();
+        CheckSquareEnds();
 
         // Part layout: crossings between lines.
         var axis = MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(10f, 0f, 0f));

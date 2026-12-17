@@ -31,8 +31,6 @@ namespace IMT.Systems
         /// </summary>
         private const float kDecalTop = 0.15f;
         private const float kDecalBottom = 3f * kDecalTop;
-        /// <summary>How far a merged decal box may stray from its ribbon: well inside the margin the box keeps around the road.</summary>
-        private const float kMaxSag = 0.03f;
         /// <summary>A filler is painted by square boxes of this size, in metres, each with its own mask.</summary>
         private const float kTileSize = 3.2f;
         private const int kTilePixels = 128;
@@ -101,6 +99,8 @@ namespace IMT.Systems
         private readonly List<Entity> m_Unseen = new List<Entity>();
         private readonly List<float3> m_Vertices = new List<float3>();
         private readonly List<int> m_Triangles = new List<int>();
+        private readonly List<PaintBox> m_Boxes = new List<PaintBox>();
+        private readonly List<PaintEnd> m_Ends = new List<PaintEnd>();
         private Material m_Material;
         private bool m_MaterialFailed;
         private MaterialPropertyBlock m_Block;
@@ -290,13 +290,14 @@ namespace IMT.Systems
             decals.Root = null;
             MarkingPoints.GetSurface(EntityManager, node, m_Surface);
             MarkingLayout.Build(EntityManager, node, m_Points, m_Parts, m_Anchors, m_Shapes);
-            foreach (LinePart part in m_Parts)
+            BuildBoxes(origin);
+            if (m_Boxes.Count > 0) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
+            foreach (PaintBox box in m_Boxes)
             {
-                m_Strokes.Clear();
-                MarkingLayout.GetStrokes(part, m_Strokes);
-                if (!BuildRibbons(origin)) continue;
-                if (decals.Root == null) decals.Root = new GameObject("IMT markings") { hideFlags = HideFlags.HideAndDontSave };
-                AddBoxes(decals.Root.transform, origin, part.Look.Color, part.Look.Style == LineStyle.SharkTeeth, material);
+                SetBlock(box.Color, box.Tooth ? GetTooth() : Texture2D.whiteTexture);
+                var scale = new Vector3(box.Width, kDecalTop + kDecalBottom, math.distance(box.From, box.To));
+                Vector3 centre = origin + (box.From + box.To) * 0.5f + box.Up * ((kDecalTop - kDecalBottom) * 0.5f);
+                AddBox(decals.Root.transform, Matrix4x4.TRS(centre, Quaternion.LookRotation(box.To - box.From, box.Up), scale), material, 0);
             }
             m_Holes.Clear();
             foreach (LinePart part in m_Parts)
@@ -407,13 +408,6 @@ namespace IMT.Systems
             return texture;
         }
 
-        /// <summary>One renderer per projection box of the line just built, set up as road decals.</summary>
-        private void AddBoxes(Transform parent, float3 origin, Color color, bool teeth, Material material)
-        {
-            SetBlock(color, teeth ? GetTooth() : Texture2D.whiteTexture);
-            foreach (Matrix4x4 box in GetBoxes(origin)) AddBox(parent, box, material, 0);
-        }
-
         /// <summary>The paint of the next boxes.</summary>
         private void SetBlock(Color color, Texture2D texture)
         {
@@ -422,6 +416,7 @@ namespace IMT.Systems
             m_Block.SetTexture(s_MainTex, texture);
         }
 
+        /// <summary>One renderer for a projection box, set up as a road decal.</summary>
         private void AddBox(Transform parent, Matrix4x4 box, Material material, int order)
         {
             var go = new GameObject("IMT decal") { hideFlags = HideFlags.HideAndDontSave };
@@ -442,13 +437,29 @@ namespace IMT.Systems
             renderer.sortingOrder = order;
         }
 
-        /// <summary>Ribbons of the current strokes (relative to the origin, laid on the surface); false when there is nothing to draw.</summary>
-        private bool BuildRibbons(float3 origin)
+        /// <summary>The boxes of every line part (relative to the origin, laid on the surface), their corners closed.</summary>
+        private void BuildBoxes(float3 origin)
         {
-            m_Vertices.Clear();
-            m_Triangles.Clear();
-            foreach (Stroke stroke in m_Strokes) MarkingMesh.AddStroke(stroke, origin, m_Vertices, m_Triangles, m_Surface);
-            return m_Triangles.Count > 0;
+            m_Boxes.Clear();
+            m_Ends.Clear();
+            foreach (LinePart part in m_Parts)
+            {
+                m_Strokes.Clear();
+                MarkingLayout.GetStrokes(part, m_Strokes);
+                foreach (Stroke stroke in m_Strokes)
+                {
+                    m_Vertices.Clear();
+                    m_Triangles.Clear();
+                    MarkingMesh.AddStroke(stroke, origin, m_Vertices, m_Triangles, m_Surface);
+                    if (m_Triangles.Count == 0) continue;
+                    int first = m_Boxes.Count;
+                    MarkingBoxes.Add(m_Vertices, m_Triangles, part.Look.Color, stroke.Teeth, m_Boxes);
+                    if (part.Crosswalk || stroke.Dash > 0f) continue;
+                    m_Ends.Add(MarkingBoxes.GetEnd(m_Boxes, first, false, part.Line));
+                    m_Ends.Add(MarkingBoxes.GetEnd(m_Boxes, m_Boxes.Count - 1, true, part.Line));
+                }
+            }
+            MarkingBoxes.JoinEnds(m_Boxes, m_Ends);
         }
 
         private static void Release(NodeDecals decals)
@@ -464,60 +475,6 @@ namespace IMT.Systems
             UnityEngine.Object.Destroy(tiles.Root);
             foreach (Texture2D texture in tiles.Textures) UnityEngine.Object.Destroy(texture);
         }
-
-        /// <summary>
-        /// Projection boxes covering the ribbons just built by <see cref="BuildRibbons"/>. Each ribbon quad is 12 indices starting at its first
-        /// vertex; consecutive quads are merged into one box while it stays on the ribbon (a long box over a domed intersection
-        /// would sink its middle under the asphalt).
-        /// </summary>
-        private List<Matrix4x4> GetBoxes(float3 origin)
-        {
-            var boxes = new List<Matrix4x4>();
-            int start = -1, end = -1;
-            for (int k = 0; k <= m_Triangles.Count; k += 12)
-            {
-                int quad = k < m_Triangles.Count ? m_Triangles[k] : -1;
-                if (start >= 0 && quad == end && IsStraight(start, quad + 2))
-                {
-                    end = quad + 2;
-                    continue;
-                }
-                if (start >= 0)
-                {
-                    float3 from = Centre(start), to = Centre(end);
-                    // Tilted as the ribbon is across (on a slope), as filler tiles are: paint is whole only near the box's middle height.
-                    float3 up = math.normalizesafe(math.cross(to - from, m_Vertices[start + 1] - m_Vertices[start] + m_Vertices[end + 1] - m_Vertices[end]), new float3(0f, 1f, 0f));
-                    if (up.y < 0f) up = -up;
-                    var scale = new Vector3(math.distance(m_Vertices[start], m_Vertices[start + 1]), kDecalTop + kDecalBottom, math.distance(from, to));
-                    boxes.Add(Matrix4x4.TRS(origin + (from + to) * 0.5f + up * ((kDecalTop - kDecalBottom) * 0.5f), Quaternion.LookRotation(to - from, up), scale));
-                }
-                start = quad;
-                end = quad + 2;
-            }
-            return boxes;
-        }
-
-        /// <summary>
-        /// True when every ribbon point (both edges and the centre) between the two vertex pairs is within <see cref="kMaxSag"/> of the
-        /// line joining them: the edges catch a ribbon twisting with the road's cross slope along a straight axis.
-        /// </summary>
-        private bool IsStraight(int from, int to)
-        {
-            for (int s = 0; s < 3; s++)
-            {
-                float3 a = Across(from, s), direction = math.normalizesafe(Across(to, s) - a);
-                for (int i = from + 2; i < to; i += 2)
-                {
-                    if (math.length(math.cross(Across(i, s) - a, direction)) > kMaxSag) return false;
-                }
-            }
-            return true;
-        }
-
-        private float3 Centre(int pair) => Across(pair, 1);
-
-        /// <summary>A point across a vertex pair: 0 its left vertex, 1 the centre, 2 the right one.</summary>
-        private float3 Across(int pair, int s) => math.lerp(m_Vertices[pair], m_Vertices[pair + 1], s * 0.5f);
 
         /// <summary>
         /// A white triangle in the alpha channel: base on the whole u = 0 edge, point at (1, 0.5). In a decal box, u goes to the right of

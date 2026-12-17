@@ -11,6 +11,7 @@
 	<ItemGroup>
 		<Compile Include="..\Markings\MarkingStrokes.cs" />
 		<Compile Include="..\Markings\MarkingMesh.cs" />
+		<Compile Include="..\Markings\MarkingBoxes.cs" />
 		<Compile Include="..\Markings\MarkingSurface.cs" />
 		<Compile Include="..\Markings\MarkingParts.cs" />
 		<Compile Include="..\Markings\MarkingAnchors.cs" />
