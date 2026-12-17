@@ -46,7 +46,7 @@ namespace IMT
     public enum ColorInputMode
     {
         Hex,
-        Rgba, // No alpha field any more; the name is kept for saved settings.
+        Rgba,
     }
 
     public class LocaleEN : IDictionarySource
@@ -67,9 +67,9 @@ namespace IMT
                 { m_Setting.GetOptionGroupLocaleID(Setting.kInterfaceGroup), "Interface" },
                 { m_Setting.GetOptionGroupLocaleID(Setting.kKeybindingGroup), "Key bindings" },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.ColorInput)), "Color input" },
-                { m_Setting.GetOptionDescLocaleID(nameof(Setting.ColorInput)), "How the panel edits a color: hexadecimal, or red, green and blue fields (0-255)." },
-                { m_Setting.GetEnumValueLocaleID(ColorInputMode.Hex), "Hexadecimal" },
-                { m_Setting.GetEnumValueLocaleID(ColorInputMode.Rgba), "RGB" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.ColorInput)), "How the panel edits a color: hexadecimal with an opacity in percent, or red, green, blue and alpha fields (0-255)." },
+                { m_Setting.GetEnumValueLocaleID(ColorInputMode.Hex), "Hex + opacity" },
+                { m_Setting.GetEnumValueLocaleID(ColorInputMode.Rgba), "RGBA" },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.ToggleToolBinding)), "Open the marking tool" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.ToggleToolBinding)), "Opens or closes the intersection marking tool." },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.ResetBindings)), "Reset key bindings" },

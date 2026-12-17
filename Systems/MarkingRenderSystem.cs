@@ -417,7 +417,6 @@ namespace IMT.Systems
         /// <summary>The paint of the next boxes.</summary>
         private void SetBlock(Color color, Texture2D texture)
         {
-            color.a = 1f;
             m_Block.SetColor(s_BaseColor, color);
             m_Block.SetTexture(s_BaseColorMap, texture);
             m_Block.SetTexture(s_MainTex, texture);
@@ -661,7 +660,7 @@ namespace IMT.Systems
                 m_Strokes.Clear();
                 MarkingStrokes.GetStrokes(m_Tool.NewCrosswalk, points[first].Point, points[hovered].Point, true, m_Strokes);
                 Color color = m_Tool.NewCrosswalk.Color;
-                color.a = 0.55f; // Not the saved opacity: the panel no longer edits it.
+                color.a *= 0.6f;
                 DrawStrokes(buffer, color, surface);
             }
         }

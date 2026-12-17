@@ -15,7 +15,7 @@ This is a port of [NodeMarkup](https://github.com/MacSergey/NodeMarkup), the Cit
 - Crosswalks across a road end: zebra, double zebra, solid, parallel solid or dashed lines, ladder, chessboard, with their depth, stripes and offset from the road. Lines starting or ending in a crosswalk stop at its border.
 - Stop lines across a road end, in the same styles. Shark teeth point at the arriving cars there.
 - Fillers: areas painted solid or with stripes, chevrons or a grid, with their width, spacing, angle and inset from the border. An area closed by lines can be filled in one click. Their sides follow the lines and the road ends, and move with them.
-- Style, colour and sizes for each line, and for each segment of a line between two crossings, which can also be hidden.
+- Style, colour, opacity and sizes for each line, and for each segment of a line between two crossings, which can also be hidden.
 - Road points on every lane border, and at the kerb past a parking lane. A thin blue line on each road end shows the driving lanes. Road points can be dragged along their road end, or along their own lane line, back into the road or out into the intersection, and their lines follow.
 - Roundabouts: points on every lane border of the ring, in rows on each road's axis and between roads. A line between two rows follows the ring.
 - Quick colours and style templates, shared by every city. Line and stop line templates also hold the side offset and the trim of both ends.

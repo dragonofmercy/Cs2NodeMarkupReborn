@@ -8,7 +8,7 @@ export const nodeSelected$ = bindValue<boolean>(GROUP, "nodeSelected", false);
 export const lineCount$ = bindValue<number>(GROUP, "lineCount", 0);
 export const hideGame$ = bindValue<boolean>(GROUP, "hideGame", false);
 export const style$ = bindValue<number>(GROUP, "style", 0);
-export const color$ = bindValue<string>(GROUP, "color", "#FFFFFFE6"); // #RRGGBBAA
+export const color$ = bindValue<string>(GROUP, "color", "#FFFFFFFF"); // #RRGGBBAA
 export const width$ = bindValue<number>(GROUP, "width", 0.2);
 export const dash$ = bindValue<number>(GROUP, "dash", 1.5);
 export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
@@ -28,7 +28,7 @@ export const partSelected$ = bindValue<boolean>(GROUP, "partSelected", false); /
 export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
 export const wholeLine$ = bindValue<boolean>(GROUP, "wholeLine", false); // true for a filler
 export const stopLine$ = bindValue<boolean>(GROUP, "stopLine", false); // selection across one road end
-export const colorInput$ = bindValue<number>(GROUP, "colorInput", 0); // ColorInputMode: 0 hex, 1 RGB
+export const colorInput$ = bindValue<number>(GROUP, "colorInput", 0); // ColorInputMode: 0 hex + opacity, 1 RGBA
 export const presets$ = bindValue<string>(GROUP, "presets", ""); // JSON of Presets, "" before the first save
 
 export const toggle = () => trigger(GROUP, "toggle");
@@ -178,7 +178,7 @@ export interface Presets {
     broken?: boolean; // the file does not parse: never save over it
 }
 
-export const DEFAULT_COLORS: NamedColor[] = [{ name: "White", color: "#FFFFFFE6" }, { name: "Yellow", color: "#FFD21EE6" }];
+export const DEFAULT_COLORS: NamedColor[] = [{ name: "White", color: "#FFFFFFFF" }, { name: "Yellow", color: "#FFD21EFF" }];
 
 export const parsePresets = (json: string): Presets => {
     if (!json) return { colors: DEFAULT_COLORS, templates: [] };
