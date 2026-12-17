@@ -173,19 +173,19 @@ namespace IMT.Markings
         /// <summary>The look of a new line when no default template says otherwise.</summary>
         public static LineLook DefaultLine(bool stopLine) => new LineLook
         {
-            Style = LineStyle.Solid, Color = new UnityEngine.Color32(210, 210, 210, 255), Width = stopLine ? 0.4f : 0.2f, Dash = 1.5f, Gap = 1.5f,
+            Style = LineStyle.Solid, Color = new UnityEngine.Color32(167, 165, 163, 255), Width = stopLine ? 0.4f : 0.2f, Dash = 1.5f, Gap = 1.5f,
         };
 
         /// <summary>The look of a new crosswalk when no default template says otherwise, as in the original.</summary>
         public static LineLook DefaultCrosswalk => new LineLook
         {
-            Style = LineStyle.Zebra, Color = new UnityEngine.Color32(210, 210, 210, 255), Width = 2f, Dash = 0.4f, Gap = 0.6f, Offset = kCrosswalkOffset, LineWidth = 0.15f, OffsetAfter = kCrosswalkOffset,
+            Style = LineStyle.Zebra, Color = new UnityEngine.Color32(167, 165, 163, 255), Width = 2f, Dash = 0.4f, Gap = 0.6f, Offset = kCrosswalkOffset, LineWidth = 0.15f, OffsetAfter = kCrosswalkOffset,
         };
 
         /// <summary>The look of a new filler when no default template says otherwise.</summary>
         public static LineLook DefaultFiller(LineStyle style)
         {
-            var look = new LineLook { Style = style, Color = new UnityEngine.Color32(210, 210, 210, 255), Width = 0.5f, Gap = 1f, Angle = 45f };
+            var look = new LineLook { Style = style, Color = new UnityEngine.Color32(167, 165, 163, 255), Width = 0.5f, Gap = 1f, Angle = 45f };
             if (style == LineStyle.FillerChevron) look.Angle = 90f;
             if (style == LineStyle.FillerGrid) { look.Width = 0.15f; look.Gap = 0.75f; }
             return look;

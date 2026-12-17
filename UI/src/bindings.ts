@@ -8,7 +8,7 @@ export const nodeSelected$ = bindValue<boolean>(GROUP, "nodeSelected", false);
 export const lineCount$ = bindValue<number>(GROUP, "lineCount", 0);
 export const hideGame$ = bindValue<boolean>(GROUP, "hideGame", false);
 export const style$ = bindValue<number>(GROUP, "style", 0);
-export const color$ = bindValue<string>(GROUP, "color", "#D2D2D2FF"); // #RRGGBBAA
+export const color$ = bindValue<string>(GROUP, "color", "#A7A5A3FF"); // #RRGGBBAA
 export const width$ = bindValue<number>(GROUP, "width", 0.2);
 export const dash$ = bindValue<number>(GROUP, "dash", 1.5);
 export const gap$ = bindValue<number>(GROUP, "gap", 1.5);
@@ -178,7 +178,7 @@ export interface Presets {
     broken?: boolean; // the file does not parse: never save over it
 }
 
-export const DEFAULT_COLORS: NamedColor[] = [{ name: "White", color: "#D2D2D2FF" }, { name: "Yellow", color: "#FFD21EFF" }];
+export const DEFAULT_COLORS: NamedColor[] = [{ name: "White", color: "#A7A5A3FF" }, { name: "Yellow", color: "#B69138FF" }];
 
 export const parsePresets = (json: string): Presets => {
     if (!json) return { colors: DEFAULT_COLORS, templates: [] };

@@ -458,7 +458,7 @@ const ColorsTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
     const c = selected >= 0 ? colors[selected] : undefined;
     const edit = (change: Partial<b.NamedColor>) => setColors(colors.map((x, i) => i === selected ? { ...x, ...change } : x));
     const add = () => {
-        setColors([...colors, { name: "Color " + (colors.length + 1), color: "#D2D2D2FF" }]);
+        setColors([...colors, { name: "Color " + (colors.length + 1), color: "#A7A5A3FF" }]);
         setCurrent(colors.length);
     };
     return (
