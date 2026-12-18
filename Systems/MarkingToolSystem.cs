@@ -21,6 +21,7 @@ namespace IMT.Systems
     /// between them, or a part to select it; the panel edits the selection. Two edge points with no line between them draw one and
     /// select it whole. Holding Shift shows the crosswalk points: two of the same road end toggle a crosswalk.
     /// A click on a crosswalk selects it whole. Holding Alt draws a filler: click around an area, its first marker again to close it.
+    /// Holding Ctrl, two markers select the lines between them and a click on a part adds it to the selection or removes it.
     /// Right click steps back: last corner, pending click, selection, intersection, then tool.
     /// </summary>
     public partial class MarkingToolSystem : ToolBaseSystem
@@ -75,6 +76,8 @@ namespace IMT.Systems
 
         /// <summary>While Shift is held: the edge points become crosswalk points and markers are not shown.</summary>
         public bool CrosswalkMode { get; private set; }
+        /// <summary>While Ctrl is held (outside crosswalk and filler modes): two markers select the lines between them, a click on a part toggles it.</summary>
+        public bool PathMode { get; private set; }
         /// <summary>The markers, refreshed every frame: the first Points.Count entries are the edge points in Points order.</summary>
         public readonly List<Anchor> Anchors = new List<Anchor>();
         public int HoveredAnchor { get; private set; } = -1;
@@ -433,10 +436,12 @@ namespace IMT.Systems
             bool hasKeys = keyboard != null && !InputManager.instance.hasInputFieldFocus;
             bool filler = Contour.Count > 0 || (hasKeys && keyboard.altKey.isPressed);
             bool crosswalk = !filler && hasKeys && keyboard.shiftKey.isPressed;
-            if (crosswalk != CrosswalkMode || filler != FillerMode)
+            bool path = !filler && !crosswalk && hasKeys && keyboard.ctrlKey.isPressed;
+            if (crosswalk != CrosswalkMode || filler != FillerMode || path != PathMode)
             {
                 CrosswalkMode = crosswalk;
                 FillerMode = filler;
+                PathMode = path;
                 FirstPoint = FirstAnchor = m_PressAnchor = -1;
                 IsDragging = false;
             }
@@ -773,6 +778,13 @@ namespace IMT.Systems
                         FirstAnchor = HoveredAnchor;
                     }
                     else if (FirstAnchor == HoveredAnchor) FirstAnchor = -1;
+                    else if (PathMode)
+                    {
+                        DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
+                        List<PathSpan> spans = new List<PathSpan>();
+                        if (MarkingAnchors.TryGetPath(Anchors, Points.Count, FirstAnchor, HoveredAnchor, l => !lines[l].IsCrosswalk, spans)) SelectSpans(spans);
+                        FirstAnchor = -1;
+                    }
                     else if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int line, out float2 range))
                     {
                         Select(line, range);
@@ -784,6 +796,10 @@ namespace IMT.Systems
                         FirstAnchor = -1;
                     }
                     else FirstAnchor = HoveredAnchor;
+                }
+                else if (HoveredPart >= 0 && PathMode && !Parts[HoveredPart].Crosswalk && !SelectionIsCrosswalk && !HasFiller)
+                {
+                    TogglePart(HoveredPart);
                 }
                 else if (HoveredPart >= 0)
                 {
