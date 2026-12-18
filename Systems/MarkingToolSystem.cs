@@ -488,6 +488,8 @@ namespace IMT.Systems
                     float best = kPillPickRadius;
                     for (int i = 0; i < Points.Count; i++)
                     {
+                        // No crosswalk across the ring of a roundabout.
+                        if (MarkingPoints.IsRing(Points[i].Index)) continue;
                         float distance = MathUtils.Distance(CrosswalkPill(Points[i].Point).xz, position, out _);
                         if (distance < best) { best = distance; HoveredPoint = i; }
                     }

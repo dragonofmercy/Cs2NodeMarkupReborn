@@ -604,6 +604,7 @@ namespace IMT.Systems
             // Crosswalk points: one pill per point across the road end, coloured by its place on that end, filled when hovered or picked.
             for (int i = 0; i < points.Count; i++)
             {
+                if (MarkingPoints.IsRing(points[i].Index)) continue;
                 MarkingPoint point = points[i].Point;
                 Color color = s_CrosswalkColors[points[i].Index % s_CrosswalkColors.Length];
                 Color fill = i == m_Tool.FirstPoint || i == m_Tool.HoveredPoint ? color : new Color(color.r, color.g, color.b, 0.15f);

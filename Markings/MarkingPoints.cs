@@ -250,6 +250,9 @@ namespace IMT.Markings
 
         private static int RingRow(int index) => index >= kRingIndex ? (index - kRingIndex) / kRingSlots : -1;
 
+        /// <summary>A point across the ring of a roundabout, not of a road end.</summary>
+        public static bool IsRing(int index) => index >= kRingIndex;
+
         /// <summary>Two points on one road end, or on one row of a ring: a line between them runs straight across.</summary>
         public static bool SameEnd(Entity edgeA, int indexA, Entity edgeB, int indexB) => edgeA == edgeB && RingRow(indexA) == RingRow(indexB);
 
