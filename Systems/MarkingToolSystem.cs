@@ -120,19 +120,19 @@ namespace IMT.Systems
         /// <summary>The selection spans more than one entry (several lines, or pieces of one).</summary>
         public bool IsMultiSelection => HasSelection && m_Selection.Count > 1;
         /// <summary>The selection joins two points of one road end: a stop line (its own templates).</summary>
-        public bool IsStopLine => HasSelection && !IsMultiSelection && MarkingPoints.SameEnd(m_Selection[0].EdgeA, m_Selection[0].IndexA, m_Selection[0].EdgeB, m_Selection[0].IndexB);
+        public bool IsStopLine => HasSelection && !IsMultiSelection && MarkingPoints.SameEnd(Main.EdgeA, Main.IndexA, Main.EdgeB, Main.IndexB);
         /// <summary>Look shown in the panel: the selected part closest to the start of the range, or the selected filler.</summary>
         public LineLook SelectedLook => HasSelection ? Parts[m_SelLookPart].Look : HasFiller ? EntityManager.GetBuffer<MarkingFiller>(SelectedNode, true)[SelectedFiller].Look : default;
         /// <summary>The selection is a crosswalk (always whole): it takes crosswalk styles only.</summary>
         public bool SelectionIsCrosswalk => HasSelection && Parts[m_SelLookPart].Crosswalk;
 
         /// <summary>The ends of the selected whole line or crosswalk can be shifted sideways.</summary>
-        public bool CanOffset => HasSelection && !IsMultiSelection && SelectionIsWholeLine && m_Selection[0].Line < LineCount;
+        public bool CanOffset => HasSelection && !IsMultiSelection && SelectionIsWholeLine && Main.Line < LineCount;
         /// <summary>
         /// The ends of the selection, whole line or not, can be cut (not a crosswalk). LineCount: the panel also asks
         /// while a city loads, when the node of the last selection is already destroyed.
         /// </summary>
-        public bool CanTrim => HasSelection && !IsMultiSelection && !SelectionIsCrosswalk && m_Selection[0].Line < LineCount;
+        public bool CanTrim => HasSelection && !IsMultiSelection && !SelectionIsCrosswalk && Main.Line < LineCount;
         /// <summary>
         /// Sideways shifts (x: A end, y: B end) and cuts (z: A, w: B) of the selected line. Selected segments
         /// have no shifts, and the cuts of the two ends of the selection.
@@ -141,7 +141,7 @@ namespace IMT.Systems
         {
             get
             {
-                if (CanOffset) return EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[m_Selection[0].Line].Offsets;
+                if (CanOffset) return EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[Main.Line].Offsets;
                 if (CanTrim) return new float4(0f, 0f, Parts[SelectedParts[0]].Look.CutA, Parts[LastSelected].Look.CutB);
                 return float4.zero;
             }
@@ -160,9 +160,9 @@ namespace IMT.Systems
                     return;
                 }
                 DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
-                MarkingLine line = lines[m_Selection[0].Line];
+                MarkingLine line = lines[Main.Line];
                 line.Offsets = value;
-                lines[m_Selection[0].Line] = line;
+                lines[Main.Line] = line;
             }
         }
 
@@ -194,8 +194,7 @@ namespace IMT.Systems
             startIsB = false;
             sign = 1f;
             if (!CanOffset && !CanTrim) return;
-            SelectionEntry main = m_Selection[0];
-            int a = MarkingPoints.IndexOf(Points, main.EdgeA, main.IndexA), b = MarkingPoints.IndexOf(Points, main.EdgeB, main.IndexB);
+            int a = MarkingPoints.IndexOf(Points, Main.EdgeA, Main.IndexA), b = MarkingPoints.IndexOf(Points, Main.EdgeB, Main.IndexB);
             start = a;
             if (a >= 0 && b >= 0)
             {
@@ -204,7 +203,7 @@ namespace IMT.Systems
             }
             if (CanOffset) return;
             float t = startIsB ? Parts[LastSelected].Range.y : Parts[SelectedParts[0]].Range.x;
-            start = Anchors.FindIndex(anchor => anchor.Hits.Exists(hit => hit.Line == main.Line && hit.T == t));
+            start = Anchors.FindIndex(anchor => anchor.Hits.Exists(hit => hit.Line == Main.Line && hit.T == t));
         }
 
         /// <summary>
@@ -241,6 +240,8 @@ namespace IMT.Systems
 
         // Entry 0 plays the single selection's role: look shown, stop line, start marker, offsets.
         private readonly List<SelectionEntry> m_Selection = new List<SelectionEntry>();
+        // Valid only when HasSelection.
+        private SelectionEntry Main => m_Selection[0];
         private int m_SelLookPart = -1;
         private int m_LastClickLine = -1;
         private float m_LastClickTime;
@@ -301,9 +302,9 @@ namespace IMT.Systems
             {
                 // A crosswalk has no segments: its look is the line's.
                 DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode);
-                MarkingLine line = lines[m_Selection[0].Line];
+                MarkingLine line = lines[Main.Line];
                 line.SetLook(change(line.Look));
-                lines[m_Selection[0].Line] = line;
+                lines[Main.Line] = line;
                 return;
             }
             EditParts((_, look) => change(look));
@@ -554,17 +555,19 @@ namespace IMT.Systems
             SelectionBands.Clear();
             if (m_Selection.Count == 0) return;
             bool hasLines = SelectedNode != Entity.Null && EntityManager.HasBuffer<MarkingLine>(SelectedNode);
+            DynamicBuffer<MarkingLine> lines = hasLines ? EntityManager.GetBuffer<MarkingLine>(SelectedNode, true) : default;
             for (int e = 0; e < m_Selection.Count; e++)
             {
                 SelectionEntry entry = m_Selection[e];
-                entry.Line = -1;
-                if (hasLines)
+                bool IsEntryLine(int i) => i >= 0 && i < lines.Length && lines[i].IsFrom(entry.EdgeA, entry.IndexA, entry.EdgeB, entry.IndexB) && lines[i].IsCrosswalk == entry.Crosswalk;
+                // Last frame's index first: lines only move when one is removed.
+                if (!hasLines) entry.Line = -1;
+                else if (!IsEntryLine(entry.Line))
                 {
-                    DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
+                    entry.Line = -1;
                     for (int i = 0; i < lines.Length; i++)
                     {
-                        MarkingLine line = lines[i];
-                        if (line.IsFrom(entry.EdgeA, entry.IndexA, entry.EdgeB, entry.IndexB) && line.IsCrosswalk == entry.Crosswalk) { entry.Line = i; break; }
+                        if (IsEntryLine(i)) { entry.Line = i; break; }
                     }
                 }
                 int first = SelectedParts.Count, lookPart = -1;
@@ -592,25 +595,7 @@ namespace IMT.Systems
                 m_Selection[e] = entry;
                 SelectionBands.Add(MathUtils.Cut(Parts[SelectedParts[first]].Axis, entry.Range));
             }
-            // Entries of one line that touch or overlap become one (kept at the first), so a line selected in pieces counts as one.
-            bool merged = false;
-            for (int a = 0; a < m_Selection.Count; a++)
-            {
-                for (int b = m_Selection.Count - 1; b > a; b--)
-                {
-                    SelectionEntry kept = m_Selection[a], other = m_Selection[b];
-                    if (kept.Line != other.Line || other.Range.x > kept.Range.y + 1e-3f || kept.Range.x > other.Range.y + 1e-3f) continue;
-                    kept.Range = new float2(math.min(kept.Range.x, other.Range.x), math.max(kept.Range.y, other.Range.y));
-                    m_Selection[a] = kept;
-                    m_Selection.RemoveAt(b);
-                    merged = true;
-                    // The wider range may now touch an entry already passed.
-                    b = m_Selection.Count;
-                }
-            }
-            // Again to rebuild SelectedParts and the bands; ends, each pass that merges has fewer entries.
-            if (merged) ResolveSelection();
-            else if (m_Selection.Count == 0) ClearSelection();
+            if (m_Selection.Count == 0) ClearSelection();
         }
 
         private int FindMarker(float2 position)
@@ -661,38 +646,38 @@ namespace IMT.Systems
         /// </summary>
         private void CtrlClickMarker(int marker)
         {
-            var spans = new List<PathSpan>();
+            var starts = new List<int>();
             if (HasSelection && !SelectionIsCrosswalk)
             {
-                var ends = new List<int>();
                 foreach (SelectionEntry entry in m_Selection)
                 {
                     for (int side = 0; side < 2; side++)
                     {
                         float t = entry.Range[side];
                         int end = Anchors.FindIndex(anchor => anchor.Hits.Exists(hit => hit.Line == entry.Line && math.abs(hit.T - t) < 1e-3f));
-                        if (end >= 0 && !ends.Contains(end)) ends.Add(end);
+                        if (end >= 0 && !starts.Contains(end)) starts.Add(end);
                     }
                 }
-                if (ends.Contains(marker)) return;
+                if (starts.Contains(marker)) return;
                 float2 at = Anchors[marker].Position.xz;
-                ends.Sort((x, y) => math.distance(Anchors[x].Position.xz, at).CompareTo(math.distance(Anchors[y].Position.xz, at)));
-                foreach (int end in ends)
-                {
-                    if (!TryLink(end, marker, spans)) continue;
-                    AddSpans(spans);
-                    break;
-                }
+                starts.Sort((x, y) => math.distance(Anchors[x].Position.xz, at).CompareTo(math.distance(Anchors[y].Position.xz, at)));
+                // Going on from the selection drops a pending start, linked or not.
                 PathStart = -1;
-                return;
             }
-            if (HasSelection || HasFiller) ClearSelection();
-            if (PathStart < 0 || PathStart >= Anchors.Count) PathStart = marker;
-            else if (PathStart == marker) PathStart = -1;
-            else if (TryLink(PathStart, marker, spans))
+            else
             {
+                if (HasSelection || HasFiller) ClearSelection();
+                if (PathStart < 0 || PathStart >= Anchors.Count) PathStart = marker;
+                else if (PathStart == marker) PathStart = -1;
+                else starts.Add(PathStart);
+            }
+            var spans = new List<PathSpan>();
+            foreach (int start in starts)
+            {
+                if (!TryLink(start, marker, spans)) continue;
                 AddSpans(spans);
                 PathStart = -1;
+                break;
             }
         }
 
@@ -711,16 +696,35 @@ namespace IMT.Systems
             return MarkingAnchors.TryGetPath(Anchors, Points.Count, from, to, l => !lines[l].IsCrosswalk, spans);
         }
 
-        /// <summary>Adds one entry per span of a path to the selection (crosswalks left out); touching entries of a line merge.</summary>
+        /// <summary>Adds one entry per span of a path (from TryLink, no crosswalks) to the selection; touching entries of a line merge.</summary>
         private void AddSpans(List<PathSpan> spans)
         {
             DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
-            foreach (PathSpan span in spans)
-            {
-                if (!lines[span.Line].IsCrosswalk) m_Selection.Add(EntryOf(lines[span.Line], span.Range));
-            }
+            foreach (PathSpan span in spans) AddEntry(EntryOf(lines[span.Line], span.Range));
             SelectedFiller = -1;
             ResolveSelection();
+        }
+
+        /// <summary>
+        /// Adds an entry to the selection, merged with the entries of its line it touches or overlaps (kept at the first of them),
+        /// so a line selected in pieces counts as one.
+        /// </summary>
+        private void AddEntry(SelectionEntry entry)
+        {
+            int at = m_Selection.Count;
+            for (int i = 0; i < m_Selection.Count; i++)
+            {
+                SelectionEntry other = m_Selection[i];
+                bool sameLine = other.EdgeA == entry.EdgeA && other.IndexA == entry.IndexA && other.EdgeB == entry.EdgeB && other.IndexB == entry.IndexB && other.Crosswalk == entry.Crosswalk;
+                if (!sameLine || other.Range.x > entry.Range.y + 1e-3f || entry.Range.x > other.Range.y + 1e-3f) continue;
+                entry.Range = new float2(math.min(entry.Range.x, other.Range.x), math.max(entry.Range.y, other.Range.y));
+                entry.Line = other.Line;
+                m_Selection.RemoveAt(i);
+                at = math.min(at, i);
+                // The wider range may now touch an entry already passed.
+                i = -1;
+            }
+            m_Selection.Insert(at, entry);
         }
 
         /// <summary>Adds a part (index in Parts) to the selection, or cuts it out of its entry when selected.</summary>
@@ -729,7 +733,7 @@ namespace IMT.Systems
             LinePart toggled = Parts[part];
             if (!SelectedParts.Contains(part))
             {
-                m_Selection.Add(EntryOf(EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[toggled.Line], toggled.Range));
+                AddEntry(EntryOf(EntityManager.GetBuffer<MarkingLine>(SelectedNode, true)[toggled.Line], toggled.Range));
                 SelectedFiller = -1;
                 ResolveSelection();
                 return;
@@ -740,9 +744,10 @@ namespace IMT.Systems
             SelectionEntry before = m_Selection[e], after = before;
             before.Range.y = toggled.Range.x;
             after.Range.x = toggled.Range.y;
+            bool Keeps(SelectionEntry piece) => piece.Range.y - piece.Range.x >= 1e-3f;
             m_Selection.RemoveAt(e);
-            if (after.Range.y - after.Range.x >= 1e-3f) m_Selection.Insert(e, after);
-            if (before.Range.y - before.Range.x >= 1e-3f) m_Selection.Insert(e, before);
+            if (Keeps(after)) m_Selection.Insert(e, after);
+            if (Keeps(before)) m_Selection.Insert(e, before);
             if (m_Selection.Count == 0) ClearSelection();
             else ResolveSelection();
         }
@@ -949,7 +954,7 @@ namespace IMT.Systems
         /// <summary>Hides the selected line or span, or shows it when part of it is hidden. Crosswalks and fillers have no visibility.</summary>
         public void ToggleSelectionHidden()
         {
-            if (!HasSelection || m_Selection[0].Crosswalk) return;
+            if (!HasSelection || Main.Crosswalk) return;
             bool hidden = !SelectionHasHidden;
             EditSelection(l => { l.Hidden = hidden; return l; });
         }
@@ -960,12 +965,9 @@ namespace IMT.Systems
             else if (SelectionIsWholeLine)
             {
                 List<int> indices = m_Selection.ConvertAll(entry => entry.Line);
-                indices.Sort();
-                // From the highest: RemoveLine shifts the indices after it (and clears the selection, already copied).
-                for (int i = indices.Count - 1; i >= 0; i--)
-                {
-                    if (i == indices.Count - 1 || indices[i] != indices[i + 1]) RemoveLine(indices[i]);
-                }
+                // From the highest: RemoveLine shifts the indices after it (and clears the selection, already copied). Whole-line entries of one line merge: no duplicates.
+                indices.Sort((x, y) => y.CompareTo(x));
+                foreach (int index in indices) RemoveLine(index);
             }
         }
 
