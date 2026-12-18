@@ -174,7 +174,7 @@ namespace IMT.Markings
                 }
             }
             int roads = result.Count;
-            if (!GetRingPoints(em, node, result, lift)) GetThroughPoints(node, result, first, roads, lift);
+            if (!GetRingPoints(em, node, result, lift)) GetThroughPoints(em, node, result, first, roads, lift);
         }
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
@@ -338,12 +338,13 @@ namespace IMT.Markings
 
         /// <summary>
         /// Appends rows of points across each road running straight through a crossing (two road ends near in line, with as many
-        /// points) with no other road on one of its sides (a T, not an X: there the rows would crowd the centre), saved like ring rows
+        /// points) with no other road on one of its sides (a T, not an X: there the rows would crowd the centre) and a side road with a
+        /// median (its wide mouth leaves the through road without a line to stop at), saved like ring rows
         /// with the node as their edge, slots from 0: one row in the middle, each point on the line a marking would draw between the
         /// matching points of the two ends.
         /// <paramref name="first"/> to <paramref name="last"/> are the road end points in <paramref name="result"/>, grouped by edge.
         /// </summary>
-        private static void GetThroughPoints(Entity node, List<NodePoint> result, int first, int last, MarkingSurface lift)
+        private static void GetThroughPoints(EntityManager em, Entity node, List<NodePoint> result, int first, int last, MarkingSurface lift)
         {
             s_Ends.Clear();
             for (int i = first; i < last; i++)
@@ -363,15 +364,16 @@ namespace IMT.Markings
                     NodePoint pa = result[endA.x], pb = result[endB.x];
                     if (math.dot(Flat(pa.Point.Direction), Flat(pb.Point.Direction)) > -kThroughCos) continue;
                     float2 axis = math.normalizesafe(pb.Point.Position.xz - pa.Point.Position.xz);
-                    bool left = false, right = false;
+                    bool left = false, right = false, median = false;
                     for (int c = 0; c < s_Ends.Count; c++)
                     {
                         if (c == a || c == b) continue;
                         float2 to = result[s_Ends[c].x].Point.Position.xz - pa.Point.Position.xz;
                         if (axis.x * to.y - axis.y * to.x > 0f) left = true;
                         else right = true;
+                        median |= HasMedian(em, result[s_Ends[c].x].Edge);
                     }
-                    if (left && right) continue;
+                    if (left && right || !median) continue;
                     // Both ends count their points from their edge's left: the other way round when the edges run head to head.
                     bool reversed = math.dot(pa.Across, pb.Across) < 0f;
                     s_Curves.Clear();
@@ -381,6 +383,34 @@ namespace IMT.Markings
                 }
             }
         }
+
+        private static readonly List<float2> s_Lanes = new List<float2>();
+
+        /// <summary>A road whose driving lanes leave a gap between them: a median, an island or a tram strip in the middle.</summary>
+        private static bool HasMedian(EntityManager em, Entity edge)
+        {
+            if (!em.HasComponent<Composition>(edge)) return false;
+            Entity composition = em.GetComponentData<Composition>(edge).m_Edge;
+            if (!em.HasBuffer<NetCompositionLane>(composition)) return false;
+            s_Lanes.Clear();
+            foreach (NetCompositionLane lane in em.GetBuffer<NetCompositionLane>(composition, true))
+            {
+                if ((lane.m_Flags & LaneFlags.Road) == 0 || (lane.m_Flags & LaneFlags.Master) != 0 || !em.HasComponent<NetLaneData>(lane.m_Lane)) continue;
+                float half = em.GetComponentData<NetLaneData>(lane.m_Lane).m_Width * 0.5f;
+                s_Lanes.Add(new float2(lane.m_Position.x - half, lane.m_Position.x + half));
+            }
+            s_Lanes.Sort((x, y) => x.x.CompareTo(y.x));
+            float reach = float.MinValue;
+            for (int i = 0; i < s_Lanes.Count; i++)
+            {
+                if (i > 0 && s_Lanes[i].x - reach > kMedianGap) return true;
+                reach = math.max(reach, s_Lanes[i].y);
+            }
+            return false;
+        }
+
+        // Lanes further apart than this have a median between them; lane borders merge within MarkingStrokes.kMergeDistance.
+        private const float kMedianGap = 0.5f;
 
         /// <summary>One row across the middle of s_Curves, left out when the road ends are too close for it.</summary>
         private static void AddThroughRow(Entity node, List<NodePoint> result, MarkingSurface lift, ref int row)
