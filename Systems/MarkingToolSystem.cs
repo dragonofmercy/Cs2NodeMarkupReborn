@@ -780,9 +780,10 @@ namespace IMT.Systems
                     else if (FirstAnchor == HoveredAnchor) FirstAnchor = -1;
                     else if (PathMode)
                     {
-                        DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
+                        // A node may have fillers and no MarkingLine buffer: no line, no path.
+                        DynamicBuffer<MarkingLine> lines = LineCount > 0 ? EntityManager.GetBuffer<MarkingLine>(SelectedNode, true) : default;
                         List<PathSpan> spans = new List<PathSpan>();
-                        if (MarkingAnchors.TryGetPath(Anchors, Points.Count, FirstAnchor, HoveredAnchor, l => !lines[l].IsCrosswalk, spans)) SelectSpans(spans);
+                        if (LineCount > 0 && MarkingAnchors.TryGetPath(Anchors, Points.Count, FirstAnchor, HoveredAnchor, l => !lines[l].IsCrosswalk, spans)) SelectSpans(spans);
                         FirstAnchor = -1;
                     }
                     else if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int line, out float2 range))
