@@ -17,8 +17,8 @@ namespace IMT.Systems
     /// longer resolve. Each marked node's road ends are remembered (not saved): when one goes and a new one with as many points comes
     /// at the same place, every reference moves to the new edge, its point indices reversed if the new edge runs the other way.
     /// The original NodeMarkup did the same (one entrance gone, one added, same point count).
-    /// The rows across a roundabout's ring are numbered from the road at the lowest angle: when a rebuilt road crosses -180 degrees
-    /// they all shift, and each saved row moves to the new row at its angle.
+    /// The rows of points saved with the node (across a roundabout's ring, across a road running through a crossing) are numbered
+    /// in an order that shifts when the roads change: each saved row moves to the new row at its angle.
     /// </summary>
     public partial class EdgeRemapSystem : GameSystemBase
     {
@@ -37,6 +37,8 @@ namespace IMT.Systems
         {
             public List<RoadEnd> Ends;
             public List<float> Rows;
+            // The rows only move with the roads: read again when a road changed, not every frame.
+            public bool RowsDirty = true;
         }
 
         // Rewrites one saved point; true when its offset must be negated (moved onto a reversed edge).
@@ -88,8 +90,9 @@ namespace IMT.Systems
                         if (now == null) continue;
                         if (state.Ends != null) Remap(node, state.Ends, now);
                         state.Ends = now;
+                        state.RowsDirty = true;
                     }
-                    RemapRows(node, state);
+                    if (state.RowsDirty) RemapRows(node, state);
                 }
             }
             m_Gone.Clear();
@@ -100,7 +103,7 @@ namespace IMT.Systems
             foreach (Entity node in m_Gone) m_States.Remove(node);
         }
 
-        /// <summary>Moves the saved ring points to the row now at their angle, when the rows were renumbered.</summary>
+        /// <summary>Moves the saved row points (ring, or across a road running through) to the row now at their angle, when the rows were renumbered.</summary>
         private void RemapRows(Entity node, NodeState state)
         {
             // A road going or still without geometry would count, or not, in the rows: wait for the node to settle.
@@ -109,7 +112,10 @@ namespace IMT.Systems
             {
                 if (EntityManager.HasComponent<Deleted>(edges[i].m_Edge) || !EntityManager.HasComponent<EdgeGeometry>(edges[i].m_Edge)) return;
             }
-            MarkingPoints.GetRingRows(EntityManager, node, m_NewRows);
+            MarkingPoints.GetRowAngles(EntityManager, node, m_NewRows);
+            state.RowsDirty = false;
+            // No rows now (ring lanes not built yet, a road no longer through): keep the old ones to match against later.
+            if (m_NewRows.Count == 0 && state.Rows != null && state.Rows.Count > 0) return;
             List<float> old = state.Rows;
             if (old == null)
             {

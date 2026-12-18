@@ -146,6 +146,7 @@ namespace IMT.Markings
             bool hasOffsets = em.HasBuffer<MarkingPointOffset>(node);
             DynamicBuffer<MarkingPointOffset> offsets = hasOffsets ? em.GetBuffer<MarkingPointOffset>(node, true) : default;
             DynamicBuffer<ConnectedEdge> edges = em.GetBuffer<ConnectedEdge>(node, true);
+            int first = result.Count;
             for (int i = 0; i < edges.Length; i++)
             {
                 Entity edge = edges[i].m_Edge;
@@ -172,7 +173,8 @@ namespace IMT.Markings
                     result.Add(new NodePoint { Edge = edge, Index = j, Point = point, Across = across, Offset = offset, Back = back, Limits = limits, Driving = j >= driving.x && j <= driving.y });
                 }
             }
-            GetRingPoints(em, node, result, lift);
+            int roads = result.Count;
+            if (!GetRingPoints(em, node, result, lift)) GetThroughPoints(node, result, first, roads, lift);
         }
 
         private static readonly List<MarkingPoint> s_Points = new List<MarkingPoint>();
@@ -270,9 +272,10 @@ namespace IMT.Markings
         /// A row on each road's axis, then the gap to the next road split in equal arcs of at most 90 degrees (at least one middle row).
         /// Lane borders come from the game's own ring lanes: centres at middle radius + (i + 0.5) x pitch (LaneSystem.CreateRoundaboutCarLanes).
         /// </summary>
-        private static void GetRingPoints(EntityManager em, Entity node, List<NodePoint> result, MarkingSurface lift)
+        /// Returns whether the node is a roundabout, even when it has no ring lanes to put points on.
+        private static bool GetRingPoints(EntityManager em, Entity node, List<NodePoint> result, MarkingSurface lift)
         {
-            if (!em.HasComponent<Node>(node) || !em.HasBuffer<ConnectedEdge>(node) || !em.HasBuffer<Game.Net.SubLane>(node)) return;
+            if (!em.HasComponent<Node>(node) || !em.HasBuffer<ConnectedEdge>(node)) return false;
             float3 center = em.GetComponentData<Node>(node).m_Position;
             float inner = 0f;
             DynamicBuffer<ConnectedEdge> edges = em.GetBuffer<ConnectedEdge>(node, true);
@@ -284,9 +287,9 @@ namespace IMT.Markings
                 if (isStart ? em.HasComponent<StartNodeGeometry>(edge) : em.HasComponent<EndNodeGeometry>(edge))
                     inner = math.max(inner, isStart ? em.GetComponentData<StartNodeGeometry>(edge).m_Geometry.m_MiddleRadius : em.GetComponentData<EndNodeGeometry>(edge).m_Geometry.m_MiddleRadius);
             }
-            if (inner <= 0f) return;
+            if (inner <= 0f) return false;
             GetRingRows(em, node, s_Rows);
-            if (s_Rows.Count == 0) return;
+            if (s_Rows.Count == 0 || !em.HasBuffer<Game.Net.SubLane>(node)) return true;
 
             s_Radii.Clear();
             DynamicBuffer<Game.Net.SubLane> lanes = em.GetBuffer<Game.Net.SubLane>(node, true);
@@ -303,10 +306,10 @@ namespace IMT.Markings
                 foreach (float r in s_Radii) known |= math.abs(r - a) < 0.3f;
                 if (!known) s_Radii.Add(a);
             }
-            if (s_Radii.Count == 0) return;
+            if (s_Radii.Count == 0) return true;
             s_Radii.Sort();
             float pitch = 2f * (s_Radii[0] - inner);
-            if (pitch <= 0f) return;
+            if (pitch <= 0f) return true;
 
             for (int row = 0; row < s_Rows.Count; row++)
             {
@@ -322,6 +325,112 @@ namespace IMT.Markings
                     result.Add(new NodePoint { Edge = node, Index = kRingIndex + row * kRingSlots + slot, Point = point, Across = radial });
                 }
             }
+            return true;
+        }
+
+        // Two road ends this close to in line (cos 30 degrees) carry one road through the crossing.
+        private const float kThroughCos = 0.866f;
+        // A through row closer than this to a road end or to another row is left out.
+        private const float kRowGap = 1f;
+
+        private static readonly List<int2> s_Ends = new List<int2>();
+        private static readonly List<Bezier4x3> s_Curves = new List<Bezier4x3>();
+
+        /// <summary>
+        /// Appends rows of points across each road running straight through a crossing (two road ends near in line, with as many
+        /// points), saved like ring rows with the node as their edge, slots from 0: one row in the middle, one facing each kerb of the
+        /// other roads. Each point lies on the line a marking would draw between the matching points of the two ends.
+        /// <paramref name="first"/> to <paramref name="last"/> are the road end points in <paramref name="result"/>, grouped by edge.
+        /// </summary>
+        private static void GetThroughPoints(Entity node, List<NodePoint> result, int first, int last, MarkingSurface lift)
+        {
+            s_Ends.Clear();
+            for (int i = first; i < last; i++)
+            {
+                if (i == first || result[i].Edge != result[i - 1].Edge) s_Ends.Add(new int2(i, 1));
+                else s_Ends[s_Ends.Count - 1] += new int2(0, 1);
+            }
+            int row = 0;
+            for (int a = 0; a < s_Ends.Count; a++)
+            {
+                for (int b = a + 1; b < s_Ends.Count; b++)
+                {
+                    int2 endA = s_Ends[a], endB = s_Ends[b];
+                    int count = endA.y;
+                    // shortcut: a road with more than kRingSlots lane borders gets no through row, widen the slots if one needs it.
+                    if (count != endB.y || count > kRingSlots) continue;
+                    NodePoint pa = result[endA.x], pb = result[endB.x];
+                    if (math.dot(Flat(pa.Point.Direction), Flat(pb.Point.Direction)) > -kThroughCos) continue;
+                    // Both ends count their points from their edge's left: the other way round when the edges run head to head.
+                    bool reversed = math.dot(pa.Across, pb.Across) < 0f;
+                    s_Curves.Clear();
+                    for (int k = 0; k < count; k++)
+                        s_Curves.Add(MarkingStrokes.GetCurve(result[endA.x + k].Point, result[endB.x + (reversed ? count - 1 - k : k)].Point, false));
+                    int rows = result.Count;
+                    AddThroughRow(node, result, rows, true, default, lift, ref row);
+                    for (int c = 0; c < s_Ends.Count; c++)
+                    {
+                        if (c == a || c == b) continue;
+                        AddThroughRow(node, result, rows, false, result[s_Ends[c].x].Point.Position.xz, lift, ref row);
+                        AddThroughRow(node, result, rows, false, result[s_Ends[c].x + s_Ends[c].y - 1].Point.Position.xz, lift, ref row);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// One row across s_Curves: in their middle, or where each passes nearest <paramref name="facing"/>. Left out near a road end or
+        /// near a row of the same road from <paramref name="rows"/> on.
+        /// </summary>
+        private static void AddThroughRow(Entity node, List<NodePoint> result, int rows, bool middle, float2 facing, MarkingSurface lift, ref int row)
+        {
+            if (row >= kRingRows) return;
+            int start = result.Count;
+            for (int k = 0; k < s_Curves.Count; k++)
+            {
+                Bezier4x3 curve = s_Curves[k];
+                float t = 0.5f;
+                if (!middle) MathUtils.Distance(curve.xz, facing, out t);
+                float3 position = MathUtils.Position(curve, t);
+                if (k == 0)
+                {
+                    if (math.distance(position.xz, curve.a.xz) < kRowGap || math.distance(position.xz, curve.d.xz) < kRowGap) return;
+                    for (int i = rows; i < start; i++)
+                    {
+                        if (result[i].Index % kRingSlots == kRingIndex % kRingSlots && math.distance(result[i].Point.Position.xz, position.xz) < kRowGap) return;
+                    }
+                }
+                var point = new MarkingPoint { Position = lift != null ? lift.Snap(position) : position, Direction = Flat(MathUtils.Tangent(curve, t)), Ring = true };
+                result.Add(new NodePoint { Edge = node, Index = kRingIndex + row * kRingSlots + k, Point = point });
+            }
+            float3 across = Flat(result[result.Count - 1].Point.Position - result[start].Point.Position);
+            for (int i = start; i < result.Count; i++)
+            {
+                NodePoint point = result[i];
+                point.Across = across;
+                result[i] = point;
+            }
+            row++;
+        }
+
+        private static readonly List<NodePoint> s_RowPoints = new List<NodePoint>();
+
+        /// <summary>
+        /// The angle around the node of each row of points saved with the node itself (across a roundabout's ring, or across a road
+        /// running through), by row number: from the node's position to the row's first point. Rows are numbered in an order that
+        /// shifts when the roads change (EdgeRemapSystem moves the saved rows back by these angles).
+        /// </summary>
+        public static void GetRowAngles(EntityManager em, Entity node, List<float> rows)
+        {
+            rows.Clear();
+            if (!em.HasComponent<Node>(node)) return;
+            float3 center = em.GetComponentData<Node>(node).m_Position;
+            s_RowPoints.Clear();
+            GetNodePoints(em, node, s_RowPoints);
+            foreach (NodePoint point in s_RowPoints)
+            {
+                if (point.Edge == node && RingRow(point.Index) == rows.Count) rows.Add(math.atan2(point.Point.Position.z - center.z, point.Point.Position.x - center.x));
+            }
         }
 
         /// <summary>
@@ -329,7 +438,7 @@ namespace IMT.Markings
         /// in equal arcs of at most 90 degrees. Rows count from the road at the lowest angle, so they all shift when a road crosses
         /// -180 degrees (EdgeRemapSystem moves the saved rows back).
         /// </summary>
-        public static void GetRingRows(EntityManager em, Entity node, List<float> rows)
+        private static void GetRingRows(EntityManager em, Entity node, List<float> rows)
         {
             rows.Clear();
             if (!em.HasComponent<Node>(node) || !em.HasBuffer<ConnectedEdge>(node)) return;
