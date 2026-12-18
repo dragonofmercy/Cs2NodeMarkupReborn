@@ -412,6 +412,37 @@ internal static class Program
         Check(!MarkingAnchors.TryGetRange(anchors[0], lone[0], out _, out _), "markers: no common line selects nothing");
         Check(MarkingAnchors.Find(anchors, new float2(0.5f, 10f), 1.5f) == 2 && MarkingAnchors.Find(anchors, new float2(30f, 30f), 1.5f) == -1, "markers: find nearest within radius");
 
+        // Path: line 0 P0-P1 (crossed at (0,0,10)), line 1 P1-P2, line 2 P3-P4 through the crossing; points are anchors 0-4.
+        var pathAnchors = new List<Anchor>();
+        foreach (var p in new[] { new float3(0f, 0f, 0f), new float3(0f, 0f, 20f), new float3(20f, 0f, 20f), new float3(-10f, 0f, 10f), new float3(10f, 0f, 10f) }) MarkingAnchors.AddPoint(pathAnchors, p);
+        MarkingAnchors.Add(pathAnchors, pathAnchors[0].Position, 0, 0f);
+        MarkingAnchors.Add(pathAnchors, pathAnchors[1].Position, 0, 1f);
+        MarkingAnchors.Add(pathAnchors, pathAnchors[1].Position, 1, 0f);
+        MarkingAnchors.Add(pathAnchors, pathAnchors[2].Position, 1, 1f);
+        MarkingAnchors.Add(pathAnchors, pathAnchors[3].Position, 2, 0f);
+        MarkingAnchors.Add(pathAnchors, pathAnchors[4].Position, 2, 1f);
+        MarkingAnchors.Add(pathAnchors, new float3(0f, 0f, 10f), 0, 0.5f);
+        MarkingAnchors.Add(pathAnchors, new float3(0f, 0f, 10f), 2, 0.5f);
+        var path = new List<PathSpan>();
+        bool PathIs(params float[] expected)
+        {
+            if (path.Count * 3 != expected.Length) return false;
+            for (int i = 0; i < path.Count; i++)
+            {
+                if (path[i].Line != (int)expected[i * 3] || !Near(path[i].Range.x, expected[i * 3 + 1]) || !Near(path[i].Range.y, expected[i * 3 + 2])) return false;
+            }
+            return true;
+        }
+        Check(MarkingAnchors.TryGetPath(pathAnchors, 5, 0, 2, l => true, path) && PathIs(0, 0, 1, 1, 0, 1), "path: two lines end to end through a shared point");
+        Check(MarkingAnchors.TryGetPath(pathAnchors, 5, 5, 2, l => true, path) && PathIs(0, 0.5f, 1, 1, 0, 1), "path: from a crossing, mid-line");
+        Check(!MarkingAnchors.TryGetPath(pathAnchors, 5, 0, 4, l => true, path) && path.Count == 0, "path: no turn at a crossing");
+        Check(MarkingAnchors.TryGetPath(pathAnchors, 5, 0, 5, l => true, path) && PathIs(0, 0, 0.5f), "path: same line, one span");
+        Check(!MarkingAnchors.TryGetPath(pathAnchors, 5, 0, 2, l => l != 1, path), "path: unusable line skipped");
+        MarkingAnchors.Add(pathAnchors, pathAnchors[0].Position, 3, 0f);
+        MarkingAnchors.Add(pathAnchors, pathAnchors[2].Position, 3, 1f);
+        Check(MarkingAnchors.TryGetPath(pathAnchors, 5, 0, 2, l => true, path) && PathIs(3, 0, 1), "path: shortest of two");
+        Check(!MarkingAnchors.TryGetPath(pathAnchors, 5, 0, 0, l => true, path), "path: same anchor twice");
+
         // Shift: to the right when looking at the intersection from the road, so facing roads shift opposite ways.
         MarkingPoint shiftedA = MarkingStrokes.Shift(a, 0.15f), shiftedB = MarkingStrokes.Shift(b, 0.15f);
         Check(Near(shiftedA.Position.x, 0.15f) && Near(shiftedA.Position.z, 0f) && Near(shiftedA.Direction.z, 1f), "shift goes right of the road");

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Unity.Mathematics;
 
@@ -7,6 +8,12 @@ namespace IMT.Markings
     {
         public int Line;
         public float T;
+    }
+
+    public struct PathSpan
+    {
+        public int Line;
+        public float2 Range;
     }
 
     // A selectable marker: a road-edge point (no hits) or a line end / crossing (one hit per line through it).
@@ -86,6 +93,98 @@ namespace IMT.Markings
             if (!TryGetRange(previous, crossing, out lineA, out _) || !TryGetRange(crossing, next, out lineB, out _)) return false;
             for (int i = 0; lineB == lineA && i < crossing.Hits.Count; i++) lineB = crossing.Hits[i].Line;
             return TryGetHit(crossing, lineA, out t);
+        }
+
+        /// <summary>
+        /// The shortest way along lines from one marker to another, as spans in order. Lines are switched only at the first
+        /// pointCount anchors (road and ring points), never at a crossing. Empty when from == to or no way exists.
+        /// </summary>
+        public static bool TryGetPath(List<Anchor> anchors, int pointCount, int from, int to, Predicate<int> usable, List<PathSpan> path)
+        {
+            path.Clear();
+            if (from == to) return false;
+            int lineCount = 0;
+            foreach (var a in anchors) foreach (var h in a.Hits) lineCount = math.max(lineCount, h.Line + 1);
+            int n = anchors.Count;
+            var onLine = new List<int>[lineCount];
+            for (int i = 0; i < n; i++)
+            {
+                foreach (var h in anchors[i].Hits)
+                {
+                    if (!usable(h.Line)) continue;
+                    (onLine[h.Line] ??= new List<int>()).Add(i);
+                }
+            }
+            for (int l = 0; l < lineCount; l++)
+            {
+                if (onLine[l] == null) continue;
+                int line = l;
+                onLine[l].Sort((x, y) => { TryGetHit(anchors[x], line, out float tx); TryGetHit(anchors[y], line, out float ty); return tx.CompareTo(ty); });
+            }
+
+            // State = anchor * lineCount + line; O(states^2) scan, the anchors of one node are few.
+            var cost = new float[n * lineCount];
+            var previous = new int[n * lineCount];
+            var done = new bool[n * lineCount];
+            for (int s = 0; s < cost.Length; s++) { cost[s] = float.MaxValue; previous[s] = -1; }
+            for (int l = 0; l < lineCount; l++)
+            {
+                if (onLine[l] != null && TryGetHit(anchors[from], l, out _)) cost[from * lineCount + l] = 0f;
+            }
+
+            int goal = -1;
+            while (true)
+            {
+                int current = -1;
+                for (int s = 0; s < cost.Length; s++)
+                {
+                    if (!done[s] && cost[s] < float.MaxValue && (current < 0 || cost[s] < cost[current])) current = s;
+                }
+                if (current < 0) return false;
+                done[current] = true;
+                int anchor = current / lineCount, line = current % lineCount;
+                if (anchor == to) { goal = current; break; }
+
+                var list = onLine[line];
+                int at = list.IndexOf(anchor);
+                for (int step = -1; step <= 1; step += 2)
+                {
+                    int neighbour = at + step;
+                    if (neighbour < 0 || neighbour >= list.Count) continue;
+                    Relax(current, list[neighbour] * lineCount + line, math.distance(anchors[anchor].Position.xz, anchors[list[neighbour]].Position.xz));
+                }
+                if (anchor >= pointCount) continue;
+                foreach (var h in anchors[anchor].Hits)
+                {
+                    if (h.Line != line && onLine[h.Line] != null) Relax(current, anchor * lineCount + h.Line, 0f);
+                }
+            }
+
+            for (int s = goal; previous[s] >= 0; s = previous[s])
+            {
+                int line = s % lineCount;
+                if (line != previous[s] % lineCount) continue;
+                TryGetHit(anchors[s / lineCount], line, out float ta);
+                TryGetHit(anchors[previous[s] / lineCount], line, out float tb);
+                var range = new float2(math.min(ta, tb), math.max(ta, tb));
+                if (path.Count > 0 && path[path.Count - 1].Line == line)
+                {
+                    var last = path[path.Count - 1];
+                    last.Range = new float2(math.min(last.Range.x, range.x), math.max(last.Range.y, range.y));
+                    path[path.Count - 1] = last;
+                }
+                else path.Add(new PathSpan { Line = line, Range = range });
+            }
+            path.Reverse();
+            path.RemoveAll(p => p.Range.y - p.Range.x < 1e-3f);
+            return path.Count > 0;
+
+            void Relax(int source, int target, float step)
+            {
+                if (done[target] || cost[source] + step >= cost[target]) return;
+                cost[target] = cost[source] + step;
+                previous[target] = source;
+            }
         }
 
         /// <summary>The anchor from index first on that both lines go through, the nearest to t on lineA; -1 if none.</summary>
