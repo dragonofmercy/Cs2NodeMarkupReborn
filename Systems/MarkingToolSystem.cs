@@ -583,7 +583,25 @@ namespace IMT.Systems
                 m_Selection[e] = entry;
                 SelectionBands.Add(MathUtils.Cut(Parts[SelectedParts[first]].Axis, entry.Range));
             }
-            if (m_Selection.Count == 0) ClearSelection();
+            // Entries of one line that touch or overlap become one (kept at the first), so a line selected in pieces counts as one.
+            bool merged = false;
+            for (int a = 0; a < m_Selection.Count; a++)
+            {
+                for (int b = m_Selection.Count - 1; b > a; b--)
+                {
+                    SelectionEntry kept = m_Selection[a], other = m_Selection[b];
+                    if (kept.Line != other.Line || other.Range.x > kept.Range.y + 1e-3f || kept.Range.x > other.Range.y + 1e-3f) continue;
+                    kept.Range = new float2(math.min(kept.Range.x, other.Range.x), math.max(kept.Range.y, other.Range.y));
+                    m_Selection[a] = kept;
+                    m_Selection.RemoveAt(b);
+                    merged = true;
+                    // The wider range may now touch an entry already passed.
+                    b = m_Selection.Count;
+                }
+            }
+            // Again to rebuild SelectedParts and the bands; ends, each pass that merges has fewer entries.
+            if (merged) ResolveSelection();
+            else if (m_Selection.Count == 0) ClearSelection();
         }
 
         private int FindMarker(float2 position)
