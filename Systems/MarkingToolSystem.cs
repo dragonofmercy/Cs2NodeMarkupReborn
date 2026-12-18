@@ -783,7 +783,9 @@ namespace IMT.Systems
                         // A node may have fillers and no MarkingLine buffer: no line, no path.
                         DynamicBuffer<MarkingLine> lines = LineCount > 0 ? EntityManager.GetBuffer<MarkingLine>(SelectedNode, true) : default;
                         List<PathSpan> spans = new List<PathSpan>();
-                        if (LineCount > 0 && MarkingAnchors.TryGetPath(Anchors, Points.Count, FirstAnchor, HoveredAnchor, l => !lines[l].IsCrosswalk, spans)) SelectSpans(spans);
+                        // Two markers of one line: that line, as a plain click, never a detour the chord costs of the path search could prefer.
+                        if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int sameLine, out float2 sameRange) && !lines[sameLine].IsCrosswalk) Select(sameLine, sameRange);
+                        else if (LineCount > 0 && MarkingAnchors.TryGetPath(Anchors, Points.Count, FirstAnchor, HoveredAnchor, l => !lines[l].IsCrosswalk, spans)) SelectSpans(spans);
                         FirstAnchor = -1;
                     }
                     else if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int line, out float2 range))
