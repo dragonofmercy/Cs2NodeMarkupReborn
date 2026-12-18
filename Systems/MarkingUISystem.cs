@@ -43,6 +43,7 @@ namespace IMT.Systems
         private ValueBinding<bool> m_PartHidden;
         private ValueBinding<bool> m_WholeLine;
         private ValueBinding<bool> m_StopLine;
+        private ValueBinding<bool> m_MultiSelection;
         private ValueBinding<bool> m_CrosswalkMode;
         private ValueBinding<bool> m_FillerMode;
         private ValueBinding<string> m_Presets;
@@ -83,6 +84,7 @@ namespace IMT.Systems
             AddBinding(m_PartHidden = new ValueBinding<bool>(kGroup, "partHidden", false));
             AddBinding(m_WholeLine = new ValueBinding<bool>(kGroup, "wholeLine", false));
             AddBinding(m_StopLine = new ValueBinding<bool>(kGroup, "stopLine", false));
+            AddBinding(m_MultiSelection = new ValueBinding<bool>(kGroup, "multiSelection", false));
             AddBinding(m_CrosswalkMode = new ValueBinding<bool>(kGroup, "crosswalkMode", false));
             AddBinding(m_FillerMode = new ValueBinding<bool>(kGroup, "fillerMode", false));
 
@@ -135,6 +137,7 @@ namespace IMT.Systems
             m_PartHidden.Update(part && m_Tool.SelectionHasHidden);
             m_WholeLine.Update(m_Tool.SelectionIsWholeLine || m_Tool.HasFiller);
             m_StopLine.Update(m_Tool.IsStopLine);
+            m_MultiSelection.Update(m_Tool.IsMultiSelection);
             m_Style.Update((int)look.Style);
             m_Color.Update(ToHex(look.Color));
             m_Width.Update(look.Width);

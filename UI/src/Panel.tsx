@@ -390,6 +390,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
     const partHidden = useValue(b.partHidden$);
     const wholeLine = useValue(b.wholeLine$);
     const stop = useValue(b.stopLine$);
+    const multi = useValue(b.multiSelection$);
     const segment = !wholeLine;
     if (!partSelected) return null;
     const group = b.groupOf({ style: look.style, stop });
@@ -408,7 +409,7 @@ const MarkingTab = ({ presets }: { presets: b.Presets }) => {
             <InvertRow style={look.style} invert={look.invert} onInvert={b.setInvert} />
             {line && (
                 <>
-                    <OffsetRows values={look} segment={segment} onChange={b.setEndOffset} />
+                    {!multi && <OffsetRows values={look} segment={segment} onChange={b.setEndOffset} />}
                     <Row label="Visibility"><Switch value={!partHidden} labels={["Visible", "Hidden"]} onChange={(visible) => b.setPartHidden(!visible)} /></Row>
                 </>
             )}
