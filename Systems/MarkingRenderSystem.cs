@@ -594,7 +594,7 @@ namespace IMT.Systems
                 m_Tool.GetStart(out int start, out _, out _);
                 for (int i = 0; i < anchors.Count; i++)
                 {
-                    Color color = i == start ? s_PointStart : i == m_Tool.FirstAnchor ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
+                    Color color = i == start ? s_PointStart : i == m_Tool.FirstAnchor || i == m_Tool.PathStart ? s_PointFirst : i == m_Tool.HoveredAnchor ? s_PointHover : s_Point;
                     DrawMarker(buffer, color, i);
                 }
                 DrawNewLine(buffer, points, surface);

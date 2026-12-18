@@ -82,6 +82,8 @@ namespace IMT.Systems
         public readonly List<Anchor> Anchors = new List<Anchor>();
         public int HoveredAnchor { get; private set; } = -1;
         public int FirstAnchor { get; private set; } = -1;
+        /// <summary>The marker a Ctrl click picked with nothing selected (index in Anchors), -1 if none: kept when Ctrl is released, the next Ctrl click on a marker selects the lines from it.</summary>
+        public int PathStart { get; private set; } = -1;
         /// <summary>Where the pointer is on the road, when it is on one.</summary>
         public float3? Cursor { get; private set; }
 
@@ -241,8 +243,6 @@ namespace IMT.Systems
         private readonly List<SelectionEntry> m_Selection = new List<SelectionEntry>();
         private int m_SelLookPart = -1;
         private int m_LastClickLine = -1;
-        // The marker a Ctrl selection last reached (index in Anchors), -1 when none: Ctrl pressed again goes on from it.
-        private int m_ChainEnd = -1;
         private float m_LastClickTime;
         // A press on a road point, clicked on release unless dragged first.
         private int m_PressAnchor = -1;
@@ -281,7 +281,7 @@ namespace IMT.Systems
             if (SelectedNode != Entity.Null) EntityManager.RemoveComponent(SelectedNode, new ComponentTypeSet(ComponentType.ReadWrite<MarkingLine>(), ComponentType.ReadWrite<MarkingSegment>(),
                 ComponentType.ReadWrite<MarkingPointOffset>(), ComponentType.ReadWrite<MarkingFiller>(), ComponentType.ReadWrite<MarkingFillerVertex>()));
             Contour.Clear();
-            FirstPoint = FirstAnchor = -1;
+            FirstPoint = FirstAnchor = PathStart = -1;
             ClearSelection();
         }
 
@@ -344,14 +344,14 @@ namespace IMT.Systems
             m_Selection.Clear();
             SelectedParts.Clear();
             SelectionBands.Clear();
-            m_SelLookPart = SelectedFiller = m_ChainEnd = -1;
+            m_SelLookPart = SelectedFiller = -1;
         }
 
         // Every node change resets the pending clicks.
         private void SelectNode(Entity node)
         {
             SelectedNode = node;
-            FirstPoint = FirstAnchor = m_PressAnchor = -1;
+            FirstPoint = FirstAnchor = m_PressAnchor = PathStart = -1;
             IsDragging = false;
             Contour.Clear();
             ClearSelection();
@@ -446,8 +446,6 @@ namespace IMT.Systems
                 PathMode = path;
                 FirstPoint = FirstAnchor = m_PressAnchor = -1;
                 IsDragging = false;
-                // Ctrl pressed again: shown as the pending marker, the selection goes on from where it stopped.
-                if (PathMode && HasSelection && m_ChainEnd >= 0 && m_ChainEnd < Anchors.Count) FirstAnchor = m_ChainEnd;
             }
             if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
             ResolveSelection();
@@ -477,8 +475,7 @@ namespace IMT.Systems
                         // Its outline in ContourCurves, as a started contour's: no corner is picked yet.
                         if (HoveredFiller < 0) MarkingContour.FindArea(m_ContourVertices, m_Axes, position, AutoArea, ContourCurves);
                     }
-                    // With Ctrl, parts stay pickable while the selection waits on its end, to be toggled.
-                    if (!FillerMode && HoveredAnchor < 0 && (FirstAnchor < 0 || PathMode))
+                    if (!FillerMode && HoveredAnchor < 0 && FirstAnchor < 0)
                     {
                         // Lines win, but from closer inside a filler: those around a narrow one would leave nothing of it to click.
                         int inside = PickFiller(position);
@@ -655,6 +652,63 @@ namespace IMT.Systems
             ResolveSelection();
         }
 
+        /// <summary>
+        /// A Ctrl click on a marker. With lines selected, the selection goes on to it from its nearest end that has a way there.
+        /// With nothing (or a crosswalk or filler) selected, the first one is the start, kept until a plain click or a right click,
+        /// and the next one selects the lines between them.
+        /// </summary>
+        private void CtrlClickMarker(int marker)
+        {
+            var spans = new List<PathSpan>();
+            if (HasSelection && !SelectionIsCrosswalk)
+            {
+                var ends = new List<int>();
+                foreach (SelectionEntry entry in m_Selection)
+                {
+                    for (int side = 0; side < 2; side++)
+                    {
+                        float t = entry.Range[side];
+                        int end = Anchors.FindIndex(anchor => anchor.Hits.Exists(hit => hit.Line == entry.Line && math.abs(hit.T - t) < 1e-3f));
+                        if (end >= 0 && !ends.Contains(end)) ends.Add(end);
+                    }
+                }
+                if (ends.Contains(marker)) return;
+                float2 at = Anchors[marker].Position.xz;
+                ends.Sort((x, y) => math.distance(Anchors[x].Position.xz, at).CompareTo(math.distance(Anchors[y].Position.xz, at)));
+                foreach (int end in ends)
+                {
+                    if (!TryLink(end, marker, spans)) continue;
+                    AddSpans(spans);
+                    break;
+                }
+                PathStart = -1;
+                return;
+            }
+            if (HasSelection || HasFiller) ClearSelection();
+            if (PathStart < 0 || PathStart >= Anchors.Count) PathStart = marker;
+            else if (PathStart == marker) PathStart = -1;
+            else if (TryLink(PathStart, marker, spans))
+            {
+                AddSpans(spans);
+                PathStart = -1;
+            }
+        }
+
+        /// <summary>The lines from one marker to another into spans: the one line through both as a plain click would (never a detour the chord costs of the path search could prefer), else the path search.</summary>
+        private bool TryLink(int from, int to, List<PathSpan> spans)
+        {
+            spans.Clear();
+            // A node may have fillers and no MarkingLine buffer: no line, no path.
+            if (LineCount == 0) return false;
+            DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
+            if (MarkingAnchors.TryGetRange(Anchors[from], Anchors[to], out int line, out float2 range) && !lines[line].IsCrosswalk)
+            {
+                spans.Add(new PathSpan { Line = line, Range = range });
+                return true;
+            }
+            return MarkingAnchors.TryGetPath(Anchors, Points.Count, from, to, l => !lines[l].IsCrosswalk, spans);
+        }
+
         /// <summary>Adds one entry per span of a path to the selection (crosswalks left out); touching entries of a line merge.</summary>
         private void AddSpans(List<PathSpan> spans)
         {
@@ -749,6 +803,8 @@ namespace IMT.Systems
 
         private void OnClick()
         {
+            // Any plain click forgets the Ctrl start.
+            if (!PathMode) PathStart = -1;
             if (FillerMode)
             {
                 if (HoveredAnchor >= 0)
@@ -775,35 +831,14 @@ namespace IMT.Systems
             {
                 if (HoveredAnchor >= 0)
                 {
-                    // Ctrl pressed again after a release: the selection goes on from the marker it reached.
-                    bool resumed = PathMode && FirstAnchor < 0 && HasSelection && m_ChainEnd >= 0 && m_ChainEnd < Anchors.Count;
-                    if (resumed)
-                    {
-                        FirstAnchor = m_ChainEnd;
-                        if (HoveredAnchor == m_ChainEnd) return;
-                    }
+                    if (PathMode) CtrlClickMarker(HoveredAnchor);
                     // A new pair of markers replaces the current selection.
-                    if (FirstAnchor < 0)
+                    else if (FirstAnchor < 0)
                     {
                         ClearSelection();
                         FirstAnchor = HoveredAnchor;
                     }
                     else if (FirstAnchor == HoveredAnchor) FirstAnchor = -1;
-                    else if (PathMode)
-                    {
-                        // A node may have fillers and no MarkingLine buffer: no line, no path.
-                        DynamicBuffer<MarkingLine> lines = LineCount > 0 ? EntityManager.GetBuffer<MarkingLine>(SelectedNode, true) : default;
-                        List<PathSpan> spans = new List<PathSpan>();
-                        // Two markers of one line: that line, as a plain click, never a detour the chord costs of the path search could prefer.
-                        if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int sameLine, out float2 sameRange) && !lines[sameLine].IsCrosswalk) spans.Add(new PathSpan { Line = sameLine, Range = sameRange });
-                        else if (LineCount > 0) MarkingAnchors.TryGetPath(Anchors, Points.Count, FirstAnchor, HoveredAnchor, l => !lines[l].IsCrosswalk, spans);
-                        // The selection goes on from the marker reached, while Ctrl is held: the first click of the chain cleared it.
-                        if (spans.Count > 0)
-                        {
-                            AddSpans(spans);
-                            FirstAnchor = m_ChainEnd = HoveredAnchor;
-                        }
-                    }
                     else if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int line, out float2 range))
                     {
                         Select(line, range);
@@ -854,12 +889,8 @@ namespace IMT.Systems
         private void OnBack()
         {
             if (Contour.Count > 0) Contour.RemoveAt(Contour.Count - 1);
-            else if (FirstAnchor >= 0)
-            {
-                // A Ctrl selection is dropped with its pending end, in one step, so that the next Ctrl click starts a new one.
-                if (FirstAnchor == m_ChainEnd) ClearSelection();
-                FirstAnchor = -1;
-            }
+            else if (FirstAnchor >= 0) FirstAnchor = -1;
+            else if (PathStart >= 0) PathStart = -1;
             else if (HasSelection || HasFiller) ClearSelection();
             else if (FirstPoint >= 0) FirstPoint = -1;
             else if (SelectedNode != Entity.Null) SelectNode(Entity.Null);
