@@ -64,7 +64,7 @@ const focusNext = (from: HTMLInputElement, back: boolean) => {
 };
 
 /** Text field committed on Enter or blur; Tab moves to the next field, a double click selects the text. */
-const TextInput = ({ value, className, onCommit, onWheel }: { value: string; className: string; onCommit: (text: string) => void; onWheel?: (up: boolean) => void }) => {
+const TextInput = ({ value, className, accept, onCommit, onWheel }: { value: string; className: string; accept?: RegExp; onCommit: (text: string) => void; onWheel?: (up: boolean) => void }) => {
     const [text, setText] = React.useState(value);
     React.useEffect(() => setText(value), [value]);
     const ref = React.useRef<HTMLInputElement>(null);
@@ -80,7 +80,7 @@ const TextInput = ({ value, className, onCommit, onWheel }: { value: string; cla
             type="text"
             className={className}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => { if (!accept || accept.test(e.target.value)) setText(e.target.value); }}
             onBlur={() => onCommit(text)}
             onKeyDown={(e) => {
                 if (e.key === "Enter") onCommit(text);
@@ -102,6 +102,7 @@ const NumberInput = ({ value, step, decimals, className, onChange }: { value: nu
         <TextInput
             value={shown}
             className={className}
+            accept={decimals > 0 ? /^-?\d*[.,]?\d*$/ : /^-?\d*$/}
             onCommit={(text) => {
                 const parsed = parseFloat(text.replace(",", "."));
                 if (Number.isFinite(parsed) && parsed.toFixed(decimals) !== shown) onChange(parsed);
