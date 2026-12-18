@@ -241,6 +241,8 @@ namespace IMT.Systems
         private readonly List<SelectionEntry> m_Selection = new List<SelectionEntry>();
         private int m_SelLookPart = -1;
         private int m_LastClickLine = -1;
+        // The marker a Ctrl selection last reached (index in Anchors), -1 when none: Ctrl pressed again goes on from it.
+        private int m_ChainEnd = -1;
         private float m_LastClickTime;
         // A press on a road point, clicked on release unless dragged first.
         private int m_PressAnchor = -1;
@@ -342,7 +344,7 @@ namespace IMT.Systems
             m_Selection.Clear();
             SelectedParts.Clear();
             SelectionBands.Clear();
-            m_SelLookPart = SelectedFiller = -1;
+            m_SelLookPart = SelectedFiller = m_ChainEnd = -1;
         }
 
         // Every node change resets the pending clicks.
@@ -770,6 +772,13 @@ namespace IMT.Systems
             {
                 if (HoveredAnchor >= 0)
                 {
+                    // Ctrl pressed again after a release: the selection goes on from the marker it reached.
+                    bool resumed = PathMode && FirstAnchor < 0 && HasSelection && m_ChainEnd >= 0 && m_ChainEnd < Anchors.Count;
+                    if (resumed)
+                    {
+                        FirstAnchor = m_ChainEnd;
+                        if (HoveredAnchor == m_ChainEnd) return;
+                    }
                     // A new pair of markers replaces the current selection.
                     if (FirstAnchor < 0)
                     {
@@ -789,6 +798,12 @@ namespace IMT.Systems
                         if (spans.Count > 0)
                         {
                             AddSpans(spans);
+                            FirstAnchor = m_ChainEnd = HoveredAnchor;
+                        }
+                        // No way on from the resumed end: a new selection starts at this marker.
+                        else if (resumed)
+                        {
+                            ClearSelection();
                             FirstAnchor = HoveredAnchor;
                         }
                     }
