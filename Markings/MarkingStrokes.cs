@@ -59,7 +59,7 @@ namespace IMT.Markings
         /// <summary>Gap between the road end and a crosswalk.</summary>
         public const float kCrosswalkOffset = 0.3f;
         /// <summary>Space between the two lines of a double line, edge to edge.</summary>
-        public const float kDoubleSpacing = 0.18f;
+        public const float kDoubleSpacing = 0.16f;
 
         /// <summary>Sorts lane border offsets and merges the ones that coincide.</summary>
         public static void MergeBorders(List<float> borders)

@@ -89,7 +89,7 @@ export const CROSSWALK = { style: ZEBRA, width: 2, dash: 0.4, gap: 0.6, offset: 
 /** Double solid, Double dashed and Solid + dashed: two lines, "line" apart (MarkingStrokes.IsDouble). */
 export const isDouble = (style: number) => style >= 2 && style <= SOLID_DASHED;
 /** A double line's spacing, as MarkingStrokes.kDoubleSpacing. */
-export const DOUBLE_SPACING = 0.18;
+export const DOUBLE_SPACING = 0.16;
 
 /** The sizes of each filler style, as MarkingStrokes.DefaultFiller. */
 export const FILLER_SIZES: Record<number, { width: number; gap: number; angle: number }> = {
