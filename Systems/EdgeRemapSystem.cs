@@ -33,9 +33,6 @@ namespace IMT.Systems
         // The middle of the road end may move a little when the road is rebuilt; another road end is metres away.
         private const float kMatchDistance = 2f;
 
-        // Half the narrowest row spacing in practice (roads 25 degrees apart); a rebuilt road moves its row by less.
-        private const float kRowAngle = 0.1f;
-
         private class NodeState
         {
             public List<RoadEnd> Ends;
@@ -82,7 +79,8 @@ namespace IMT.Systems
                     m_Seen.Add(node);
                     DynamicBuffer<ConnectedEdge> edges = EntityManager.GetBuffer<ConnectedEdge>(node, true);
                     if (!m_States.TryGetValue(node, out NodeState state)) m_States[node] = state = new NodeState();
-                    if (state.Ends == null || !Same(state.Ends, edges))
+                    // A road upgraded in place keeps its entity: its points are read again too, or a later split would not match it.
+                    if (state.Ends == null || !Same(state.Ends, edges) || AnyUpdated(edges))
                     {
                         List<RoadEnd> now = ReadEnds(node, edges);
                         // A new road without its geometry yet has no points: wait for it rather than forget the old one, and leave
@@ -118,28 +116,7 @@ namespace IMT.Systems
                 state.Rows = new List<float>(m_NewRows);
                 return;
             }
-            int[] map = null;
-            for (int r = 0; r < old.Count; r++)
-            {
-                int best = -1;
-                float bestAngle = kRowAngle;
-                for (int i = 0; i < m_NewRows.Count; i++)
-                {
-                    float angle = math.abs(math.atan2(math.sin(m_NewRows[i] - old[r]), math.cos(m_NewRows[i] - old[r])));
-                    if (angle < bestAngle)
-                    {
-                        bestAngle = angle;
-                        best = i;
-                    }
-                }
-                if (best < 0 || best == r) continue;
-                if (map == null)
-                {
-                    map = new int[old.Count];
-                    for (int i = 0; i < map.Length; i++) map[i] = i;
-                }
-                map[r] = best;
-            }
+            int[] map = MarkingRows.Match(old, m_NewRows);
             old.Clear();
             old.AddRange(m_NewRows);
             if (map == null) return;
@@ -149,6 +126,15 @@ namespace IMT.Systems
                 if (edge == node && row >= 0 && row < map.Length) index = (byte)MarkingPoints.WithRingRow(index, map[row]);
                 return false;
             });
+        }
+
+        private bool AnyUpdated(DynamicBuffer<ConnectedEdge> edges)
+        {
+            for (int i = 0; i < edges.Length; i++)
+            {
+                if (EntityManager.HasComponent<Updated>(edges[i].m_Edge)) return true;
+            }
+            return false;
         }
 
         private static bool Same(List<RoadEnd> known, DynamicBuffer<ConnectedEdge> edges)

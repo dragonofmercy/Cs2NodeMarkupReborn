@@ -871,6 +871,17 @@ internal static class Program
         for (int i = 1; i < 8; i++) onRing &= math.abs(math.length(MathUtils.Position(arc, i / 8f).xz) - 10f) < 0.05f;
         Check(onRing, "a line between two ring points follows the ring");
 
+        // Ring rows: 4 roads at -90, 0, 90, 180 degrees give 8 rows from -90; the road at 0 goes, 6 rows remain.
+        float D(float degrees) => math.radians(degrees);
+        var rowsBefore = new List<float> { D(-90), D(-45), D(0), D(45), D(90), D(135), D(180), D(-135) };
+        Check(MarkingRows.Match(rowsBefore, new List<float>(rowsBefore)) == null, "rows: unchanged rows keep their numbers");
+        int[] rowMap = MarkingRows.Match(rowsBefore, new List<float> { D(-90), D(0), D(90), D(135), D(180), D(-135) });
+        Check(rowMap != null && rowMap[5] == 3 && rowMap[6] == 4 && rowMap[7] == 5 && rowMap[0] == 0, "rows: rows past a removed road shift down");
+        Check(rowMap != null && (rowMap[3] == 1 || rowMap[3] == 2), "rows: a row left without its road goes to a neighbour, not across the ring");
+        // A road crossing -180 degrees: the same angles, numbered from another road.
+        int[] wrapMap = MarkingRows.Match(rowsBefore, new List<float> { D(-135), D(-90), D(-45), D(0), D(45), D(90), D(135), D(179.9f) });
+        Check(wrapMap != null && wrapMap[0] == 1 && wrapMap[7] == 0 && wrapMap[6] == 7, "rows: renumbered from the road past -180 degrees");
+
         Console.WriteLine(s_Failed == 0 ? "OK" : s_Failed + " check(s) failed");
         return s_Failed;
     }

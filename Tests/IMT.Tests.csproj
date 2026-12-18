@@ -17,6 +17,7 @@
 		<Compile Include="..\Markings\MarkingAnchors.cs" />
 		<Compile Include="..\Markings\MarkingContour.cs" />
 		<Compile Include="..\Markings\FillerMask.cs" />
+		<Compile Include="..\Markings\MarkingRows.cs" />
 		<Reference Include="Unity.Mathematics"><HintPath>$(ManagedPath)\Unity.Mathematics.dll</HintPath></Reference>
 		<Reference Include="Colossal.Mathematics"><HintPath>$(ManagedPath)\Colossal.Mathematics.dll</HintPath></Reference>
 		<Reference Include="Unity.Burst"><HintPath>$(ManagedPath)\Unity.Burst.dll</HintPath></Reference>
