@@ -38,6 +38,7 @@ namespace IMT.Systems
     public partial class GameMarkingHideSystem : GameSystemBase
     {
         private EntityQuery m_Nodes;
+        private EntityQuery m_TempNodes;
         private EntityQuery m_HiddenLanes;
 
         [Preserve]
@@ -45,6 +46,7 @@ namespace IMT.Systems
         {
             base.OnCreate();
             m_Nodes = GetEntityQuery(ComponentType.ReadOnly<HideGameMarkings>(), ComponentType.ReadOnly<SubLane>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+            m_TempNodes = GetEntityQuery(ComponentType.ReadOnly<Node>(), ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<SubLane>(), ComponentType.Exclude<Deleted>());
             m_HiddenLanes = GetEntityQuery(ComponentType.ReadOnly<HiddenGameMarking>());
             ExcludeFromGameReveal();
         }
@@ -92,26 +94,41 @@ namespace IMT.Systems
             // node whenever it changes and its tools drop Hidden; drive this from the node's Updated tag if it ever shows in the profiler.
             using (NativeArray<Entity> nodes = m_Nodes.ToEntityArray(Allocator.Temp))
             {
-                foreach (Entity node in nodes)
+                foreach (Entity node in nodes) Hide(node, node, lanes);
+            }
+            // A road tool previewing over an intersection draws a temporary copy of it, with lanes of its own.
+            if (!m_Nodes.IsEmptyIgnoreFilter)
+            {
+                using (NativeArray<Entity> temps = m_TempNodes.ToEntityArray(Allocator.Temp))
                 {
-                    lanes.Clear();
-                    DynamicBuffer<SubLane> subLanes = EntityManager.GetBuffer<SubLane>(node, true);
-                    for (int i = 0; i < subLanes.Length; i++)
+                    foreach (Entity temp in temps)
                     {
-                        Entity lane = subLanes[i].m_SubLane;
-                        if (!NeedsHiding(lane)) continue;
-                        // Markings, plus the painted surface of driving lanes (bike lane colour). Tracks, pipes and cables stay.
-                        // Hidden only affects rendering: traffic keeps using the lane.
-                        bool paint = EntityManager.HasComponent<LaneGeometry>(lane) && !EntityManager.HasComponent<TrackLane>(lane) && !EntityManager.HasComponent<UtilityLane>(lane);
-                        if (paint || EntityManager.HasComponent<SecondaryLane>(lane)) lanes.Add(lane);
+                        Entity original = EntityManager.GetComponentData<Temp>(temp).m_Original;
+                        if (original != Entity.Null && EntityManager.HasComponent<HideGameMarkings>(original)) Hide(temp, original, lanes);
                     }
-                    AddStopLines(node, lanes);
-                    if (lanes.Length == 0) continue;
-                    EntityManager.AddComponent(lanes.AsArray(), new ComponentTypeSet(ComponentType.ReadWrite<HiddenGameMarking>(), ComponentType.ReadWrite<Hidden>(), ComponentType.ReadWrite<BatchesUpdated>()));
-                    foreach (Entity lane in lanes) EntityManager.SetComponentData(lane, new HiddenGameMarking { m_Node = node });
                 }
             }
             lanes.Dispose();
+        }
+
+        /// <summary>Hides the markings of <paramref name="node"/> (the asking intersection, or a temporary copy of it).</summary>
+        private void Hide(Entity node, Entity asking, NativeList<Entity> lanes)
+        {
+            lanes.Clear();
+            DynamicBuffer<SubLane> subLanes = EntityManager.GetBuffer<SubLane>(node, true);
+            for (int i = 0; i < subLanes.Length; i++)
+            {
+                Entity lane = subLanes[i].m_SubLane;
+                if (!NeedsHiding(lane)) continue;
+                // Markings, plus the painted surface of driving lanes (bike lane colour). Tracks, pipes and cables stay.
+                // Hidden only affects rendering: traffic keeps using the lane.
+                bool paint = EntityManager.HasComponent<LaneGeometry>(lane) && !EntityManager.HasComponent<TrackLane>(lane) && !EntityManager.HasComponent<UtilityLane>(lane);
+                if (paint || EntityManager.HasComponent<SecondaryLane>(lane)) lanes.Add(lane);
+            }
+            AddStopLines(node, lanes);
+            if (lanes.Length == 0) return;
+            EntityManager.AddComponent(lanes.AsArray(), new ComponentTypeSet(ComponentType.ReadWrite<HiddenGameMarking>(), ComponentType.ReadWrite<Hidden>(), ComponentType.ReadWrite<BatchesUpdated>()));
+            foreach (Entity lane in lanes) EntityManager.SetComponentData(lane, new HiddenGameMarking { m_Node = asking });
         }
 
         private bool NeedsHiding(Entity lane)
