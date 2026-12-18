@@ -271,8 +271,8 @@ namespace IMT.Markings
         /// row x kRingSlots + slot): one per lane border, from the island out.
         /// A row on each road's axis, then the gap to the next road split in equal arcs of at most 90 degrees (at least one middle row).
         /// Lane borders come from the game's own ring lanes: centres at middle radius + (i + 0.5) x pitch (LaneSystem.CreateRoundaboutCarLanes).
-        /// </summary>
         /// Returns whether the node is a roundabout, even when it has no ring lanes to put points on.
+        /// </summary>
         private static bool GetRingPoints(EntityManager em, Entity node, List<NodePoint> result, MarkingSurface lift)
         {
             if (!em.HasComponent<Node>(node) || !em.HasBuffer<ConnectedEdge>(node)) return false;
@@ -330,32 +330,38 @@ namespace IMT.Markings
 
         // Two road ends this close to in line (cos 30 degrees) carry one road through the crossing.
         private const float kThroughCos = 0.866f;
-        // A through row closer than this to a road end is left out.
-        private const float kRowGap = 1f;
+        // Road ends closer than this get no through row between them.
+        private const float kThroughLength = 2f;
+        // Lanes further apart than this have a median between them; lane borders merge within MarkingStrokes.kMergeDistance.
+        private const float kMedianGap = 0.5f;
 
+        // Road ends among the node points: first point, point count.
         private static readonly List<int2> s_Ends = new List<int2>();
+        private static readonly List<bool> s_Medians = new List<bool>();
         private static readonly List<Bezier4x3> s_Curves = new List<Bezier4x3>();
+        private static readonly List<float2> s_Lanes = new List<float2>();
 
         /// <summary>
         /// Appends rows of points across each road running straight through a crossing (two road ends near in line, with as many
         /// points) with no other road on one of its sides (a T, not an X: there the rows would crowd the centre) and a side road with a
-        /// median (its wide mouth leaves the through road without a line to stop at), saved like ring rows
-        /// with the node as their edge, slots from 0: one row in the middle, each point on the line a marking would draw between the
-        /// matching points of the two ends.
-        /// <paramref name="first"/> to <paramref name="last"/> are the road end points in <paramref name="result"/>, grouped by edge.
+        /// median (its wide mouth leaves the through road without a line to stop at), saved like ring rows with the node as their
+        /// edge, slots from 0: one row in the middle, each point on the line a marking would draw between the matching points of the
+        /// two ends. <paramref name="first"/> to <paramref name="last"/> are the road end points in <paramref name="result"/>, grouped by edge.
         /// </summary>
         private static void GetThroughPoints(EntityManager em, Entity node, List<NodePoint> result, int first, int last, MarkingSurface lift)
         {
             s_Ends.Clear();
+            s_Medians.Clear();
             for (int i = first; i < last; i++)
             {
-                if (i == first || result[i].Edge != result[i - 1].Edge) s_Ends.Add(new int2(i, 1));
-                else s_Ends[s_Ends.Count - 1] += new int2(0, 1);
+                if (i > first && result[i].Edge == result[i - 1].Edge) { s_Ends[s_Ends.Count - 1] += new int2(0, 1); continue; }
+                s_Ends.Add(new int2(i, 1));
+                s_Medians.Add(HasMedian(em, result[i].Edge));
             }
             int row = 0;
             for (int a = 0; a < s_Ends.Count; a++)
             {
-                for (int b = a + 1; b < s_Ends.Count; b++)
+                for (int b = a + 1; b < s_Ends.Count && row < kRingRows; b++)
                 {
                     int2 endA = s_Ends[a], endB = s_Ends[b];
                     int count = endA.y;
@@ -363,15 +369,16 @@ namespace IMT.Markings
                     if (count != endB.y || count > kRingSlots) continue;
                     NodePoint pa = result[endA.x], pb = result[endB.x];
                     if (math.dot(Flat(pa.Point.Direction), Flat(pb.Point.Direction)) > -kThroughCos) continue;
+                    if (math.distance(pa.Point.Position.xz, pb.Point.Position.xz) < kThroughLength) continue;
                     float2 axis = math.normalizesafe(pb.Point.Position.xz - pa.Point.Position.xz);
                     bool left = false, right = false, median = false;
-                    for (int c = 0; c < s_Ends.Count; c++)
+                    for (int c = 0; c < s_Ends.Count && !(left && right); c++)
                     {
                         if (c == a || c == b) continue;
                         float2 to = result[s_Ends[c].x].Point.Position.xz - pa.Point.Position.xz;
                         if (axis.x * to.y - axis.y * to.x > 0f) left = true;
                         else right = true;
-                        median |= HasMedian(em, result[s_Ends[c].x].Edge);
+                        median |= s_Medians[c];
                     }
                     if (left && right || !median) continue;
                     // Both ends count their points from their edge's left: the other way round when the edges run head to head.
@@ -379,12 +386,17 @@ namespace IMT.Markings
                     s_Curves.Clear();
                     for (int k = 0; k < count; k++)
                         s_Curves.Add(MarkingStrokes.GetCurve(result[endA.x + k].Point, result[endB.x + (reversed ? count - 1 - k : k)].Point, false));
-                    AddThroughRow(node, result, lift, ref row);
+                    float3 across = Flat(MathUtils.Position(s_Curves[count - 1], 0.5f) - MathUtils.Position(s_Curves[0], 0.5f));
+                    for (int k = 0; k < count; k++)
+                    {
+                        float3 position = MathUtils.Position(s_Curves[k], 0.5f);
+                        var point = new MarkingPoint { Position = lift != null ? lift.Snap(position) : position, Direction = Flat(MathUtils.Tangent(s_Curves[k], 0.5f)), Ring = true };
+                        result.Add(new NodePoint { Edge = node, Index = kRingIndex + row * kRingSlots + k, Point = point, Across = across });
+                    }
+                    row++;
                 }
             }
         }
-
-        private static readonly List<float2> s_Lanes = new List<float2>();
 
         /// <summary>A road whose driving lanes leave a gap between them: a median, an island or a tram strip in the middle.</summary>
         private static bool HasMedian(EntityManager em, Entity edge)
@@ -407,31 +419,6 @@ namespace IMT.Markings
                 reach = math.max(reach, s_Lanes[i].y);
             }
             return false;
-        }
-
-        // Lanes further apart than this have a median between them; lane borders merge within MarkingStrokes.kMergeDistance.
-        private const float kMedianGap = 0.5f;
-
-        /// <summary>One row across the middle of s_Curves, left out when the road ends are too close for it.</summary>
-        private static void AddThroughRow(Entity node, List<NodePoint> result, MarkingSurface lift, ref int row)
-        {
-            if (row >= kRingRows || math.distance(s_Curves[0].a.xz, s_Curves[0].d.xz) < 2f * kRowGap) return;
-            int start = result.Count;
-            for (int k = 0; k < s_Curves.Count; k++)
-            {
-                Bezier4x3 curve = s_Curves[k];
-                float3 position = MathUtils.Position(curve, 0.5f);
-                var point = new MarkingPoint { Position = lift != null ? lift.Snap(position) : position, Direction = Flat(MathUtils.Tangent(curve, 0.5f)), Ring = true };
-                result.Add(new NodePoint { Edge = node, Index = kRingIndex + row * kRingSlots + k, Point = point });
-            }
-            float3 across = Flat(result[result.Count - 1].Point.Position - result[start].Point.Position);
-            for (int i = start; i < result.Count; i++)
-            {
-                NodePoint point = result[i];
-                point.Across = across;
-                result[i] = point;
-            }
-            row++;
         }
 
         private static readonly List<NodePoint> s_RowPoints = new List<NodePoint>();

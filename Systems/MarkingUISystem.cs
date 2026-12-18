@@ -152,10 +152,11 @@ namespace IMT.Systems
             m_Width.Update(look.Width);
             m_Dash.Update(look.Dash);
             m_Gap.Update(look.Gap);
-            LineLook crosswalk = part || MarkingStrokes.IsDouble(look.Style) ? look : MarkingStrokes.DefaultCrosswalk;
-            m_Offset.Update(crosswalk.Offset);
-            m_LineWidth.Update(crosswalk.LineWidth);
-            m_OffsetAfter.Update(crosswalk.OffsetAfter);
+            // New lines show the crosswalk fields of a new crosswalk, but a double line's own spacing.
+            LineLook extra = part || MarkingStrokes.IsDouble(look.Style) ? look : MarkingStrokes.DefaultCrosswalk;
+            m_Offset.Update(extra.Offset);
+            m_LineWidth.Update(extra.LineWidth);
+            m_OffsetAfter.Update(extra.OffsetAfter);
             m_Angle.Update(look.Angle);
             FillerShape shape = m_Tool.SelectedShape;
             m_BaseSide.Update(shape != null ? shape.BaseSide + 1 + " / " + shape.Curves.Count : "");

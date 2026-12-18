@@ -80,6 +80,7 @@ export const STYLES = ["Solid", "Dashed", "Double solid", "Double dashed", "Soli
     "Solid", "Stripe", "Chevron", "Grid"];
 export const ZEBRA = 5;
 export const SOLID = 0;
+export const DOUBLE_SOLID = 2;
 export const SOLID_DASHED = 4;
 export const SHARK_TEETH = 12;
 export const FILLER_SOLID = 13;
@@ -92,7 +93,7 @@ export const isFiller = (style: number) => style >= FILLER_SOLID;
 export const CROSSWALK = { style: ZEBRA, width: 2, dash: 0.4, gap: 0.6, offset: 0.3, line: 0.15, after: 0.3 };
 
 /** Double solid, Double dashed and Solid + dashed: two lines, "line" apart (MarkingStrokes.IsDouble). */
-export const isDouble = (style: number) => style >= 2 && style <= SOLID_DASHED;
+export const isDouble = (style: number) => style >= DOUBLE_SOLID && style <= SOLID_DASHED;
 /** A double line's spacing, as MarkingStrokes.kDoubleSpacing. */
 export const DOUBLE_SPACING = 0.16;
 
