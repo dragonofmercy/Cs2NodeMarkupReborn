@@ -15,6 +15,7 @@ namespace IMT.Markings
         public bool Hidden;
         // Crosswalks and fillers only (lines and their segments leave them at 0). Fillers: Offset = inset from the border.
         public float Offset;
+        /// <summary>Crosswalks: their side lines (DoubleZebra: the space between bands). Double lines: the space between the two lines.</summary>
         public float LineWidth;
         /// <summary>Crosswalks: the space they keep between their far border and the lines leaving them.</summary>
         public float OffsetAfter;

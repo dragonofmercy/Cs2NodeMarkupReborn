@@ -522,7 +522,7 @@ const StylesTab = ({ presets, save }: { presets: b.Presets; save: (p: b.Presets)
                         <Row label="Name"><TextInput value={t.name} className={cx(s.input, s.inputFill)} onCommit={(name) => { if (name.trim() && name !== t.name) edit({ name: name.trim() }); }} /></Row>
                         <Row label="Style"><StyleDropdown style={t.style} onStyle={(v) => edit({ style: v, ...b.sizesFor(v, t.style, !!t.stop) })} /></Row>
                         <ColorPickerRow key={selected} color={t.color} colors={presets.colors} onPick={(v) => edit({ color: v })} />
-                        <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: b.offsetOf(t), angle: b.angleOf(t), line: t.line ?? b.CROSSWALK.line, after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
+                        <StyleFields style={t.style} values={{ width: t.width, dash: t.dash, gap: t.gap, offset: b.offsetOf(t), angle: b.angleOf(t), line: b.lineOf(t), after: t.after ?? b.CROSSWALK.after }} onChange={(field, v) => edit({ [field]: v })} />
                         <InvertRow style={t.style} invert={!!t.invert} onInvert={(invert) => edit({ invert })} />
                         {!b.isCrosswalk(t.style) && !b.isFiller(t.style) && <OffsetRows values={t} onChange={(key, v) => edit({ [key]: v })} />}
                         <Row label="Default" tooltip="Used for new markings, and applied whole when its style is picked in the Marking tab.">

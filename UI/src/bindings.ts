@@ -49,7 +49,7 @@ export const setAngle = (value: number) => trigger(GROUP, "setAngle", value);
 export const stepBaseSide = (step: 1 | -1) => trigger(GROUP, "stepBaseSide", step);
 /** A template as MarkingUISystem.ParseNewLook reads it, "" for the mod's own look. */
 const newLookFields = (t?: Template) =>
-    t ? [t.style, t.color, t.width, t.dash, t.gap, offsetOf(t), t.line ?? CROSSWALK.line, t.after ?? CROSSWALK.after, angleOf(t), t.invert ? 1 : 0,
+    t ? [t.style, t.color, t.width, t.dash, t.gap, offsetOf(t), lineOf(t), t.after ?? CROSSWALK.after, angleOf(t), t.invert ? 1 : 0,
         t.startShift ?? 0, t.endShift ?? 0, t.startCut ?? 0, t.endCut ?? 0].join("|") : "";
 /** Gives the tool the look of new lines (or stop lines), of new crosswalks, or of new fillers. */
 export const setNewLine = (stop: boolean, t?: Template) => trigger(GROUP, "setNewLine", stop, newLookFields(t));
@@ -86,6 +86,11 @@ export const isFiller = (style: number) => style >= FILLER_SOLID;
 /** A new crosswalk's look, as MarkingStrokes.DefaultCrosswalk. */
 export const CROSSWALK = { style: ZEBRA, width: 2, dash: 0.4, gap: 0.6, offset: 0.3, line: 0.15, after: 0.3 };
 
+/** Double solid, Double dashed and Solid + dashed: two lines, "line" apart (MarkingStrokes.IsDouble). */
+export const isDouble = (style: number) => style >= 2 && style <= SOLID_DASHED;
+/** A double line's spacing, as MarkingStrokes.kDoubleSpacing. */
+export const DOUBLE_SPACING = 0.18;
+
 /** The sizes of each filler style, as MarkingStrokes.DefaultFiller. */
 export const FILLER_SIZES: Record<number, { width: number; gap: number; angle: number }> = {
     13: { width: 0.5, gap: 1, angle: 45 },
@@ -104,7 +109,9 @@ export const fieldsFor = (style: number): [Field, string, number][] => {
     const offset: [Field, string, number][] = [["offset", "Offset", 0.1], ["after", "Line spacing", 0.1]];
     const sides: [Field, string, number] = ["line", "Line width", 0.05];
     switch (style) {
-        case 1: case 3: case 4: return [["width", "Width", 0.05], ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25]];
+        case 1: return [["width", "Width", 0.05], ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25]];
+        case 2: return [["width", "Width", 0.05], ["line", "Spacing", 0.01]];
+        case 3: case 4: return [["width", "Width", 0.05], ["line", "Spacing", 0.01], ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25]];
         case 5: return [["width", "Depth", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], ...offset];
         case 6: return [["width", "Band depth", 0.1], ["line", "Between bands", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], ...offset];
         case 7: return [["width", "Depth", 0.1], ...offset];
@@ -125,6 +132,7 @@ export const lineSizes = (stop: boolean) => ({ width: stop ? 0.4 : 0.2, dash: 1.
 /** The sizes a template takes when its style changes, as MarkingStrokes.WithStyle does for lines and fillers. */
 export const sizesFor = (style: number, previous: number, stop: boolean): Partial<Template> =>
     isFiller(style) && style !== previous ? FILLER_SIZES[style]
+        : isDouble(style) && !isDouble(previous) ? { line: DOUBLE_SPACING, ...sizesFor(SOLID, previous, stop) }
         : (style === SHARK_TEETH) === (previous === SHARK_TEETH) ? {}
         : style === SHARK_TEETH ? { width: 0.5, dash: 0.5, gap: 0.3 }
         : lineSizes(stop);
@@ -145,7 +153,7 @@ export interface Template extends Partial<Record<EndOffset, number>> {
     dash: number;
     gap: number;
     offset?: number; // crosswalks, fillers (inset); templates saved before crosswalk styles have none
-    line?: number;
+    line?: number; // crosswalks: side lines; double lines: spacing
     after?: number; // crosswalks: line spacing
     angle?: number; // fillers
     invert?: boolean; // Solid + dashed, Shark teeth, Stripe, Chevron
@@ -155,6 +163,7 @@ export interface Template extends Partial<Record<EndOffset, number>> {
 
 /** A template's offset and angle, or the mod's own when it has none. */
 export const offsetOf = (t: Template) => t.offset ?? (isFiller(t.style) ? 0 : CROSSWALK.offset);
+export const lineOf = (t: Template) => t.line ?? (isDouble(t.style) ? DOUBLE_SPACING : CROSSWALK.line);
 export const angleOf = (t: Template) => t.angle ?? FILLER_SIZES[t.style]?.angle ?? 0;
 
 export type Group = "line" | "stop" | "crosswalk" | "filler";
@@ -221,6 +230,7 @@ export const applyTemplate = (t: Template, segment = false) => {
     // Line templates may carry these too: they would only split a line's segments for nothing.
     if (isCrosswalk(t.style) && t.offset !== undefined) setOffset(t.offset);
     if (isCrosswalk(t.style) && t.line !== undefined) setLineWidth(t.line);
+    if (isDouble(t.style)) setLineWidth(lineOf(t));
     if (isCrosswalk(t.style) && t.after !== undefined) setOffsetAfter(t.after);
     if (isFiller(t.style)) {
         setOffset(offsetOf(t));

@@ -10,8 +10,8 @@ namespace IMT.Markings
     [InternalBufferCapacity(0)]
     public struct MarkingSegment : IBufferElementData, ISerializable
     {
-        // 2: m_Invert. 3: m_CutA and m_CutB (length left undrawn at each end).
-        private const byte kVersion = 3;
+        // 2: m_Invert. 3: m_CutA and m_CutB (length left undrawn at each end). 4: m_LineWidth (a double line's spacing).
+        private const byte kVersion = 4;
 
         public Entity m_EdgeA;
         public Entity m_EdgeB;
@@ -29,6 +29,7 @@ namespace IMT.Markings
         // As on MarkingLine, from the segment's own ends.
         public float m_CutA;
         public float m_CutB;
+        public float m_LineWidth;
 
         public bool IsOn(MarkingLine line) => line.IsFrom(m_EdgeA, m_IndexA, m_EdgeB, m_IndexB);
 
@@ -36,7 +37,7 @@ namespace IMT.Markings
         {
             From = m_From,
             To = m_To,
-            Look = new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = m_Hidden, Invert = m_Invert, CutA = m_CutA, CutB = m_CutB },
+            Look = new LineLook { Style = m_Style, Color = m_Color, Width = m_Width, Dash = m_Dash, Gap = m_Gap, Hidden = m_Hidden, Invert = m_Invert, CutA = m_CutA, CutB = m_CutB, LineWidth = m_LineWidth },
         };
 
         public static MarkingSegment Create(MarkingLine line, LookRange range)
@@ -58,6 +59,7 @@ namespace IMT.Markings
                 m_Invert = range.Look.Invert,
                 m_CutA = range.Look.CutA,
                 m_CutB = range.Look.CutB,
+                m_LineWidth = range.Look.LineWidth,
             };
         }
 
@@ -79,6 +81,7 @@ namespace IMT.Markings
             writer.Write(m_Invert);
             writer.Write(m_CutA);
             writer.Write(m_CutB);
+            writer.Write(m_LineWidth);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
@@ -106,6 +109,9 @@ namespace IMT.Markings
                 reader.Read(out m_CutB);
             }
             else m_CutA = m_CutB = 0f;
+            if (version >= 4) reader.Read(out m_LineWidth);
+            // Double lines used to be one width apart: they keep that look.
+            else m_LineWidth = MarkingStrokes.IsDouble(m_Style) ? m_Width : MarkingStrokes.kDoubleSpacing;
         }
     }
 }

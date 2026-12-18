@@ -774,12 +774,12 @@ namespace IMT.Systems
             buffer.DrawCurve(color, color, 0f, kAbsolute, surface.Lift(MathUtils.Cut(axis, range)), DrawnWidth(look) + 0.2f);
         }
 
-        /// <summary>How wide a part looks around its axis: three widths for double lines, two for shark teeth (all on one side), the depth of a crosswalk.</summary>
+        /// <summary>How wide a part looks around its axis: two widths and the spacing for double lines, two widths for shark teeth (all on one side), the depth of a crosswalk.</summary>
         private static float DrawnWidth(LineLook look)
         {
             if (MarkingStrokes.IsCrosswalk(look.Style)) return MarkingStrokes.CrosswalkDepth(look);
-            bool wide = look.Style == LineStyle.DoubleSolid || look.Style == LineStyle.DoubleDashed || look.Style == LineStyle.SolidAndDashed;
-            return look.Width * (wide ? 3f : look.Style == LineStyle.SharkTeeth ? 2f : 1f);
+            if (MarkingStrokes.IsDouble(look.Style)) return look.Width * 2f + look.LineWidth;
+            return look.Width * (look.Style == LineStyle.SharkTeeth ? 2f : 1f);
         }
 
         [Preserve]

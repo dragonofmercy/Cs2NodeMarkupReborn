@@ -188,8 +188,8 @@ internal static class Program
         Check(strokes.Count == 1 && Near(strokes[0].Dash, 1.5f) && Near(strokes[0].Curve.b.x, 0f) && Near(strokes[0].Curve.d.z, 20f), "facing points give one straight dashed stroke");
 
         strokes.Clear();
-        MarkingStrokes.GetStrokes(new LineLook { Style = LineStyle.DoubleSolid, Width = 0.15f }, a, b, false, strokes);
-        Check(strokes.Count == 2 && Near(math.abs(strokes[0].Curve.a.x - strokes[1].Curve.a.x), 0.3f) && Near(strokes[0].Curve.a.x, -strokes[1].Curve.a.x), "double line is two strokes one width either side");
+        MarkingStrokes.GetStrokes(new LineLook { Style = LineStyle.DoubleSolid, Width = 0.15f, LineWidth = 0.18f }, a, b, false, strokes);
+        Check(strokes.Count == 2 && Near(math.abs(strokes[0].Curve.a.x - strokes[1].Curve.a.x), 0.33f) && Near(strokes[0].Curve.a.x, -strokes[1].Curve.a.x), "double line is two strokes, spacing apart edge to edge");
 
         strokes.Clear();
         MarkingStrokes.GetStrokes(new LineLook { Style = LineStyle.SolidAndDashed, Width = 0.15f, Dash = 1.5f, Gap = 1.5f }, a, b, false, strokes);
@@ -382,7 +382,7 @@ internal static class Program
         Check(hits.Count == 1 && math.abs(hits[0] - 0.37f) < 0.01f, "stop line cut 3 km away, got " + hits.Count);
 
         var partStrokes = new List<Stroke>();
-        var partLook = new LineLook { Style = LineStyle.DoubleSolid, Width = 0.15f };
+        var partLook = new LineLook { Style = LineStyle.DoubleSolid, Width = 0.15f, LineWidth = 0.15f };
         MarkingStrokes.GetPartStrokes(partLook, MarkingStrokes.Straight(new float3(0f, 0f, 0f), new float3(0f, 0f, 20f)), new float2(0.25f, 0.75f), partStrokes);
         Check(partStrokes.Count == 2 && Near(partStrokes[0].Curve.a.z, 5f) && Near(partStrokes[0].Curve.d.z, 15f) && Near(partStrokes[1].Curve.a.z, 5f) && Near(partStrokes[1].Curve.d.z, 15f)
             && Near(math.abs(partStrokes[0].Curve.a.x), 0.15f) && Near(partStrokes[0].Curve.a.x, -partStrokes[1].Curve.a.x), "part strokes");

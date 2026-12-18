@@ -13,8 +13,8 @@ namespace IMT.Markings
     public struct MarkingLine : IBufferElementData, ISerializable
     {
         // 2: m_Offset and m_LineWidth (crosswalk styles). 3: m_Invert. 4: m_OffsetAfter. 5: m_ShiftA and m_ShiftB (sideways shift of each end).
-        // 6: m_CutA and m_CutB (length left undrawn at each end).
-        private const byte kVersion = 6;
+        // 6: m_CutA and m_CutB (length left undrawn at each end). 7: m_LineWidth is a double line's spacing too.
+        private const byte kVersion = 7;
 
         public Entity m_EdgeA;
         public Entity m_EdgeB;
@@ -136,6 +136,8 @@ namespace IMT.Markings
                 reader.Read(out m_CutB);
             }
             else m_CutA = m_CutB = 0f;
+            // Double lines used to be one width apart: they keep that look.
+            if (version < 7 && MarkingStrokes.IsDouble(m_Style)) m_LineWidth = m_Width;
         }
     }
 }

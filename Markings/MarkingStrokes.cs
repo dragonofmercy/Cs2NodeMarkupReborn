@@ -8,6 +8,7 @@ namespace IMT.Markings
     {
         Solid,
         Dashed,
+        // Double lines, up to SolidAndDashed: Width = each line, LineWidth = the space between them.
         DoubleSolid,
         DoubleDashed,
         SolidAndDashed,
@@ -57,6 +58,8 @@ namespace IMT.Markings
         public const float kMergeDistance = 0.4f;
         /// <summary>Gap between the road end and a crosswalk.</summary>
         public const float kCrosswalkOffset = 0.3f;
+        /// <summary>Space between the two lines of a double line, edge to edge.</summary>
+        public const float kDoubleSpacing = 0.18f;
 
         /// <summary>Sorts lane border offsets and merges the ones that coincide.</summary>
         public static void MergeBorders(List<float> borders)
@@ -148,6 +151,9 @@ namespace IMT.Markings
 
         public static bool IsFiller(LineStyle style) => style >= LineStyle.FillerSolid;
 
+        /// <summary>Two lines side by side, LineWidth apart.</summary>
+        public static bool IsDouble(LineStyle style) => style >= LineStyle.DoubleSolid && style <= LineStyle.SolidAndDashed;
+
         /// <summary>The look in another style: shark teeth have their own sizes, and leaving them brings back the usual ones; each filler has its own too.</summary>
         public static LineLook WithStyle(LineLook look, LineStyle style, bool stopLine)
         {
@@ -160,6 +166,8 @@ namespace IMT.Markings
                 look.Angle = filler.Angle;
                 return look;
             }
+            // A crosswalk's side lines are no spacing for a double line.
+            if (IsDouble(style) && !IsDouble(look.Style)) look.LineWidth = kDoubleSpacing;
             bool from = look.Style == LineStyle.SharkTeeth, to = style == LineStyle.SharkTeeth;
             look.Style = style;
             if (from == to) return look;
@@ -173,7 +181,7 @@ namespace IMT.Markings
         /// <summary>The look of a new line when no default template says otherwise.</summary>
         public static LineLook DefaultLine(bool stopLine) => new LineLook
         {
-            Style = LineStyle.Solid, Color = new UnityEngine.Color32(167, 165, 163, 255), Width = stopLine ? 0.4f : 0.2f, Dash = 1.5f, Gap = 1.5f,
+            Style = LineStyle.Solid, Color = new UnityEngine.Color32(167, 165, 163, 255), Width = stopLine ? 0.4f : 0.2f, Dash = 1.5f, Gap = 1.5f, LineWidth = kDoubleSpacing,
         };
 
         /// <summary>The look of a new crosswalk when no default template says otherwise, as in the original.</summary>
@@ -230,33 +238,35 @@ namespace IMT.Markings
                 if (sameEdge) { AddCrosswalk(look, a, b, strokes); return; }
                 look.Style = LineStyle.Solid;
             }
-            AddStyled(look.Style, look.Width, look.Dash, look.Gap, look.Invert, GetCurve(a, b, sameEdge), strokes);
+            AddStyled(look.Style, look.Width, look.Dash, look.Gap, look.LineWidth, look.Invert, GetCurve(a, b, sameEdge), strokes);
         }
 
         /// <summary>Strokes of the part of a line between two curve parameters; a crosswalk style is drawn as Solid.</summary>
         public static void GetPartStrokes(LineLook look, Bezier4x3 axis, float2 range, List<Stroke> strokes)
         {
             if (look.Hidden) return;
-            AddStyled(look.Style, look.Width, look.Dash, look.Gap, look.Invert, MathUtils.Cut(axis, range), strokes);
+            AddStyled(look.Style, look.Width, look.Dash, look.Gap, look.LineWidth, look.Invert, MathUtils.Cut(axis, range), strokes);
         }
 
-        private static void AddStyled(LineStyle style, float width, float dash, float gap, bool invert, Bezier4x3 curve, List<Stroke> strokes)
+        private static void AddStyled(LineStyle style, float width, float dash, float gap, float spacing, bool invert, Bezier4x3 curve, List<Stroke> strokes)
         {
+            // Double lines: each centre half a line and half the spacing off the axis.
+            float apart = (width + spacing) * 0.5f;
             switch (style)
             {
                 case LineStyle.Dashed:
                     strokes.Add(new Stroke { Curve = curve, Width = width, Dash = dash, Gap = gap });
                     break;
                 case LineStyle.DoubleSolid:
-                    strokes.Add(new Stroke { Curve = Offset(curve, width), Width = width });
-                    strokes.Add(new Stroke { Curve = Offset(curve, -width), Width = width });
+                    strokes.Add(new Stroke { Curve = Offset(curve, apart), Width = width });
+                    strokes.Add(new Stroke { Curve = Offset(curve, -apart), Width = width });
                     break;
                 case LineStyle.DoubleDashed:
-                    strokes.Add(new Stroke { Curve = Offset(curve, width), Width = width, Dash = dash, Gap = gap });
-                    strokes.Add(new Stroke { Curve = Offset(curve, -width), Width = width, Dash = dash, Gap = gap });
+                    strokes.Add(new Stroke { Curve = Offset(curve, apart), Width = width, Dash = dash, Gap = gap });
+                    strokes.Add(new Stroke { Curve = Offset(curve, -apart), Width = width, Dash = dash, Gap = gap });
                     break;
                 case LineStyle.SolidAndDashed:
-                    float side = invert ? -width : width;
+                    float side = invert ? -apart : apart;
                     strokes.Add(new Stroke { Curve = Offset(curve, side), Width = width });
                     strokes.Add(new Stroke { Curve = Offset(curve, -side), Width = width, Dash = dash, Gap = gap });
                     break;

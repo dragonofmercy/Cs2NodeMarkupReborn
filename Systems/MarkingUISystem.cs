@@ -143,7 +143,7 @@ namespace IMT.Systems
             m_Width.Update(look.Width);
             m_Dash.Update(look.Dash);
             m_Gap.Update(look.Gap);
-            LineLook crosswalk = part ? look : MarkingStrokes.DefaultCrosswalk;
+            LineLook crosswalk = part || MarkingStrokes.IsDouble(look.Style) ? look : MarkingStrokes.DefaultCrosswalk;
             m_Offset.Update(crosswalk.Offset);
             m_LineWidth.Update(crosswalk.LineWidth);
             m_OffsetAfter.Update(crosswalk.OffsetAfter);
@@ -245,7 +245,8 @@ namespace IMT.Systems
             look.Width = Number(2, 0.05f, 10f, look.Width);
             look.Dash = Number(3, 0.1f, 20f, look.Dash);
             look.Gap = Number(4, 0.1f, 20f, look.Gap);
-            // The panel fills these for every template: lines have none.
+            // The panel fills these for every template: lines have none, but a double line's spacing.
+            if (MarkingStrokes.IsDouble(look.Style)) look.LineWidth = Number(6, 0.05f, 10f, look.LineWidth);
             if (MarkingStrokes.IsCrosswalk(look.Style) || MarkingStrokes.IsFiller(look.Style))
             {
                 look.Offset = Number(5, 0f, 10f, look.Offset);
