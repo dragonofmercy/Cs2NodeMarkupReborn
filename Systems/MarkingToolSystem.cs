@@ -446,6 +446,8 @@ namespace IMT.Systems
                 PathMode = path;
                 FirstPoint = FirstAnchor = m_PressAnchor = -1;
                 IsDragging = false;
+                // Ctrl pressed again: shown as the pending marker, the selection goes on from where it stopped.
+                if (PathMode && HasSelection && m_ChainEnd >= 0 && m_ChainEnd < Anchors.Count) FirstAnchor = m_ChainEnd;
             }
             if (FirstAnchor >= Anchors.Count) FirstAnchor = -1;
             ResolveSelection();
@@ -475,7 +477,8 @@ namespace IMT.Systems
                         // Its outline in ContourCurves, as a started contour's: no corner is picked yet.
                         if (HoveredFiller < 0) MarkingContour.FindArea(m_ContourVertices, m_Axes, position, AutoArea, ContourCurves);
                     }
-                    if (!FillerMode && HoveredAnchor < 0 && FirstAnchor < 0)
+                    // With Ctrl, parts stay pickable while the selection waits on its end, to be toggled.
+                    if (!FillerMode && HoveredAnchor < 0 && (FirstAnchor < 0 || PathMode))
                     {
                         // Lines win, but from closer inside a filler: those around a narrow one would leave nothing of it to click.
                         int inside = PickFiller(position);
@@ -800,12 +803,6 @@ namespace IMT.Systems
                             AddSpans(spans);
                             FirstAnchor = m_ChainEnd = HoveredAnchor;
                         }
-                        // No way on from the resumed end: a new selection starts at this marker.
-                        else if (resumed)
-                        {
-                            ClearSelection();
-                            FirstAnchor = HoveredAnchor;
-                        }
                     }
                     else if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int line, out float2 range))
                     {
@@ -857,7 +854,12 @@ namespace IMT.Systems
         private void OnBack()
         {
             if (Contour.Count > 0) Contour.RemoveAt(Contour.Count - 1);
-            else if (FirstAnchor >= 0) FirstAnchor = -1;
+            else if (FirstAnchor >= 0)
+            {
+                // A Ctrl selection is dropped with its pending end, in one step, so that the next Ctrl click starts a new one.
+                if (FirstAnchor == m_ChainEnd) ClearSelection();
+                FirstAnchor = -1;
+            }
             else if (HasSelection || HasFiller) ClearSelection();
             else if (FirstPoint >= 0) FirstPoint = -1;
             else if (SelectedNode != Entity.Null) SelectNode(Entity.Null);
