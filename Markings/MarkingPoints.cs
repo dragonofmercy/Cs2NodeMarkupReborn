@@ -330,7 +330,7 @@ namespace IMT.Markings
 
         // Two road ends this close to in line (cos 30 degrees) carry one road through the crossing.
         private const float kThroughCos = 0.866f;
-        // A through row closer than this to a road end or to another row is left out.
+        // A through row closer than this to a road end is left out.
         private const float kRowGap = 1f;
 
         private static readonly List<int2> s_Ends = new List<int2>();
@@ -338,8 +338,9 @@ namespace IMT.Markings
 
         /// <summary>
         /// Appends rows of points across each road running straight through a crossing (two road ends near in line, with as many
-        /// points), saved like ring rows with the node as their edge, slots from 0: one row in the middle, one facing each kerb of the
-        /// other roads. Each point lies on the line a marking would draw between the matching points of the two ends.
+        /// points) with no other road on one of its sides (a T, not an X: there the rows would crowd the centre), saved like ring rows
+        /// with the node as their edge, slots from 0: one row in the middle, each point on the line a marking would draw between the
+        /// matching points of the two ends.
         /// <paramref name="first"/> to <paramref name="last"/> are the road end points in <paramref name="result"/>, grouped by edge.
         /// </summary>
         private static void GetThroughPoints(Entity node, List<NodePoint> result, int first, int last, MarkingSurface lift)
@@ -361,46 +362,36 @@ namespace IMT.Markings
                     if (count != endB.y || count > kRingSlots) continue;
                     NodePoint pa = result[endA.x], pb = result[endB.x];
                     if (math.dot(Flat(pa.Point.Direction), Flat(pb.Point.Direction)) > -kThroughCos) continue;
+                    float2 axis = math.normalizesafe(pb.Point.Position.xz - pa.Point.Position.xz);
+                    bool left = false, right = false;
+                    for (int c = 0; c < s_Ends.Count; c++)
+                    {
+                        if (c == a || c == b) continue;
+                        float2 to = result[s_Ends[c].x].Point.Position.xz - pa.Point.Position.xz;
+                        if (axis.x * to.y - axis.y * to.x > 0f) left = true;
+                        else right = true;
+                    }
+                    if (left && right) continue;
                     // Both ends count their points from their edge's left: the other way round when the edges run head to head.
                     bool reversed = math.dot(pa.Across, pb.Across) < 0f;
                     s_Curves.Clear();
                     for (int k = 0; k < count; k++)
                         s_Curves.Add(MarkingStrokes.GetCurve(result[endA.x + k].Point, result[endB.x + (reversed ? count - 1 - k : k)].Point, false));
-                    int rows = result.Count;
-                    AddThroughRow(node, result, rows, true, default, lift, ref row);
-                    for (int c = 0; c < s_Ends.Count; c++)
-                    {
-                        if (c == a || c == b) continue;
-                        AddThroughRow(node, result, rows, false, result[s_Ends[c].x].Point.Position.xz, lift, ref row);
-                        AddThroughRow(node, result, rows, false, result[s_Ends[c].x + s_Ends[c].y - 1].Point.Position.xz, lift, ref row);
-                    }
+                    AddThroughRow(node, result, lift, ref row);
                 }
             }
         }
 
-        /// <summary>
-        /// One row across s_Curves: in their middle, or where each passes nearest <paramref name="facing"/>. Left out near a road end or
-        /// near a row of the same road from <paramref name="rows"/> on.
-        /// </summary>
-        private static void AddThroughRow(Entity node, List<NodePoint> result, int rows, bool middle, float2 facing, MarkingSurface lift, ref int row)
+        /// <summary>One row across the middle of s_Curves, left out when the road ends are too close for it.</summary>
+        private static void AddThroughRow(Entity node, List<NodePoint> result, MarkingSurface lift, ref int row)
         {
-            if (row >= kRingRows) return;
+            if (row >= kRingRows || math.distance(s_Curves[0].a.xz, s_Curves[0].d.xz) < 2f * kRowGap) return;
             int start = result.Count;
             for (int k = 0; k < s_Curves.Count; k++)
             {
                 Bezier4x3 curve = s_Curves[k];
-                float t = 0.5f;
-                if (!middle) MathUtils.Distance(curve.xz, facing, out t);
-                float3 position = MathUtils.Position(curve, t);
-                if (k == 0)
-                {
-                    if (math.distance(position.xz, curve.a.xz) < kRowGap || math.distance(position.xz, curve.d.xz) < kRowGap) return;
-                    for (int i = rows; i < start; i++)
-                    {
-                        if (result[i].Index % kRingSlots == kRingIndex % kRingSlots && math.distance(result[i].Point.Position.xz, position.xz) < kRowGap) return;
-                    }
-                }
-                var point = new MarkingPoint { Position = lift != null ? lift.Snap(position) : position, Direction = Flat(MathUtils.Tangent(curve, t)), Ring = true };
+                float3 position = MathUtils.Position(curve, 0.5f);
+                var point = new MarkingPoint { Position = lift != null ? lift.Snap(position) : position, Direction = Flat(MathUtils.Tangent(curve, 0.5f)), Ring = true };
                 result.Add(new NodePoint { Edge = node, Index = kRingIndex + row * kRingSlots + k, Point = point });
             }
             float3 across = Flat(result[result.Count - 1].Point.Position - result[start].Point.Position);
