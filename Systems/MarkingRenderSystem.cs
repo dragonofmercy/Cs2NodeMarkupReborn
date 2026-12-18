@@ -67,6 +67,11 @@ namespace IMT.Systems
         {
             public int Hash;
             public bool Seen;
+            /// <summary>Shown: false while the camera is too far, the paint kept for when it comes back.</summary>
+            public bool Visible = true;
+            /// <summary>Without the decal shader: the layout drawn each frame in the overlay, rebuilt on hash change only.</summary>
+            public List<LinePart> Parts;
+            public List<FillerShape> Shapes;
             /// <summary>Parent of the projection boxes of the lines, one renderer per straight piece of each line.</summary>
             public GameObject Root;
             /// <summary>Tiles of each filler, kept while its shape and look stay the same.</summary>
@@ -204,16 +209,19 @@ namespace IMT.Systems
                 foreach (Entity node in nodes)
                 {
                     float3 nodePosition = EntityManager.GetComponentData<Node>(node).m_Position;
-                    if (math.distance(nodePosition, cameraPosition) > kMaxDistance) continue;
+                    bool inRange = math.distance(nodePosition, cameraPosition) <= kMaxDistance;
+                    // Out of range, the paint is hidden, not released: zooming back in would rebuild every node in one frame.
+                    if (m_Cache.TryGetValue(node, out NodeDecals cached))
+                    {
+                        cached.Seen = true;
+                        Show(cached, inRange);
+                    }
+                    if (!inRange) continue;
                     // ponytail: the points of every intersection in range are re-read each frame (cheap: a few component lookups per road);
                     // drive this from the node's Updated tag if a heavily marked city ever shows up in the profiler.
                     m_Points.Clear();
                     MarkingPoints.GetNodePoints(EntityManager, node, m_Points);
-                    if (material == null)
-                    {
-                        MarkingLayout.Build(EntityManager, node, m_Points, m_Parts, m_Anchors, m_Shapes);
-                        DrawOverlay(buffer);
-                    }
+                    if (material == null) DrawOverlay(buffer, node);
                     else DrawDecals(node, nodePosition, material);
                 }
             }
@@ -230,14 +238,24 @@ namespace IMT.Systems
             }
         }
 
-        private void DrawOverlay(OverlayRenderSystem.Buffer buffer)
+        private void DrawOverlay(OverlayRenderSystem.Buffer buffer, Entity node)
         {
+            if (!m_Cache.TryGetValue(node, out NodeDecals cached)) m_Cache[node] = cached = new NodeDecals { Hash = int.MinValue };
+            cached.Seen = true;
+            int hash = MarkingLayout.GetHash(EntityManager, node, m_Points);
+            if (hash != cached.Hash)
+            {
+                cached.Hash = hash;
+                MarkingLayout.Build(EntityManager, node, m_Points, m_Parts, m_Anchors, m_Shapes);
+                cached.Parts = new List<LinePart>(m_Parts);
+                cached.Shapes = new List<FillerShape>(m_Shapes);
+            }
             // The overlay has no areas: the outline only.
-            foreach (FillerShape shape in m_Shapes)
+            foreach (FillerShape shape in cached.Shapes)
             {
                 foreach (Bezier4x3 side in shape.Curves) buffer.DrawCurve(shape.Look.Color, shape.Look.Color, 0f, kProjected, side, 0.15f);
             }
-            foreach (LinePart part in m_Parts)
+            foreach (LinePart part in cached.Parts)
             {
                 m_Strokes.Clear();
                 MarkingLayout.GetStrokes(part, m_Strokes);
@@ -460,6 +478,14 @@ namespace IMT.Systems
                 }
             }
             MarkingBoxes.JoinEnds(m_Boxes, m_Ends);
+        }
+
+        private static void Show(NodeDecals decals, bool visible)
+        {
+            if (decals.Visible == visible) return;
+            decals.Visible = visible;
+            if (decals.Root != null) decals.Root.SetActive(visible);
+            foreach (FillerTiles tiles in decals.Fillers) tiles.Root.SetActive(visible);
         }
 
         private static void Release(NodeDecals decals)
