@@ -36,11 +36,17 @@ namespace IMT.Systems
         // Half the narrowest row spacing in practice (roads 25 degrees apart); a rebuilt road moves its row by less.
         private const float kRowAngle = 0.1f;
 
-        private delegate void Fix(ref Entity edge, ref byte index);
+        private class NodeState
+        {
+            public List<RoadEnd> Ends;
+            public List<float> Rows;
+        }
+
+        // Rewrites one saved point; true when its offset must be negated (moved onto a reversed edge).
+        private delegate bool Fix(ref Entity edge, ref byte index);
 
         private EntityQuery m_Nodes;
-        private readonly Dictionary<Entity, List<RoadEnd>> m_Ends = new Dictionary<Entity, List<RoadEnd>>();
-        private readonly Dictionary<Entity, List<float>> m_Rows = new Dictionary<Entity, List<float>>();
+        private readonly Dictionary<Entity, NodeState> m_States = new Dictionary<Entity, NodeState>();
         private readonly List<float> m_NewRows = new List<float>();
         private readonly HashSet<Entity> m_Seen = new HashSet<Entity>();
         private readonly List<Entity> m_Gone = new List<Entity>();
@@ -62,8 +68,7 @@ namespace IMT.Systems
         protected override void OnGameLoaded(Colossal.Serialization.Entities.Context serializationContext)
         {
             base.OnGameLoaded(serializationContext);
-            m_Ends.Clear();
-            m_Rows.Clear();
+            m_States.Clear();
         }
 
         [Preserve]
@@ -76,32 +81,29 @@ namespace IMT.Systems
                 {
                     m_Seen.Add(node);
                     DynamicBuffer<ConnectedEdge> edges = EntityManager.GetBuffer<ConnectedEdge>(node, true);
-                    if (!m_Ends.TryGetValue(node, out List<RoadEnd> known) || !Same(known, edges))
+                    if (!m_States.TryGetValue(node, out NodeState state)) m_States[node] = state = new NodeState();
+                    if (state.Ends == null || !Same(state.Ends, edges))
                     {
                         List<RoadEnd> now = ReadEnds(node, edges);
                         // A new road without its geometry yet has no points: wait for it rather than forget the old one, and leave
                         // the ring rows, computed without that road, for later too.
                         if (now == null) continue;
-                        if (known != null) Remap(node, known, now);
-                        m_Ends[node] = now;
+                        if (state.Ends != null) Remap(node, state.Ends, now);
+                        state.Ends = now;
                     }
-                    RemapRows(node);
+                    RemapRows(node, state);
                 }
             }
             m_Gone.Clear();
-            foreach (Entity node in m_Ends.Keys)
+            foreach (Entity node in m_States.Keys)
             {
                 if (!m_Seen.Contains(node)) m_Gone.Add(node);
             }
-            foreach (Entity node in m_Gone)
-            {
-                m_Ends.Remove(node);
-                m_Rows.Remove(node);
-            }
+            foreach (Entity node in m_Gone) m_States.Remove(node);
         }
 
         /// <summary>Moves the saved ring points to the row now at their angle, when the rows were renumbered.</summary>
-        private void RemapRows(Entity node)
+        private void RemapRows(Entity node, NodeState state)
         {
             // A road going or still without geometry would count, or not, in the rows: wait for the node to settle.
             DynamicBuffer<ConnectedEdge> edges = EntityManager.GetBuffer<ConnectedEdge>(node, true);
@@ -110,16 +112,15 @@ namespace IMT.Systems
                 if (EntityManager.HasComponent<Deleted>(edges[i].m_Edge) || !EntityManager.HasComponent<EdgeGeometry>(edges[i].m_Edge)) return;
             }
             MarkingPoints.GetRingRows(EntityManager, node, m_NewRows);
-            if (!m_Rows.TryGetValue(node, out List<float> old))
+            List<float> old = state.Rows;
+            if (old == null)
             {
-                m_Rows[node] = new List<float>(m_NewRows);
+                state.Rows = new List<float>(m_NewRows);
                 return;
             }
-            var map = new int[old.Count];
-            bool moved = false;
+            int[] map = null;
             for (int r = 0; r < old.Count; r++)
             {
-                map[r] = r;
                 int best = -1;
                 float bestAngle = kRowAngle;
                 for (int i = 0; i < m_NewRows.Count; i++)
@@ -131,20 +132,23 @@ namespace IMT.Systems
                         best = i;
                     }
                 }
-                if (best >= 0 && best != r)
+                if (best < 0 || best == r) continue;
+                if (map == null)
                 {
-                    map[r] = best;
-                    moved = true;
+                    map = new int[old.Count];
+                    for (int i = 0; i < map.Length; i++) map[i] = i;
                 }
+                map[r] = best;
             }
             old.Clear();
             old.AddRange(m_NewRows);
-            if (!moved) return;
+            if (map == null) return;
             Rewrite(node, (ref Entity edge, ref byte index) =>
             {
                 int row = MarkingPoints.RingRow(index);
                 if (edge == node && row >= 0 && row < map.Length) index = (byte)MarkingPoints.WithRingRow(index, map[row]);
-            }, false);
+                return false;
+            });
         }
 
         private static bool Same(List<RoadEnd> known, DynamicBuffer<ConnectedEdge> edges)
@@ -206,17 +210,18 @@ namespace IMT.Systems
         {
             Rewrite(node, (ref Entity edge, ref byte index) =>
             {
-                if (edge != from) return;
+                if (edge != from) return false;
                 edge = to;
                 if (reversed) index = (byte)(count - 1 - index);
-            }, reversed);
+                return reversed;
+            });
         }
 
         /// <summary>
-        /// Applies <paramref name="fix"/> to every saved point of the node. A moved point offset is negated with
-        /// <paramref name="flipOffsets"/>: the shift runs across the road end from the edge's left, the other way on a reversed edge.
+        /// Applies <paramref name="fix"/> to every saved point of the node. A point offset is negated when the fix says so: the shift runs
+        /// across the road end from the edge's left, the other way on a reversed edge.
         /// </summary>
-        private void Rewrite(Entity node, Fix fix, bool flipOffsets)
+        private void Rewrite(Entity node, Fix fix)
         {
             if (EntityManager.HasBuffer<MarkingLine>(node))
             {
@@ -246,9 +251,7 @@ namespace IMT.Systems
                 for (int i = 0; i < offsets.Length; i++)
                 {
                     MarkingPointOffset offset = offsets[i];
-                    Entity before = offset.m_Edge;
-                    fix(ref offset.m_Edge, ref offset.m_Index);
-                    if (flipOffsets && offset.m_Edge != before) offset.m_Offset = -offset.m_Offset;
+                    if (fix(ref offset.m_Edge, ref offset.m_Index)) offset.m_Offset = -offset.m_Offset;
                     offsets[i] = offset;
                 }
             }

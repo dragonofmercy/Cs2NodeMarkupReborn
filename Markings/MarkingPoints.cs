@@ -262,6 +262,7 @@ namespace IMT.Markings
 
         private static readonly List<float> s_Angles = new List<float>();
         private static readonly List<float> s_Radii = new List<float>();
+        private static readonly List<float> s_Rows = new List<float>();
 
         /// <summary>
         /// Appends the rows of points across the ring of a roundabout node, saved with the node as their edge (index: kRingIndex +
@@ -322,8 +323,6 @@ namespace IMT.Markings
                 }
             }
         }
-
-        private static readonly List<float> s_Rows = new List<float>();
 
         /// <summary>
         /// The angle around the node of each ring row, by row number: a row on each road's axis, then the gap to the next road split
