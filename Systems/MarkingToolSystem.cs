@@ -650,11 +650,10 @@ namespace IMT.Systems
             ResolveSelection();
         }
 
-        /// <summary>Replaces the selection with one entry per span of a path (crosswalks left out).</summary>
-        private void SelectSpans(List<PathSpan> spans)
+        /// <summary>Adds one entry per span of a path to the selection (crosswalks left out); touching entries of a line merge.</summary>
+        private void AddSpans(List<PathSpan> spans)
         {
             DynamicBuffer<MarkingLine> lines = EntityManager.GetBuffer<MarkingLine>(SelectedNode, true);
-            m_Selection.Clear();
             foreach (PathSpan span in spans)
             {
                 if (!lines[span.Line].IsCrosswalk) m_Selection.Add(EntryOf(lines[span.Line], span.Range));
@@ -784,9 +783,14 @@ namespace IMT.Systems
                         DynamicBuffer<MarkingLine> lines = LineCount > 0 ? EntityManager.GetBuffer<MarkingLine>(SelectedNode, true) : default;
                         List<PathSpan> spans = new List<PathSpan>();
                         // Two markers of one line: that line, as a plain click, never a detour the chord costs of the path search could prefer.
-                        if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int sameLine, out float2 sameRange) && !lines[sameLine].IsCrosswalk) Select(sameLine, sameRange);
-                        else if (LineCount > 0 && MarkingAnchors.TryGetPath(Anchors, Points.Count, FirstAnchor, HoveredAnchor, l => !lines[l].IsCrosswalk, spans)) SelectSpans(spans);
-                        FirstAnchor = -1;
+                        if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int sameLine, out float2 sameRange) && !lines[sameLine].IsCrosswalk) spans.Add(new PathSpan { Line = sameLine, Range = sameRange });
+                        else if (LineCount > 0) MarkingAnchors.TryGetPath(Anchors, Points.Count, FirstAnchor, HoveredAnchor, l => !lines[l].IsCrosswalk, spans);
+                        // The selection goes on from the marker reached, while Ctrl is held: the first click of the chain cleared it.
+                        if (spans.Count > 0)
+                        {
+                            AddSpans(spans);
+                            FirstAnchor = HoveredAnchor;
+                        }
                     }
                     else if (MarkingAnchors.TryGetRange(Anchors[FirstAnchor], Anchors[HoveredAnchor], out int line, out float2 range))
                     {

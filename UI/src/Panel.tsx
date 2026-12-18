@@ -550,7 +550,7 @@ const HELP: Record<"start" | "crosswalk" | "filler" | "marking", [string, string
         ["Click 2 points", "Draw a line, or select between them"],
         ["Click", "Select a marking"],
         ["Double click", "Select the whole line"],
-        ["Ctrl + 2 points", "Select along lines"],
+        ["Ctrl + points", "Select along lines"],
         ["Ctrl + click", "Add or remove a part"],
         ["Drag a point", "Move it"],
         ["Delete / H", "Delete or hide the selection"],
