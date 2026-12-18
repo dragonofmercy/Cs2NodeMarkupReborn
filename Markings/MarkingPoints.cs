@@ -389,14 +389,15 @@ namespace IMT.Markings
         }
 
         /// <summary>
-        /// A node worth marking: three roads or more, or a roundabout. A node joining two roads (or ending one) is not, unless it already
-        /// holds markings, which stay editable.
+        /// A node worth marking: three roads or more, a roundabout, or two roads of different types (lanes added or dropped). A node
+        /// joining two roads of one type, or ending one, is not, unless it already holds markings, which stay editable.
         /// </summary>
         public static bool IsIntersection(EntityManager em, Entity node)
         {
             if (!em.HasBuffer<ConnectedEdge>(node)) return false;
             if (em.HasBuffer<MarkingLine>(node) || em.HasBuffer<MarkingFiller>(node)) return true;
             int roads = 0;
+            Entity type = Entity.Null;
             foreach (ConnectedEdge connected in em.GetBuffer<ConnectedEdge>(node, true))
             {
                 if (!em.HasComponent<Edge>(connected.m_Edge)) continue;
@@ -405,6 +406,9 @@ namespace IMT.Markings
                 bool isStart = ends.m_Start == node;
                 if (!isStart && ends.m_End != node) continue;
                 if (++roads >= 3) return true;
+                Entity prefab = em.HasComponent<PrefabRef>(connected.m_Edge) ? em.GetComponentData<PrefabRef>(connected.m_Edge).m_Prefab : Entity.Null;
+                if (roads == 2 && prefab != type) return true;
+                type = prefab;
                 if (isStart ? em.HasComponent<StartNodeGeometry>(connected.m_Edge) && em.GetComponentData<StartNodeGeometry>(connected.m_Edge).m_Geometry.m_MiddleRadius > 0f
                             : em.HasComponent<EndNodeGeometry>(connected.m_Edge) && em.GetComponentData<EndNodeGeometry>(connected.m_Edge).m_Geometry.m_MiddleRadius > 0f) return true;
             }

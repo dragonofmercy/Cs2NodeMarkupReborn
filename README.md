@@ -26,7 +26,7 @@ Not there yet compared to NodeMarkup: raised fillers (grass, pavement...), copy/
 
 ## How to use
 
-Press Ctrl+L or the button at the top left to open the tool, then click an intersection (three roads or more, or a roundabout).
+Press Ctrl+L or the button at the top left to open the tool, then click an intersection (three roads or more, a roundabout, or two roads of different types).
 
 - Click two road points with no line between them to draw one. It is selected whole, ready to be edited in the panel.
 - Click two markers on an existing line to select the segments between them. A click on a segment selects it alone, a double click selects its whole line. The panel edits the selection, and "Delete line" removes the line when all of it is selected. The Delete key does the same, and H hides the selection or shows it again.
