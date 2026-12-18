@@ -312,14 +312,20 @@ const TemplateMenu = ({ templates, segment }: { templates: b.Template[]; segment
     </Dropdown>
 );
 
+/** The wheel and +/- steps set in the mod settings, by kind. */
+const useSteps = (): Record<b.StepKind, number> => ({ size: useValue(b.sizeStep$), length: useValue(b.lengthStep$), angle: useValue(b.angleStep$) });
+
 /** One stepper per setting the style uses. */
-const StyleFields = ({ style, values, onChange }: { style: number; values: Record<b.Field, number>; onChange: (field: b.Field, value: number) => void }) => (
-    <>
-        {b.fieldsFor(style).map(([field, label, step]) => (
-            <Row key={field} label={label}><Stepper value={values[field]} step={step} onChange={(v) => onChange(field, b.clampField(field, style, v))} /></Row>
-        ))}
-    </>
-);
+const StyleFields = ({ style, values, onChange }: { style: number; values: Record<b.Field, number>; onChange: (field: b.Field, value: number) => void }) => {
+    const steps = useSteps();
+    return (
+        <>
+            {b.fieldsFor(style).map(([field, label]) => (
+                <Row key={field} label={label}><Stepper value={values[field]} step={steps[b.FIELD_STEP[field]]} onChange={(v) => onChange(field, b.clampField(field, style, v))} /></Row>
+            ))}
+        </>
+    );
+};
 
 /** A two-way switch: the first label is the "true" side. */
 const Switch = ({ value, labels, onChange }: { value: boolean; labels: [string, string]; onChange: (value: boolean) => void }) => (
@@ -350,9 +356,10 @@ const BaseSideRow = ({ style }: { style: number }) => {
 
 /** Offsets of a line's two ends, start then end: across the line (not for segments), then along it (not for crosswalks: the line is drawn shorter, its points stay). */
 const OffsetRows = ({ values, segment, crosswalk, onChange }: { values: Partial<Record<b.EndOffset, number>>; segment?: boolean; crosswalk?: boolean; onChange: (key: b.EndOffset, value: number) => void }) => {
+    const steps = useSteps();
     const stepper = (key: b.EndOffset) => {
-        const [, step, min, max] = b.END_OFFSETS[key];
-        return <Stepper value={values[key] ?? 0} step={step} onChange={(v) => onChange(key, Math.max(min, Math.min(max, v)))} />;
+        const [, kind, min, max] = b.END_OFFSETS[key];
+        return <Stepper value={values[key] ?? 0} step={steps[kind]} onChange={(v) => onChange(key, Math.max(min, Math.min(max, v)))} />;
     };
     return (
         <>

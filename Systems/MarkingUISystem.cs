@@ -48,6 +48,9 @@ namespace IMT.Systems
         private ValueBinding<bool> m_FillerMode;
         private ValueBinding<string> m_Presets;
         private ValueBinding<int> m_ColorInput;
+        private ValueBinding<float> m_SizeStep;
+        private ValueBinding<float> m_LengthStep;
+        private ValueBinding<float> m_AngleStep;
         private int m_ErrorCount;
 
         [Preserve]
@@ -92,6 +95,9 @@ namespace IMT.Systems
             AddBinding(m_Presets = new ValueBinding<string>(kGroup, "presets", LoadPresets()));
             AddBinding(new TriggerBinding<string>(kGroup, "savePresets", SavePresets));
             AddBinding(m_ColorInput = new ValueBinding<int>(kGroup, "colorInput", 0));
+            AddBinding(m_SizeStep = new ValueBinding<float>(kGroup, "sizeStep", Setting.kSizeStep));
+            AddBinding(m_LengthStep = new ValueBinding<float>(kGroup, "lengthStep", Setting.kLengthStep));
+            AddBinding(m_AngleStep = new ValueBinding<float>(kGroup, "angleStep", Setting.kAngleStep));
 
             // Numbers arrive from JavaScript as doubles.
             AddBinding(new TriggerBinding(kGroup, "toggle", () => m_Tool.Toggle()));
@@ -131,6 +137,9 @@ namespace IMT.Systems
             m_CrosswalkMode.Update(m_Tool.CrosswalkMode);
             m_FillerMode.Update(m_Tool.FillerMode);
             m_ColorInput.Update(Mod.Setting != null ? (int)Mod.Setting.ColorInput : 0);
+            m_SizeStep.Update(Mod.Setting?.SizeStep ?? Setting.kSizeStep);
+            m_LengthStep.Update(Mod.Setting?.LengthStep ?? Setting.kLengthStep);
+            m_AngleStep.Update(Mod.Setting?.AngleStep ?? Setting.kAngleStep);
             bool part = PartOrFiller;
             LineLook look = part ? m_Tool.SelectedLook : m_Tool.NewLook;
             m_PartSelected.Update(part);

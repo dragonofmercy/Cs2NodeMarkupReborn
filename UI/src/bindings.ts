@@ -29,6 +29,11 @@ export const partHidden$ = bindValue<boolean>(GROUP, "partHidden", false);
 export const wholeLine$ = bindValue<boolean>(GROUP, "wholeLine", false); // true for a filler
 export const multiSelection$ = bindValue<boolean>(GROUP, "multiSelection", false);
 export const stopLine$ = bindValue<boolean>(GROUP, "stopLine", false); // selection across one road end
+/** Mouse wheel and +/- steps from the mod settings: sizes (widths, spacing, side offsets), lengths (dashes, spaces, offsets, trims), angles. */
+export const sizeStep$ = bindValue<number>(GROUP, "sizeStep", 0.05);
+export const lengthStep$ = bindValue<number>(GROUP, "lengthStep", 0.25);
+export const angleStep$ = bindValue<number>(GROUP, "angleStep", 5);
+export type StepKind = "size" | "length" | "angle";
 export const colorInput$ = bindValue<number>(GROUP, "colorInput", 0); // ColorInputMode: 0 hex + opacity, 1 RGBA
 export const presets$ = bindValue<string>(GROUP, "presets", ""); // JSON of Presets, "" before the first save
 
@@ -57,12 +62,12 @@ export const setNewCrosswalk = (t?: Template) => trigger(GROUP, "setNewCrosswalk
 export const setNewFiller = (t?: Template) => trigger(GROUP, "setNewFiller", newLookFields(t));
 /** The offsets of a line's two ends: sideways (shift) and along it (cut), as MarkingToolSystem.Offsets. */
 export type EndOffset = "startShift" | "endShift" | "startCut" | "endCut";
-/** Their index in it, step, and range as MarkingUISystem clamps it. */
-export const END_OFFSETS: Record<EndOffset, [index: number, step: number, min: number, max: number]> = {
-    startShift: [0, 0.05, -10, 10],
-    endShift: [1, 0.05, -10, 10],
-    startCut: [2, 0.25, 0, 100],
-    endCut: [3, 0.25, 0, 100],
+/** Their index in it, step kind, and range as MarkingUISystem clamps it. */
+export const END_OFFSETS: Record<EndOffset, [index: number, step: StepKind, min: number, max: number]> = {
+    startShift: [0, "size", -10, 10],
+    endShift: [1, "size", -10, 10],
+    startCut: [2, "length", 0, 100],
+    endCut: [3, "length", 0, 100],
 };
 export const setEndOffset = (key: EndOffset, value: number) => trigger(GROUP, "setEndOffset", END_OFFSETS[key][0], value);
 export const deleteLine = () => trigger(GROUP, "deleteLine");
@@ -101,28 +106,31 @@ export const FILLER_SIZES: Record<number, { width: number; gap: number; angle: n
 
 export type Field = "width" | "dash" | "gap" | "offset" | "line" | "after" | "angle";
 
+/** Which settings step each field takes. */
+export const FIELD_STEP: Record<Field, StepKind> = { width: "size", line: "size", dash: "length", gap: "length", offset: "length", after: "length", angle: "angle" };
+
 /** Solid + dashed, Shark teeth, Stripe and Chevron. */
 export const hasInvert = (style: number) => [SOLID_DASHED, SHARK_TEETH, FILLER_STRIPE, FILLER_CHEVRON].includes(style);
 
-/** The settings a style uses, with their label and wheel step, in form order. */
-export const fieldsFor = (style: number): [Field, string, number][] => {
-    const offset: [Field, string, number][] = [["offset", "Offset", 0.1], ["after", "Line spacing", 0.1]];
-    const sides: [Field, string, number] = ["line", "Line width", 0.05];
+/** The settings a style uses, with their label, in form order. */
+export const fieldsFor = (style: number): [Field, string][] => {
+    const offset: [Field, string][] = [["offset", "Offset"], ["after", "Line spacing"]];
+    const sides: [Field, string] = ["line", "Line width"];
     switch (style) {
-        case 1: return [["width", "Width", 0.05], ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25]];
-        case 2: return [["width", "Width", 0.05], ["line", "Spacing", 0.01]];
-        case 3: case 4: return [["width", "Width", 0.05], ["line", "Spacing", 0.01], ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25]];
-        case 5: return [["width", "Depth", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], ...offset];
-        case 6: return [["width", "Band depth", 0.1], ["line", "Between bands", 0.1], ["dash", "Stripe width", 0.1], ["gap", "Space width", 0.1], ...offset];
-        case 7: return [["width", "Depth", 0.1], ...offset];
-        case 8: return [["width", "Depth", 0.1], sides, ...offset];
-        case 9: return [["width", "Depth", 0.1], sides, ["dash", "Dash length", 0.25], ["gap", "Space length", 0.25], ...offset];
-        case 10: return [["width", "Depth", 0.1], sides, ["dash", "Rung width", 0.1], ["gap", "Rung space", 0.1], ...offset];
-        case 11: return [["width", "Depth", 0.1], ["dash", "Square side", 0.1], ...offset];
-        case 12: return [["dash", "Tooth base", 0.1], ["width", "Tooth height", 0.1], ["gap", "Space length", 0.1]];
-        case 13: return [["offset", "Inset", 0.1]];
-        case 14: case 15: case 16: return [["width", "Width", 0.05], ["gap", "Space width", 0.1], ["angle", "Angle", 5], ["offset", "Inset", 0.1]];
-        default: return [["width", "Width", 0.05]];
+        case 1: return [["width", "Width"], ["dash", "Dash length"], ["gap", "Space length"]];
+        case 2: return [["width", "Width"], ["line", "Spacing"]];
+        case 3: case 4: return [["width", "Width"], ["line", "Spacing"], ["dash", "Dash length"], ["gap", "Space length"]];
+        case 5: return [["width", "Depth"], ["dash", "Stripe width"], ["gap", "Space width"], ...offset];
+        case 6: return [["width", "Band depth"], ["line", "Between bands"], ["dash", "Stripe width"], ["gap", "Space width"], ...offset];
+        case 7: return [["width", "Depth"], ...offset];
+        case 8: return [["width", "Depth"], sides, ...offset];
+        case 9: return [["width", "Depth"], sides, ["dash", "Dash length"], ["gap", "Space length"], ...offset];
+        case 10: return [["width", "Depth"], sides, ["dash", "Rung width"], ["gap", "Rung space"], ...offset];
+        case 11: return [["width", "Depth"], ["dash", "Square side"], ...offset];
+        case 12: return [["dash", "Tooth base"], ["width", "Tooth height"], ["gap", "Space length"]];
+        case 13: return [["offset", "Inset"]];
+        case 14: case 15: case 16: return [["width", "Width"], ["gap", "Space width"], ["angle", "Angle"], ["offset", "Inset"]];
+        default: return [["width", "Width"]];
     }
 };
 
