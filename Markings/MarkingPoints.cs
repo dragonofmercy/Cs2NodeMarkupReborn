@@ -377,11 +377,38 @@ namespace IMT.Markings
         /// <summary>The node a road hit belongs to: the node itself, or the closer end of the edge.</summary>
         public static Entity GetNode(EntityManager em, Entity hit, float3 position)
         {
-            if (em.HasComponent<Node>(hit)) return hit;
-            if (!em.HasComponent<Edge>(hit)) return Entity.Null;
-            Edge ends = em.GetComponentData<Edge>(hit);
-            if (!em.HasComponent<Node>(ends.m_Start) || !em.HasComponent<Node>(ends.m_End)) return Entity.Null;
-            return NearerStart(em, hit, position) ? ends.m_Start : ends.m_End;
+            Entity node = hit;
+            if (!em.HasComponent<Node>(hit))
+            {
+                if (!em.HasComponent<Edge>(hit)) return Entity.Null;
+                Edge ends = em.GetComponentData<Edge>(hit);
+                if (!em.HasComponent<Node>(ends.m_Start) || !em.HasComponent<Node>(ends.m_End)) return Entity.Null;
+                node = NearerStart(em, hit, position) ? ends.m_Start : ends.m_End;
+            }
+            return IsIntersection(em, node) ? node : Entity.Null;
+        }
+
+        /// <summary>
+        /// A node worth marking: three roads or more, or a roundabout. A node joining two roads (or ending one) is not, unless it already
+        /// holds markings, which stay editable.
+        /// </summary>
+        public static bool IsIntersection(EntityManager em, Entity node)
+        {
+            if (!em.HasBuffer<ConnectedEdge>(node)) return false;
+            if (em.HasBuffer<MarkingLine>(node) || em.HasBuffer<MarkingFiller>(node)) return true;
+            int roads = 0;
+            foreach (ConnectedEdge connected in em.GetBuffer<ConnectedEdge>(node, true))
+            {
+                if (!em.HasComponent<Edge>(connected.m_Edge)) continue;
+                Edge ends = em.GetComponentData<Edge>(connected.m_Edge);
+                // ConnectedEdge also lists roads that only pass by the node.
+                bool isStart = ends.m_Start == node;
+                if (!isStart && ends.m_End != node) continue;
+                if (++roads >= 3) return true;
+                if (isStart ? em.HasComponent<StartNodeGeometry>(connected.m_Edge) && em.GetComponentData<StartNodeGeometry>(connected.m_Edge).m_Geometry.m_MiddleRadius > 0f
+                            : em.HasComponent<EndNodeGeometry>(connected.m_Edge) && em.GetComponentData<EndNodeGeometry>(connected.m_Edge).m_Geometry.m_MiddleRadius > 0f) return true;
+            }
+            return false;
         }
 
         /// <summary>
