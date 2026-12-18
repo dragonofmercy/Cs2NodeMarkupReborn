@@ -99,6 +99,8 @@ namespace IMT.Markings
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
         {
             reader.Read(out byte version);
+            // Unknown bytes cannot be skipped, so a newer version is still read as this one.
+            if (version > kVersion) Mod.log.Warn($"MarkingLine: unexpected save version {version}, reading it as version {kVersion}.");
             reader.Read(out m_EdgeA);
             reader.Read(out m_EdgeB);
             reader.Read(out m_IndexA);

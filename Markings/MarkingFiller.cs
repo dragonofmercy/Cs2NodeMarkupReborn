@@ -53,6 +53,8 @@ namespace IMT.Markings
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
         {
             reader.Read(out byte version);
+            // Unknown bytes cannot be skipped, so a newer version is still read as this one.
+            if (version > kVersion) Mod.log.Warn($"MarkingFiller: unexpected save version {version}, reading it as version {kVersion}.");
             reader.Read(out byte style);
             m_Style = (LineStyle)style;
             reader.Read(out m_Color);

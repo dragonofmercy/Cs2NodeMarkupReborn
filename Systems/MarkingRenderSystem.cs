@@ -81,6 +81,7 @@ namespace IMT.Systems
         private sealed class FillerTiles
         {
             public uint Key;
+            public int Order;
             public GameObject Root;
             /// <summary>The masks, which nothing else destroys.</summary>
             public readonly List<Texture2D> Textures = new List<Texture2D>();
@@ -333,12 +334,19 @@ namespace IMT.Systems
             {
                 // Asked to draw under the lines (0), the newest on top as it is the one picked first.
                 int order = i - m_Shapes.Count;
-                uint key = GetKey(m_Shapes[i], order);
+                uint key = GetKey(m_Shapes[i]);
                 int same = decals.Fillers.Count - 1;
                 while (same >= 0 && decals.Fillers[same].Key != key) same--;
                 if (same >= 0)
                 {
-                    m_KeptFillers.Add(decals.Fillers[same]);
+                    FillerTiles kept = decals.Fillers[same];
+                    // Another filler added or removed shifts the order, not the paint.
+                    if (kept.Order != order)
+                    {
+                        kept.Order = order;
+                        foreach (MeshRenderer renderer in kept.Root.GetComponentsInChildren<MeshRenderer>(true)) renderer.sortingOrder = order;
+                    }
+                    m_KeptFillers.Add(kept);
                     decals.Fillers.RemoveAt(same);
                 }
                 else m_KeptFillers.Add(AddTiles(m_Shapes[i], material, order, key));
@@ -352,15 +360,26 @@ namespace IMT.Systems
         /// Everything the tiles of a filler are made from. shortcut: the road surface is left out, a road reshaped under an unchanged filler
         /// keeps its old tile heights until the next edit of the node.
         /// </summary>
-        private uint GetKey(FillerShape shape, int order)
+        private uint GetKey(FillerShape shape)
         {
+            float2 min = float.MaxValue, max = float.MinValue;
+            foreach (float2 corner in shape.Polygon)
+            {
+                min = math.min(min, corner);
+                max = math.max(max, corner);
+            }
             unchecked
             {
                 uint key = MarkingLayout.GetHash(shape.Look);
                 key = key * 31 + (uint)shape.BaseSide;
-                key = key * 31 + (uint)order;
                 foreach (Bezier4x3 curve in shape.Curves) key = key * 31 + math.hash(new float3x4(curve.a, curve.b, curve.c, curve.d));
-                foreach (Quad hole in m_Holes) key = key * 31 + math.hash(new float4x2(new float4(hole.A, hole.B), new float4(hole.C, hole.D)));
+                foreach (Quad hole in m_Holes)
+                {
+                    // Only the crosswalks over this filler cut it: one dragged elsewhere leaves its tiles alone.
+                    float2 holeMin = math.min(math.min(hole.A, hole.B), math.min(hole.C, hole.D)), holeMax = math.max(math.max(hole.A, hole.B), math.max(hole.C, hole.D));
+                    if (math.any(holeMax < min) || math.any(holeMin > max)) continue;
+                    key = key * 31 + math.hash(new float4x2(new float4(hole.A, hole.B), new float4(hole.C, hole.D)));
+                }
                 return key;
             }
         }
@@ -368,7 +387,7 @@ namespace IMT.Systems
         /// <summary>The boxes of a filler: square tiles over its bounds, each along the slope of the road, those without paint left out.</summary>
         private FillerTiles AddTiles(FillerShape shape, Material material, int order, uint key)
         {
-            var tiles = new FillerTiles { Key = key, Root = new GameObject("IMT filler") { hideFlags = HideFlags.HideAndDontSave } };
+            var tiles = new FillerTiles { Key = key, Order = order, Root = new GameObject("IMT filler") { hideFlags = HideFlags.HideAndDontSave } };
             int sides = shape.Curves.Count;
             bool rails = sides >= 3;
             var mask = new FillerMask(shape.Look, shape.Polygon, shape.Curves[shape.BaseSide], m_Holes,
