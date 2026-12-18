@@ -129,8 +129,13 @@ export const sizesFor = (style: number, previous: number, stop: boolean): Partia
         : style === SHARK_TEETH ? { width: 0.5, dash: 0.5, gap: 0.3 }
         : lineSizes(stop);
 
-/** The lowest value of each setting, as MarkingUISystem clamps it. */
-export const FIELD_MIN: Record<Field, number> = { width: 0.05, dash: 0.1, gap: 0.1, offset: 0, line: 0.05, after: 0, angle: -90 };
+const FIELD_RANGE: Record<Field, [number, number]> = { width: [0.05, 10], dash: [0.1, 20], gap: [0.1, 20], offset: [0, 10], line: [0.05, 10], after: [0, 10], angle: [-90, 90] };
+
+/** A setting held within the range MarkingUISystem clamps it to (ClampAngle: a chevron's arms open from 30 to 150 degrees). */
+export const clampField = (field: Field, style: number, value: number) => {
+    const [min, max] = field === "angle" && style === FILLER_CHEVRON ? [30, 150] : FIELD_RANGE[field];
+    return Math.min(max, Math.max(min, value));
+};
 
 export interface Template extends Partial<Record<EndOffset, number>> {
     name: string;
@@ -208,8 +213,10 @@ export const applyTemplate = (t: Template, segment = false) => {
     setDash(t.dash);
     setGap(t.gap);
     setInvert(!!t.invert);
-    // Outside stop lines, a template without offsets leaves those set by hand on the line.
-    const keys = (Object.keys(END_OFFSETS) as EndOffset[]).filter((key) => !segment || key === "startCut" || key === "endCut");
+    // Outside stop lines, a template without offsets leaves those set by hand on the line. Crosswalk and filler templates have none
+    // to give: one made from a shifted crosswalk keeps the shift, unseen in its form.
+    const keys = isCrosswalk(t.style) || isFiller(t.style) ? []
+        : (Object.keys(END_OFFSETS) as EndOffset[]).filter((key) => !segment || key === "startCut" || key === "endCut");
     if (groupOf(t) === "stop" || keys.some((key) => t[key])) keys.forEach((key) => setEndOffset(key, t[key] ?? 0));
     // Line templates may carry these too: they would only split a line's segments for nothing.
     if (isCrosswalk(t.style) && t.offset !== undefined) setOffset(t.offset);

@@ -316,7 +316,7 @@ const TemplateMenu = ({ templates, segment }: { templates: b.Template[]; segment
 const StyleFields = ({ style, values, onChange }: { style: number; values: Record<b.Field, number>; onChange: (field: b.Field, value: number) => void }) => (
     <>
         {b.fieldsFor(style).map(([field, label, step]) => (
-            <Row key={field} label={label}><Stepper value={values[field]} step={step} onChange={(v) => onChange(field, Math.max(b.FIELD_MIN[field], v))} /></Row>
+            <Row key={field} label={label}><Stepper value={values[field]} step={step} onChange={(v) => onChange(field, b.clampField(field, style, v))} /></Row>
         ))}
     </>
 );
