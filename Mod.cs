@@ -27,6 +27,7 @@ namespace IMT
             updateSystem.UpdateAt<MarkingRenderSystem>(SystemUpdatePhase.Rendering);
             // After the game's own lane hiding (Modification5), so our tag has the last word before rendering.
             updateSystem.UpdateAt<GameMarkingHideSystem>(SystemUpdatePhase.ModificationEnd);
+            updateSystem.UpdateAt<EdgeRemapSystem>(SystemUpdatePhase.ModificationEnd);
             updateSystem.UpdateAt<MarkingUISystem>(SystemUpdatePhase.UIUpdate);
         }
 
