@@ -576,7 +576,7 @@ namespace IMT.Systems
                 {
                     LinePart part = Parts[i];
                     float middle = (part.Range.x + part.Range.y) * 0.5f;
-                    if (part.Line != entry.Line || !part.Selectable || middle < entry.Range.x || middle > entry.Range.y) continue;
+                    if (part.Line != entry.Line || middle < entry.Range.x || middle > entry.Range.y) continue;
                     SelectedParts.Add(i);
                     if (part.Range.x < from)
                     {
@@ -614,7 +614,6 @@ namespace IMT.Systems
             for (int i = 0; i < Parts.Count; i++)
             {
                 LinePart part = Parts[i];
-                if (!part.Selectable) continue;
                 float distance = MathUtils.Distance(MathUtils.Cut(part.Axis, part.Range).xz, position, out _);
                 float reach = part.Crosswalk ? MarkingStrokes.CrosswalkDepth(part.Look) * 0.5f : part.Look.Width;
                 if (distance <= math.max(halo, reach) && distance < best)
@@ -779,6 +778,8 @@ namespace IMT.Systems
             {
                 IsDragging = true;
                 FirstAnchor = -1;
+                // Anchors are renumbered as the point moves: a pending Ctrl start would point at another marker.
+                PathStart = -1;
             }
             // The road end can be skewed: split the move between its two axes, along the road end and back into the road.
             float2 side = p.Across.xz, back = -MarkingPoints.Flat(p.Point.Direction).xz;

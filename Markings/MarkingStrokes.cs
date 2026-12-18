@@ -108,10 +108,6 @@ namespace IMT.Markings
         /// <summary>a is on the left of b when looking at the intersection from a's road.</summary>
         public static bool IsLeftOf(MarkingPoint a, MarkingPoint b) => math.dot(b.Position - a.Position, Normal(a.Direction)) > 0f;
 
-        /// <summary>
-        /// A stop line starts at b: the end nearest to a side of the road (sideA, sideB: their distances to it), the left one when
-        /// the line runs from side to side.
-        /// </summary>
         /// <summary>A line's offsets from its A/B ends to the panel's start/end: swapped when the start is B, then signed (start x, end y).</summary>
         public static float4 ToEndView(float4 offsets, bool startIsB, float2 sign)
         {
@@ -127,6 +123,10 @@ namespace IMT.Markings
             return startIsB ? view.yxwz : view;
         }
 
+        /// <summary>
+        /// A stop line starts at b: the end nearest to a side of the road (sideA, sideB: their distances to it), the left one when
+        /// the line runs from side to side.
+        /// </summary>
         public static bool StopLineStartsAtB(MarkingPoint a, MarkingPoint b, float sideA, float sideB)
         {
             return math.abs(sideA - sideB) > 0.1f ? sideB < sideA : IsLeftOf(b, a);

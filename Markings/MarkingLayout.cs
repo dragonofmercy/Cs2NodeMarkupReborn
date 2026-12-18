@@ -12,7 +12,6 @@ namespace IMT.Markings
         public float2 Range;
         public LineLook Look;
         public Bezier4x3 Axis;
-        public bool Selectable;
         /// <summary>A whole crosswalk: Axis is its middle line, it has no crossings and no segments.</summary>
         public bool Crosswalk;
         /// <summary>A line between two points of one road end.</summary>
@@ -123,7 +122,7 @@ namespace IMT.Markings
                     parts.Add(new LinePart
                     {
                         Line = i, Range = new float2(0f, 1f), Look = line.Look, Axis = MarkingStrokes.CrosswalkAxis(line.Look, pa[i], pb[i]),
-                        Selectable = true, Crosswalk = true, Trim = new float2(0f, 1f), A = pa[i], B = pb[i],
+                        Crosswalk = true, Trim = new float2(0f, 1f), A = pa[i], B = pb[i],
                     });
                     continue;
                 }
@@ -169,7 +168,7 @@ namespace IMT.Markings
                     if (MarkingStrokes.IsCrosswalk(look.Style)) look.Style = LineStyle.Solid;
                     parts.Add(new LinePart
                     {
-                        Line = i, Range = span, Look = look, Axis = axes[i], Selectable = true, StopLine = line.IsAcrossEnd, Trim = drawn, A = pa[i], B = pb[i],
+                        Line = i, Range = span, Look = look, Axis = axes[i], StopLine = line.IsAcrossEnd, Trim = drawn, A = pa[i], B = pb[i],
                     });
                 }
             }
@@ -191,7 +190,7 @@ namespace IMT.Markings
             foreach (NodePoint point in points) MarkingAnchors.AddPoint(anchors, point.Point.Position);
             foreach (LinePart part in parts)
             {
-                if (!part.Selectable || part.Crosswalk) continue;
+                if (part.Crosswalk) continue;
                 MarkingLine line = lines[part.Line];
                 // Line ends join their road point by identity (a shifted end is not at the point); interior ends and crossings by position.
                 if (part.Range.x == 0f) MarkingAnchors.AddHit(anchors[MarkingPoints.IndexOf(points, line.m_EdgeA, line.m_IndexA)], part.Line, 0f);

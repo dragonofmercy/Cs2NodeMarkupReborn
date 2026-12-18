@@ -598,7 +598,7 @@ namespace IMT.Systems
                 List<LinePart> parts = m_Tool.Parts;
                 foreach (LinePart part in parts)
                 {
-                    if (!part.Selectable || !part.Look.Hidden) continue;
+                    if (!part.Look.Hidden) continue;
                     LinePart ghost = part;
                     ghost.Look.Hidden = false;
                     m_Strokes.Clear();
